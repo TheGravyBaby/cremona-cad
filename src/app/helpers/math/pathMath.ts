@@ -1,6 +1,6 @@
 import { Pt, Pt3D, Circle, Rectangle, Arc, Vec2 } from '../../models/types';
 import { svgPathProperties } from 'svg-path-properties';
-import { normalizeRadians, TURN, pointOnCircle, intersectLines, lineFromTwoPoints } from './simpleGeometry';
+import { normalizeRadians, TURN, pointOnCircle } from './simpleGeometry';
 
 // building and moving SVG path strings, one path at a time
 
@@ -33,33 +33,8 @@ export function pathFromLine(Pt1: Pt, Pt2: Pt): string {
   return `M ${Pt1.x} ${Pt1.y} L ${Pt2.x} ${Pt2.y}`;
 }
 
-// 1 for an arc swept counterclockwise, -1 clockwise, matching pathFromArc
-function arcSweepSign(arc: Arc): 1 | -1 {
-  return normalizeRadians(arc.end - arc.start) <= TURN.half ? 1 : -1;
-}
-
-// Like pathFromCornerBezier but uses a cubic bezier. Both control points slide
-// toward the tangent-intersection V by `sharpness` (0–1). Low sharpness gives a
-// gradual curve; high sharpness gives long flat approaches with a tight peak at V.
-export function pathFromCornerCubic(arc1: Arc, arc2: Arc, sharpness: number): string {
-  const P1 = pointOnCircle(arc1, arc1.end);
-  const P2 = pointOnCircle(arc2, arc2.end);
-  const s1 = arcSweepSign(arc1);
-  const s2 = arcSweepSign(arc2);
-  const T1: Pt = { x: P1.x - s1 * Math.sin(arc1.end), y: P1.y + s1 * Math.cos(arc1.end) };
-  const T2: Pt = { x: P2.x - s2 * Math.sin(arc2.end), y: P2.y + s2 * Math.cos(arc2.end) };
-  const V = intersectLines(lineFromTwoPoints(P1, T1), lineFromTwoPoints(P2, T2));
-  if (!V || !Number.isFinite(V.x) || !Number.isFinite(V.y)) return `M ${P1.x} ${P1.y} L ${P2.x} ${P2.y}`;
-  const t = Number.isFinite(sharpness) ? Math.max(0, Math.min(1, sharpness)) : 0.1;
-  // near-parallel tangents can put V behind an endpoint and invert the corner, so keep V's
-  // distance but always travel along the outward tangent, never against it
-  const d1x = T1.x - P1.x, d1y = T1.y - P1.y;
-  const d2x = T2.x - P2.x, d2y = T2.y - P2.y;
-  const a = Math.abs((V.x - P1.x) * d1x + (V.y - P1.y) * d1y);
-  const b = Math.abs((V.x - P2.x) * d2x + (V.y - P2.y) * d2y);
-  const cp1 = { x: P1.x + t * a * d1x, y: P1.y + t * a * d1y };
-  const cp2 = { x: P2.x + t * b * d2x, y: P2.y + t * b * d2y };
-  return `M ${P1.x} ${P1.y} C ${cp1.x} ${cp1.y} ${cp2.x} ${cp2.y} ${P2.x} ${P2.y}`;
+export function pathFromCubic([a, c1, c2, b]: [Pt, Pt, Pt, Pt]): string {
+  return `M ${a.x} ${a.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`;
 }
 
 export function pathFromRect(R: Rectangle): string {

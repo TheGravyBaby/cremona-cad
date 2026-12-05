@@ -6,7 +6,8 @@ import { calcChannelHalfWidth, calcChannelSweep } from '../../../../helpers/math
 import {
   angleFromCenter, dist, flipArcAboutY, normalizeRadians, offsetArcRadius, pointOnCircle, signedRadianDelta, TURN,
 } from '../../../../helpers/math/simpleGeometry';
-import { pathFromArc, translatePath } from '../../../../helpers/math/pathMath';
+import { pathFromArc, pathFromLine, translatePath } from '../../../../helpers/math/pathMath';
+import { OutlinePieces } from '../../../../helpers/math/vibeMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import { renderFilledPath, renderPath, renderSolveFailures } from '../../../../helpers/renderFuncs';
 import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
@@ -23,7 +24,7 @@ import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import {
-  solveOffsetArcs, defineOuterPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateContour, defineViolNeckTopLine,
+  solveOffsetArcs, defineOuterPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateContour, calcViolNeckFace,
   calcNeckPurflingRadius, solveNeckPurflingArc,
 } from '../plate-contour-panel/plate-contour-panel';
 
@@ -147,10 +148,10 @@ function solveSJoinAt(arc1: Arc, side1: 'start' | 'end', arc2: Arc, side2: 'star
 
 // the fluting's edge, the plate edge `delta` in with the corners followed: the line the channel is cut
 // inside. Null when the offset is too far in for the corner arcs to exist
-function defineFlutingEdgePath(p: ViolinFamilyParams, rib: RibArcs, delta: number, neckR: number | null): string | null {
+function defineFlutingEdgePath(p: ViolinFamilyParams, rib: RibArcs, delta: number, neckR: number | null): { path: string; pieces: OutlinePieces } | null {
   let inset = p.body.overhang + p.body.rib;
   try {
-    return defineOuterPath(p, rib, inset - delta, false, neckR).path;
+    return defineOuterPath(p, rib, inset - delta, false, neckR);
   } catch {
     return null;
   }
@@ -202,23 +203,31 @@ function solveChannelArcs(p: ViolinFamilyParams, rib: RibArcs, offset: number, c
 // neck face the loop has eaten. Given `neckR`, the purfling's inner line radius, a viol neck is
 // crossed on the purfling's arc rather than along its face. The graduation reads its boundary loop
 // through this
-export function defineChannelLoop(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null): { path: string | null; joined: boolean } {
+export function defineChannelLoop(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null): { path: string | null; pieces: OutlinePieces | null; joined: boolean } {
   let neck = neckR !== null ? solveNeckPurflingArc(p, rib, offset, neckR) : null;
-  if (neckR !== null && !neck) return { path: null, joined: true };
+  if (neckR !== null && !neck) return { path: null, pieces: null, joined: true };
   let arcs = solveChannelArcs(p, rib, offset, centerOffset, neck?.v0Start);
-  if (!arcs) return { path: null, joined: false };
-  let paths = [...arcs, ...arcs.map(arc => flipArcAboutY(arc))].map(arc => pathFromArc(arc));
-  let top = neck ? neck.arc && pathFromArc(neck.arc) : defineViolNeckTopLine(p, rib, offset);
-  if (top) paths.push(top);
+  if (!arcs) return { path: null, pieces: null, joined: false };
+  let pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [], cubics: [] };
+  let paths = pieces.arcs.map(arc => pathFromArc(arc));
+  let face = neck ? null : calcViolNeckFace(p, rib, offset);
+  if (neck?.arc) {
+    pieces.arcs.push(neck.arc);
+    paths.push(pathFromArc(neck.arc));
+  }
+  if (face) {
+    pieces.lines.push(face);
+    paths.push(pathFromLine(face[0], face[1]));
+  }
   try {
-    return { path: unifyConnectedSvgPaths(paths), joined: true };
+    return { path: unifyConnectedSvgPaths(paths), pieces, joined: true };
   } catch {
-    return { path: null, joined: true };
+    return { path: null, pieces: null, joined: true };
   }
 }
 
 // one edge of the channel, `offset` in from the plate edge, the C bout's run at `centerOffset`
-export function defineChannelPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null): { path: string | null; joined: boolean } {
+export function defineChannelPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null): { path: string | null; pieces: OutlinePieces | null; joined: boolean } {
   let inset = p.body.overhang + p.body.rib;
   return defineChannelLoop(p, rib, inset - offset, inset - centerOffset, neckR);
 }
@@ -245,7 +254,7 @@ export function solvedFluting(p: ViolinFamilyParams): FlutingSolve | null {
 export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
   if (!p.fluting || !p.plateContour || !p.corners || !p.bouts) return null;
   let f = p.fluting;
-  let s: FlutingSolve = { flutingEdge: null, top: null, back: null, failures: [] };
+  let s: FlutingSolve = { flutingEdge: null, flutingEdgePieces: null, top: null, back: null, failures: [] };
 
   let rib = solvedRibArcs(p);
   if (!rib || !solvedPlateContour(p)!.top) {
@@ -262,7 +271,9 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
     s.failures.push({ message: 'Fluting: the purfling has to solve first; the channel follows its arc across the neck.', unsolved: ['top', 'back'], circles: [], segments: [] });
     return s;
   }
-  s.flutingEdge = defineFlutingEdgePath(p, rib, f.flutingEdge, neckR);
+  let flutingEdge = defineFlutingEdgePath(p, rib, f.flutingEdge, neckR);
+  s.flutingEdge = flutingEdge?.path ?? null;
+  s.flutingEdgePieces = flutingEdge?.pieces ?? null;
   // the plates usually take the same channels, and an edge is the same cut on either
   let cuts = new Map<string, ReturnType<typeof defineChannelPath>>();
 
@@ -289,7 +300,7 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
         return buildMiss(`${label}: the channel doesn't close into one loop at this width; it has eaten the neck. Narrow the gouge, bring the fluting edge in, or raise the neck's purfling radius.`, [plate]);
       let [outer, center, inner] = edges.map(e => e.path!);
       s[plate] = {
-        outer, center, inner, sweep: calcChannelSweep(2 * w, channel.depth), cBoutSweep: calcChannelSweep(2 * wC, channel.depth),
+        outer, center, inner, centerPieces: edges[1].pieces!, sweep: calcChannelSweep(2 * w, channel.depth), cBoutSweep: calcChannelSweep(2 * wC, channel.depth),
         innerEdgeOffset: edge + 2 * w, innerEdgeOffset_cBout: edge + 2 * wC,
       };
       return null;

@@ -1,11 +1,12 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
+import { calcCornerCubic, circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
   angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersection, lineFromTwoPoints, normalizeRadians, offsetArcRadius,
   pointOnCircle, signedRadianDelta, TURN,
 } from '../../../../helpers/math/simpleGeometry';
-import { combinePathStrings, pathFromArc, pathFromCornerCubic, pathFromLine, translatePath } from '../../../../helpers/math/pathMath';
+import { combinePathStrings, pathFromArc, pathFromCubic, pathFromLine, translatePath } from '../../../../helpers/math/pathMath';
+import { OutlinePieces } from '../../../../helpers/math/vibeMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import { renderArcFromArcFancy, renderMirroredArc, renderMirroredArcFancy, renderPath, renderSolveFailures } from '../../../../helpers/renderFuncs';
 import { buildBlankMiss, buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
@@ -302,7 +303,7 @@ export function solveOffsetArcs(p: ViolinFamilyParams, rib: RibArcs, offset: num
   return { bouts, corners, upperFlat, lowerFlat };
 }
 
-function defineButton(b: ButtonParams, topY: number, U0: Arc | null): { paths: string[]; leaves: Pt; cap: Arc } | null {
+function defineButton(b: ButtonParams, topY: number, U0: Arc | null): { paths: string[]; lines: [Pt, Pt][]; leaves: Pt; cap: Arc } | null {
   if (b.height <= 0) return null;
   let circle: Circle = { x: 0, y: topY + b.height - b.width / 2, r: b.width / 2 };
 
@@ -312,7 +313,7 @@ function defineButton(b: ButtonParams, topY: number, U0: Arc | null): { paths: s
     let from = angleFromCenter(circle, hit);
     let cap = arcFromCircle(circle, from, TURN.half - from);
     if (U0) U0.start = angleFromCenter(U0, hit);
-    return { leaves: hit, cap, paths: [pathFromArc(cap)] };
+    return { leaves: hit, cap, lines: [], paths: [pathFromArc(cap)] };
   }
 
   let foot = U0
@@ -322,12 +323,14 @@ function defineButton(b: ButtonParams, topY: number, U0: Arc | null): { paths: s
   let shoulder = new Pt(circle.r, circle.y);
   let cap = arcFromCircle(circle, 0, TURN.half);
   if (U0) U0.start = angleFromCenter(U0, foot);
-  return { leaves: foot, cap, paths: [pathFromLine(foot, shoulder), pathFromLine(flipPointAboutY(foot), flipPointAboutY(shoulder)), pathFromArc(cap)] };
+  let lines: [Pt, Pt][] = [[foot, shoulder], [flipPointAboutY(foot), flipPointAboutY(shoulder)]];
+  return { leaves: foot, cap, lines, paths: [...lines.map(([a, c]) => pathFromLine(a, c)), pathFromArc(cap)] };
 }
 
-export function defineViolNeckTopLine(p: ViolinFamilyParams, rib: RibArcs, d: number): string | null {
+// the straight across a viol neck's top face, `d` in from the rib outline, or null without one
+export function calcViolNeckFace(p: ViolinFamilyParams, rib: RibArcs, d: number): [Pt, Pt] | null {
   const cap = p.bouts!.useViolNeck && rib.V0 ? calcViolNeckCap(rib.V0, d) : null;
-  return cap ? pathFromLine({ x: cap.topX, y: cap.topY }, { x: -cap.topX, y: cap.topY }) : null;
+  return cap ? [new Pt(cap.topX, cap.topY), new Pt(-cap.topX, cap.topY)] : null;
 }
 
 // the radii a viol neck's purfling arc can take, on the inner line. It stands on the centreline
@@ -374,11 +377,18 @@ export function solveNeckPurflingArc(p: ViolinFamilyParams, rib: RibArcs, arcOff
   return { arc, v0Start };
 }
 
-// a corner's flat: rounding > 0 uses a shaped bezier, 0 a straight line
-function defineCornerConnector(a1: Arc, a2: Arc, rounding: number): string {
-  return rounding > 0
-    ? pathFromCornerCubic(a1, a2, rounding)
-    : pathFromLine(pointOnCircle(a1, a1.end), pointOnCircle(a2, a2.end));
+// a corner's flat, onto the path and the outline's pieces: rounding > 0 uses a shaped bezier, 0 a
+// straight line
+function pushCornerConnector(paths: string[], pieces: OutlinePieces, a1: Arc, a2: Arc, rounding: number): void {
+  let cubic = rounding > 0 ? calcCornerCubic(a1, a2, rounding) : null;
+  if (cubic) {
+    pieces.cubics.push(cubic);
+    paths.push(pathFromCubic(cubic));
+    return;
+  }
+  let flat: [Pt, Pt] = [pointOnCircle(a1, a1.end), pointOnCircle(a2, a2.end)];
+  pieces.lines.push(flat);
+  paths.push(pathFromLine(flat[0], flat[1]));
 }
 
 // the plate's edge as one closed path at `offset` from the rib outline: the bouts' offset arcs, the
@@ -386,7 +396,7 @@ function defineCornerConnector(a1: Arc, a2: Arc, rounding: number): string {
 // and on the back the button. `offset` is the inset for the plates; a later panel takes the same
 // edge further in with a smaller offset, the flats moving in with it. Given `neckR`, the purfling's
 // inner line radius, a viol neck is crossed on the purfling's arc rather than along its face
-export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, withButton: boolean, neckR: number | null = null): { path: string; button: { path: string; cap: Arc } | null } {
+export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, withButton: boolean, neckR: number | null = null): { path: string; pieces: OutlinePieces; button: { path: string; cap: Arc } | null } {
   let pc = p.plateContour!;
   let b = p.bouts!;
   const across = neckR !== null ? solveNeckPurflingArc(p, rib, offset, neckR) : null;
@@ -404,37 +414,45 @@ export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: num
 
   let arcs = [...bouts, ...bouts.map(arc => flipArcAboutY(arc)), ...corners.flatMap(arc => [arc, flipArcAboutY(arc)])];
 
+  // the path and the pieces it's drawn from, which crossings and distances read exactly
   let paths: string[] = [];
+  let pieces: OutlinePieces = { arcs: [], lines: [], cubics: [] };
 
   if (upperFlat) {
     const [a1, a2] = upperFlat;
-    paths.push(defineCornerConnector(a1, a2, pc.upperRounding));
-    paths.push(defineCornerConnector(flipArcAboutY(a1), flipArcAboutY(a2), pc.upperRounding));
+    pushCornerConnector(paths, pieces, a1, a2, pc.upperRounding);
+    pushCornerConnector(paths, pieces, flipArcAboutY(a1), flipArcAboutY(a2), pc.upperRounding);
   }
   if (lowerFlat) {
     const [a1, a2] = lowerFlat;
-    paths.push(defineCornerConnector(a1, a2, pc.lowerRounding));
-    paths.push(defineCornerConnector(flipArcAboutY(a1), flipArcAboutY(a2), pc.lowerRounding));
+    pushCornerConnector(paths, pieces, a1, a2, pc.lowerRounding);
+    pushCornerConnector(paths, pieces, flipArcAboutY(a1), flipArcAboutY(a2), pc.lowerRounding);
   }
 
+  pieces.arcs.push(...arcs);
   paths.push(...arcs.map(arc => pathFromArc(arc)));
   // spans the centreline, so it isn't mirrored with the rest
-  if (across?.arc) paths.push(pathFromArc(across.arc));
+  if (across?.arc) {
+    pieces.arcs.push(across.arc);
+    paths.push(pathFromArc(across.arc));
+  }
 
   // V0 already came through solveOffsetArcs above, run on to the face; all that is left is the face
   if (neck) {
-    const faceEnd = { x: neck.topX, y: neck.topY };
-    if (bt) {
-      paths.push(pathFromLine(faceEnd, bt.leaves));
-      paths.push(pathFromLine(flipPointAboutY(faceEnd), flipPointAboutY(bt.leaves)));
-    }
-    else {
-      paths.push(pathFromLine(faceEnd, flipPointAboutY(faceEnd)));
-    }
+    const faceEnd = new Pt(neck.topX, neck.topY);
+    let face: [Pt, Pt][] = bt
+      ? [[faceEnd, bt.leaves], [flipPointAboutY(faceEnd), flipPointAboutY(bt.leaves)]]
+      : [[faceEnd, flipPointAboutY(faceEnd)]];
+    pieces.lines.push(...face);
+    paths.push(...face.map(([a, b]) => pathFromLine(a, b)));
+  }
+  if (bt) {
+    pieces.arcs.push(bt.cap);
+    pieces.lines.push(...bt.lines);
   }
 
   let path = unifyConnectedSvgPaths([...paths, ...(bt?.paths ?? [])]);
-  return { path, button: bt && !neck ? { path: combinePathStrings(bt.paths), cap: bt.cap } : null };
+  return { path, pieces, button: bt && !neck ? { path: combinePathStrings(bt.paths), cap: bt.cap } : null };
 }
 
 // the button's proportions, read off the params every solve so they can't drift: its width
@@ -457,7 +475,8 @@ export function definePurflingPath(p: ViolinFamilyParams, rib: RibArcs, arcOffse
   const arcs = [...bouts, ...corners];
   const mirrored = arcs.map(arc => flipArcAboutY(arc));
   const paths = [...arcs, ...mirrored].map(arc => pathFromArc(arc));
-  const top = neck ? neck.arc && pathFromArc(neck.arc) : defineViolNeckTopLine(p, rib, arcOffset);
+  const face = neck ? null : calcViolNeckFace(p, rib, arcOffset);
+  const top = neck ? neck.arc && pathFromArc(neck.arc) : face && pathFromLine(face[0], face[1]);
   if (top) paths.push(top);
   return unifyConnectedSvgPaths(paths);
 }
@@ -477,7 +496,7 @@ export function solvePlateContour(p: ViolinFamilyParams): PlateContourSolve | nu
   let k = p.corners;
   let inset = p.body.overhang + p.body.rib;
 
-  let s: PlateContourSolve = { top: null, back: null, purfling: null, outerPurfling: null, corners: {}, button: null, failures: [] };
+  let s: PlateContourSolve = { top: null, back: null, topPieces: null, backPieces: null, purfling: null, outerPurfling: null, corners: {}, button: null, failures: [] };
 
   let rib = solvedRibArcs(p);
   if (!rib) {
@@ -494,9 +513,12 @@ export function solvePlateContour(p: ViolinFamilyParams): PlateContourSolve | nu
     if (missing) return missing;
 
     s.corners = solveOuterCorners(p, rib, inset);
-    s.top = defineOuterPath(p, rib, inset, false).path;
+    let top = defineOuterPath(p, rib, inset, false);
+    s.top = top.path;
+    s.topPieces = top.pieces;
     let back = defineOuterPath(p, rib, inset, true);
     s.back = back.path;
+    s.backPieces = back.pieces;
     s.button = back.button;
     return null;
   });

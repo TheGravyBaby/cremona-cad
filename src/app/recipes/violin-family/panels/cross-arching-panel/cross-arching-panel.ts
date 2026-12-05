@@ -2,8 +2,8 @@ import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { clamp, normalizeDegrees, smoothstep } from '../../../../helpers/math/simpleGeometry';
 import {
-  buildPolylineIndex, buildProjection, calcGraphSamples, calcHalfChord, closestPointToPolylineIndexed, isInsideCrossings, isOnOrInsideCrossings, makeMonotoneSpline,
-  polylineCrossingsAtY, projectedBounds,
+  buildProjection, calcGraphSamples, calcHalfChord, isInsideCrossings, isOnOrInsideCrossings, makeMonotoneSpline, outlineCrossingsAtY,
+  outlineDistanceAt, polylineCrossingsAtY, projectedBounds,
 } from '../../../../helpers/math/vibeMath';
 import {
   buildCrownProfile, calcChannelHalfWidth, calcChordTrust, calcCrownKnotHeight, calcCrownOffsetTrust, catenarySideZAt, channelProfileZAt,
@@ -421,8 +421,8 @@ export interface CrossSectionOpts {
 }
 
 // the transverse section at the cursor, both plates on the one rib box, drawn under the top
-// plate. Widths come off the sampled outlines, not the arcs: at the corners the plate edge rounds
-// on a cubic no arc query finds, and the back's button is in the loop. Split by what carved each
+// plate. Widths come off each plate's whole edge, its corners' cubics and the back's button with
+// the arcs. Split by what carved each
 // run: the land neutral, the channel in the channel's ink, the arch in the plate's own. One
 // continuous surface; the pen changes at the contact
 export const renderCrossSection = (
@@ -431,7 +431,7 @@ export const renderCrossSection = (
   let arching = p.arching!;
   let ribs = a.ribs;
   let ribHalf = ribPoly ? plateHalfChordAtY(ribPoly, y) : null;
-  let halves = { top: s.top ? plateHalfChordAtY(s.top.outline, y) : null, back: s.back ? plateHalfChordAtY(s.back.outline, y) : null };
+  let halves = { top: s.top ? calcHalfChord(outlineCrossingsAtY(s.top.outlinePieces, y)) : null, back: s.back ? calcHalfChord(outlineCrossingsAtY(s.back.outlinePieces, y)) : null };
   if (!ribs || (halves.top === null && halves.back === null)) return;
   let ribZ = ribHeightAt(p, y, ribs);
   // held still as the cursor scrubs, its top clearing the plate by the tallest the section can stand
@@ -795,8 +795,8 @@ export function buildCrossArchGuide(shape: CrossArchShape, section: CrossArchSec
   return out;
 }
 
-// outermost |x| where a station line crosses a loop; only ever asked of the channel centreline,
-// which is inset far enough that it is a single span at every station
+// outermost |x| where a station line crosses a sampled loop; asked of the graduation's ground, a
+// channel loop inset far enough that it is a single span at every station
 export function loopHalfChordAtY(poly: Pt[], y: number): number | null {
   let xs = polylineCrossingsAtY(poly, y);
   return xs.length ? Math.max(...xs.map(Math.abs)) : null;
@@ -804,12 +804,13 @@ export function loopHalfChordAtY(poly: Pt[], y: number): number | null {
 
 // the solved transverse section at a station, or null where the plate has no channel to land on
 export function sectionAt(surface: PlateSurface, y: number): CrossArchSection | null {
-  let centerHalf = loopHalfChordAtY(surface.centerPoly, y);
-  if (centerHalf === null) return null;
+  let centerCrossings = outlineCrossingsAtY(surface.centerPieces, y);
+  if (!centerCrossings.length) return null;
+  let centerHalf = Math.max(...centerCrossings.map(Math.abs));
   let { width } = gougeAtY(surface.gouge, y);
   // measured at the joint, where the sign-of-x ambiguity lives: the half chord through the body,
   // falling away as the channel wraps round each cap
-  let chordFrac = centerHalf > 1e-9 ? closestPointToPolylineIndexed({ x: 0, y }, surface.centerIdx).dist / centerHalf : 1;
+  let chordFrac = centerHalf > 1e-9 ? outlineDistanceAt(surface.centerPieces, new Pt(0, y)) / centerHalf : 1;
   // the crown the cross shape hangs from: the long arch's height, or the channel's depth past it
   let archH = surface.longArch ? longArchHeightAt(surface.longArch, y) : 0;
   return solveCrossArchSection(archH, centerHalf, width, surface.gouge.depth, surface.resolveCross(y), chordFrac);
@@ -823,13 +824,13 @@ export function plateHalfChordAtY(poly: Pt[], y: number): number | null {
 // what one station row shares between every sample on it: the chords, and the section, which
 // runs a root-find per side
 export function rowAt(surface: PlateSurface, y: number): SurfaceRow {
-  let outerCrossings = polylineCrossingsAtY(surface.outline, y);
+  let outerCrossings = outlineCrossingsAtY(surface.outlinePieces, y);
   return {
     outerCrossings,
     outerHalf: calcHalfChord(outerCrossings),
-    landCrossings: polylineCrossingsAtY(surface.flutingEdge, y),
+    landCrossings: outlineCrossingsAtY(surface.flutingEdgePieces, y),
     section: sectionAt(surface, y),
-    centerCrossings: polylineCrossingsAtY(surface.centerPoly, y),
+    centerCrossings: outlineCrossingsAtY(surface.centerPieces, y),
   };
 }
 
@@ -837,7 +838,7 @@ export function rowAt(surface: PlateSurface, y: number): SurfaceRow {
 // the plate's centre. By true distance, so a station cutting the channel obliquely still reads it
 // one gouge wide
 function channelDistanceAt(surface: PlateSurface, row: SurfaceRow, x: number, y: number): number {
-  let d = closestPointToPolylineIndexed({ x, y }, surface.centerIdx).dist;
+  let d = outlineDistanceAt(surface.centerPieces, new Pt(x, y));
   return isInsideCrossings(x, row.centerCrossings) ? d : -d;
 }
 
@@ -852,7 +853,7 @@ function archContactDistanceAt(section: CrossArchSection, x: number): number {
 function applyCornerPass(surface: PlateSurface, row: SurfaceRow, x: number, y: number, s: number, z: number, from = 0): number {
   if (s >= from || !surface.gouge.cornerGouge) return z;
   if (!isInsideCrossings(x, row.landCrossings)) return z;
-  let edgeDist = closestPointToPolylineIndexed({ x, y }, surface.flutingEdgeIdx).dist;
+  let edgeDist = outlineDistanceAt(surface.flutingEdgePieces, new Pt(x, y));
   return Math.min(z, cornerSmoothZAt(s, edgeDist, gougeAtY(surface.gouge, y).width, surface.gouge.depth, from));
 }
 
@@ -1003,7 +1004,8 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: Plat
     let pc = solvedPlateContour(p)!;
     let channel = f[plate];
     let outline = plate === 'top' ? pc.top : pc.back;
-    if (!channel || !outline || !f.flutingEdge) return buildMiss(`${label}: the fluting channel has to solve first.`, [plate]);
+    let outlinePieces = plate === 'top' ? pc.topPieces : pc.backPieces;
+    if (!channel || !outline || !outlinePieces || !f.flutingEdgePieces) return buildMiss(`${label}: the fluting channel has to solve first.`, [plate]);
     if (!(pa.thickness > 0 && pa.long.height > 0)) return buildMiss(`${label}: the long arch has to solve first.`, [plate]);
 
     let shapes: CrossShapeParams[] = [cross, ...cross.stations];
@@ -1037,14 +1039,11 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: Plat
       width: g.width, depth: g.depth, cBoutWidth: g.useCBoutGouge ? g.cBoutWidth : g.width,
       cornerGouge: p.fluting!.cornerGouge, lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y,
     };
-    let flutingEdge = samplePathToPolyline(f.flutingEdge);
-    let centerPoly = samplePathToPolyline(channel.center, 1);
     surface = {
       outline: samplePathToPolyline(outline),
-      flutingEdge,
-      flutingEdgeIdx: buildPolylineIndex(flutingEdge),
-      centerPoly,
-      centerIdx: buildPolylineIndex(centerPoly),
+      outlinePieces,
+      flutingEdgePieces: f.flutingEdgePieces,
+      centerPieces: channel.centerPieces,
       gouge,
       resolveCross: buildCrossArchResolver(cross, p.body.height),
       longArch: solveLongArching(p)![plate],

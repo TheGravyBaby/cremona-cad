@@ -1,11 +1,11 @@
 // @vitest-environment node
 import {
-  arcsBounds, buildPolylineIndex, calcArcSpans, calcGraphSamples, calcHermiteSpan, clipSpansAtY, cubicPointAt, distPointToPolyline, distPointToPolylineIndexed,
+  arcsBounds, buildPolylineIndex, OutlinePieces, outlineCrossingsAtY, outlineDistanceAt, polylineCrossingsAtY, calcArcSpans, calcGraphSamples, calcHermiteSpan, clipSpansAtY, cubicPointAt, distPointToPolyline, distPointToPolylineIndexed,
   sliceCubic, spansPointAtY,
   makeC2SplineWithFlatKnot, makeMonotoneSpline,
 } from './vibeMath';
 import { Arc, Circle, Pt, Pt3D } from '../../models/types';
-import { TURN } from './simpleGeometry';
+import { cubicBezierPoint, pointOnCircle, TURN } from './simpleGeometry';
 import { pathFromSpans } from './pathMath';
 
 describe('makeMonotoneSpline', () => {
@@ -265,5 +265,53 @@ describe('arcsBounds', () => {
     expect([b.minX, b.maxX, b.minY, b.maxY]).toEqual([0, 6, -1, 4].map(v => expect.closeTo(v, 12)));
     expect(b.width).toBeCloseTo(b.maxX - b.minX, 12);
     expect(b.height).toBeCloseTo(b.maxY - b.minY, 12);
+  });
+});
+
+describe('outline pieces', () => {
+  // a D: a half circle on the right, a straight back on the left, and a cubic bulging out under it
+  const D: OutlinePieces = {
+    arcs: [new Arc(0, 0, 10, -TURN.quarter, TURN.quarter)],
+    lines: [[new Pt(0, 10), new Pt(-6, 10)]],
+    cubics: [[new Pt(-6, 10), new Pt(-12, 6), new Pt(-12, -6), new Pt(0, -10)]],
+  };
+  // the D walked round finely, each piece off its own formula: the half circle up, the straight back, the cubic down
+  const fine = [
+    ...Array.from({ length: 3001 }, (_, i) => pointOnCircle(D.arcs[0], -TURN.quarter + TURN.half * i / 3000)),
+    ...Array.from({ length: 601 }, (_, i) => new Pt(-6 * i / 600, 10)),
+    ...Array.from({ length: 3001 }, (_, i) => cubicBezierPoint(...D.cubics[0], i / 3000)),
+  ];
+
+  it('crosses a station where the drawn outline does, an even count at every height', () => {
+    for (let y = -9.95; y < 10; y += 0.37) {
+      const xs = outlineCrossingsAtY(D, y);
+      expect(xs.length % 2, `y ${y}`).toBe(0);
+      expect(xs.length, `y ${y}`).toBe(2);
+      const sampled = polylineCrossingsAtY(fine, y, false);
+      xs.forEach((x, i) => expect(x, `y ${y}`).toBeCloseTo(sampled[i], 2));
+    }
+  });
+
+  it('counts a joint on the station once, and a top it only touches twice or not at all', () => {
+    const circle: OutlinePieces = { arcs: [0, 1, 2, 3].map(i => new Arc(0, 0, 5, i * TURN.quarter, (i + 1) * TURN.quarter)), lines: [], cubics: [] };
+    expect(outlineCrossingsAtY(circle, 0)).toEqual([-5, 5].map(v => expect.closeTo(v, 12)));
+    expect(outlineCrossingsAtY(circle, 5).length % 2).toBe(0);
+    expect(outlineCrossingsAtY(circle, -5).length % 2).toBe(0);
+    expect(outlineCrossingsAtY(circle, 5.01)).toEqual([]);
+  });
+
+  it('reads an arc the short way round, as pathFromArc draws it', () => {
+    const minor: OutlinePieces = { arcs: [new Arc(0, 0, 5, TURN.quarter, -TURN.quarter)], lines: [], cubics: [] };
+    expect(outlineCrossingsAtY(minor, 0)).toEqual([expect.closeTo(-5, 12)]);
+    expect(outlineDistanceAt(minor, new Pt(5, 0))).toBeCloseTo(Math.SQRT2 * 5, 9);
+  });
+
+  it('measures the distance to the nearest piece, no further than the drawn outline\'s nearest point', () => {
+    for (const pt of [new Pt(0, 0), new Pt(14, 3), new Pt(-11, 0), new Pt(-9, 9), new Pt(-3, 12), new Pt(5, -2)]) {
+      const sampled = Math.min(...fine.map(q => Math.hypot(q.x - pt.x, q.y - pt.y)));
+      const exact = outlineDistanceAt(D, pt);
+      expect(exact).toBeLessThanOrEqual(sampled + 1e-9);
+      expect(exact).toBeGreaterThan(sampled - 0.01);
+    }
   });
 });

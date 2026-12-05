@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { closestPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
+import { outlineDistanceAt } from '../../../../helpers/math/vibeMath';
+import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import {
   calcBodyLandmarks, buildSurfaceContours, crossArchKnotX, calcCrossArchKnots, calcCrossArchShape, buildCrossArchResolver, calcNearestCrossArchShape, rowAt, sectionAt,
   calcSectionRuns, solveCrossArching, solvedCrossArching, solveCrossArchSection, surfaceZAt,
 } from './cross-arching-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { calcChannelHalfWidth, channelProfileSlopeAt } from '../../../../helpers/math/archMath';
-import { FlutingPanel } from '../fluting-panel/fluting-panel';
+import { FlutingPanel, solvedFluting } from '../fluting-panel/fluting-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -172,7 +173,7 @@ describe('the surface', () => {
   const surface = topSurface(p);
 
   it('cuts one constant channel section the whole way round, including through the corners', () => {
-    const poly = surface.centerPoly;
+    const poly = samplePathToPolyline(solvedFluting(p)!.top!.center, 1);
     let checked = 0;
     for (let i = 0; i < poly.length; i += 7) {
       const z = surfaceZAt(surface, poly[i].x, poly[i].y);
@@ -187,7 +188,7 @@ describe('the surface', () => {
     const q = seeded();
     q.fluting!.cornerGouge = false;
     const s = topSurface(q);
-    const poly = s.centerPoly;
+    const poly = samplePathToPolyline(solvedFluting(q)!.top!.center, 1);
     const w = calcChannelHalfWidth(s.gouge.width, s.gouge.depth);
     let checked = 0;
     for (let i = 0; i < poly.length; i += 23) {
@@ -282,7 +283,7 @@ describe('the surface', () => {
     for (const { rings } of levels) {
       for (const ring of rings) {
         expect(ring[0]).toEqual(ring[ring.length - 1]);
-        for (const { x, y } of ring) expect(closestPointToPolylineIndexed({ x, y }, surface.flutingEdgeIdx).dist).toBeLessThan(p.body.width);
+        for (const pt of ring) expect(outlineDistanceAt(surface.flutingEdgePieces, pt)).toBeLessThan(p.body.width);
       }
     }
   }, 20_000);

@@ -1,6 +1,6 @@
 import { Arc, Circle, Pt, Pt3D, Rectangle, Vec3 } from '../../models/types';
 import { SolveFailure } from '../../helpers/validators';
-import { PolylineIndex } from '../../helpers/math/vibeMath';
+import { OutlinePieces } from '../../helpers/math/vibeMath';
 import { ArchTakeoff } from '../../helpers/math/archMath';
 import { ScrollWidths } from './violin-family-types';
 import type { RibArcs } from './panels/corners-panel/corners-panel';
@@ -144,6 +144,9 @@ export type OuterCornerKey = 'U3' | 'U31' | 'C2' | 'C21' | 'C1' | 'C11' | 'L3' |
 export interface PlateContourSolve {
   top: string | null;
   back: string | null;
+  // the two edges as the pieces they're drawn from
+  topPieces: OutlinePieces | null;
+  backPieces: OutlinePieces | null;
   purfling: string | null;
   outerPurfling: string | null;
   corners: Partial<Record<OuterCornerKey, Arc>>;
@@ -161,6 +164,7 @@ export type FlutingFailure = SolveFailure<FlutingKey>;
 export interface ChannelSolve {
   outer: string;
   center: string;
+  centerPieces: OutlinePieces;
   inner: string;
   sweep: number;
   cBoutSweep: number;
@@ -170,6 +174,7 @@ export interface ChannelSolve {
 
 export interface FlutingSolve {
   flutingEdge: string | null;
+  flutingEdgePieces: OutlinePieces | null;
   top: ChannelSolve | null;
   back: ChannelSolve | null;
   failures: FlutingFailure[];
@@ -293,13 +298,14 @@ export interface SurfaceGouge {
 }
 
 // one plate's carved surface: the loops it is measured against, the gouge, the crown resolver and
-// the long arch. Heights come from surfaceZAt, relative to the plate's outer surface
+// the long arch. Heights come from surfaceZAt, relative to the plate's outer surface. The loops are
+// the pieces they're drawn from, read exactly; `outline` is the edge sampled too, for what has to
+// mesh or trace it
 export interface PlateSurface {
   outline: Pt[];
-  flutingEdge: Pt[];
-  flutingEdgeIdx: PolylineIndex;
-  centerPoly: Pt[];
-  centerIdx: PolylineIndex;
+  outlinePieces: OutlinePieces;
+  flutingEdgePieces: OutlinePieces;
+  centerPieces: OutlinePieces;
   gouge: SurfaceGouge;
   resolveCross: (y: number) => CrossArchRow;
   longArch: LongArchSolve | null;
