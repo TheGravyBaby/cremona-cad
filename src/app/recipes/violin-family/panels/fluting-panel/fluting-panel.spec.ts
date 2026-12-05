@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, pointInPolygon, pointOnCircle, signedRadianDelta } from '../../../../helpers/math/simpleGeometry';
+import { dist, offsetArcRadius, pointInPolygon, pointOnCircle, signedRadianDelta } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
 import { Pt } from '../../../../models/types';
@@ -221,6 +221,35 @@ describe('the channel at a viol corner', () => {
         expect(Math.max(...turns)).toBeLessThan(3 * Math.PI / 180);
       }
     }
+  });
+});
+
+describe('the channel past a short corner', () => {
+  // the tip run up along U2 shortens U3, and a long C2 turns the corner's underside slowly: the S
+  // from U2's end would have to turn tighter than C2 to make it
+  const short = seeded();
+  short.corners!.UCr.y += 24;
+  short.corners!.C2R *= 5;
+  const outerAt = (p: ViolinFamilyParams) => {
+    const s = solveFluting(p)!;
+    expect(s.failures).toEqual([]);
+    return { s, outer: points(s.top!.outer, 0.5) };
+  };
+  const U2End = (p: ViolinFamilyParams) => {
+    const U2 = offsetArcRadius(solvedRibArcs(p)!.U2!, p.body.overhang + p.body.rib - p.fluting!.flutingEdge);
+    return pointOnCircle(U2, U2.end);
+  };
+
+  it('keeps the S inside the fluting edge, and closes', () => {
+    const { s, outer } = outerAt(short);
+    const flat = points(s.flutingEdge!, 0.1);
+    expect(Math.max(0, ...offTheLine(outer.filter(q => !pointInPolygon(q, flat)), flat))).toBeLessThan(0.1);
+    for (const d of edges(s.top!)) expect(closed(d)).toBe(true);
+  });
+
+  it('leaves from U2\'s end where the corner gives it room', () => {
+    const p = seeded();
+    expect(Math.min(...offTheLine([U2End(p)], outerAt(p).outer))).toBeLessThan(0.01);
   });
 });
 

@@ -21,7 +21,7 @@ import { updateSolved } from '../../violin-family-solved';
 import { ChannelSolve, FlutingSolve } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
-import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
+import { calcCornerTurn, solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   solveOffsetArcs, defineOuterPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateContour, calcViolNeckFace,
@@ -146,6 +146,36 @@ function solveSJoinAt(arc1: Arc, side1: 'start' | 'end', arc2: Arc, side2: 'star
   ];
 }
 
+// the S leaves C0 on the point and heading the C side's corner arc does, so turning tighter than
+// that arc the same way it cuts outside it
+function isSJoinInside(s: Arc[] | null, cBoutSide: 1 | 2, corner: Arc): boolean {
+  const offC0 = s?.[cBoutSide - 1];
+  return !!offC0 && !(offC0.r < corner.r && dist(offC0, corner) < corner.r);
+}
+
+// the S, its bout end drawn back along the bout arc where the S from there would cut outside the
+// corner: to where the S's radius off C0 meets the corner's, bisected as that radius grows the
+// further back it goes. The bout arc is cut where the S leaves it; null when its whole run is not enough
+function solveSJoinInside(arc1: Arc, side1: 'start' | 'end', arc2: Arc, side2: 'start' | 'end', cBoutSide: 1 | 2, corner: Arc): Arc[] | null {
+  const end = solveSJoinAt(arc1, side1, arc2, side2, cBoutSide);
+  if (isSJoinInside(end, cBoutSide, corner)) return end;
+  const [bout, boutSide] = cBoutSide === 1 ? [arc2, side2] : [arc1, side1];
+  const from = bout[boutSide];
+  // short of the far end by a sliver, as the S reads which way the bout runs from its sweep
+  const run = signedRadianDelta(bout[boutSide === 'end' ? 'start' : 'end'] - from) * (1 - 1e-9);
+  bout[boutSide] = from + run;
+  if (!isSJoinInside(solveSJoinAt(arc1, side1, arc2, side2, cBoutSide), cBoutSide, corner)) return null;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    bout[boutSide] = from + mid * run;
+    if (isSJoinInside(solveSJoinAt(arc1, side1, arc2, side2, cBoutSide), cBoutSide, corner)) hi = mid;
+    else lo = mid;
+  }
+  bout[boutSide] = from + hi * run;
+  return solveSJoinAt(arc1, side1, arc2, side2, cBoutSide);
+}
+
 // the fluting's edge, the plate edge `delta` in with the corners followed: the line the channel is cut
 // inside. Null when the offset is too far in for the corner arcs to exist
 function defineFlutingEdgePath(p: ViolinFamilyParams, rib: RibArcs, delta: number, neckR: number | null): { path: string; pieces: OutlinePieces } | null {
@@ -174,8 +204,9 @@ function pushFlankArc(arcs: Arc[], arc: Arc, offset: number): Arc {
 }
 
 // the channel's arcs at `offset` from the rib line (in when negative), C0 at its own: the bouts'
-// offset arcs, and in place of each corner the S joining C0 to the bout arc beside it. A viol
-// corner's flank is followed FLANK_TAKEOFF_ALONG of the way to its tip. Null when a join can't be made
+// offset arcs, and in place of each corner the S joining C0 to the bout arc beside it, drawn back
+// along the bout arc where the S would cut outside the corner. A viol corner's flank is followed at
+// most FLANK_TAKEOFF_ALONG of the way to its tip. Null when a join can't be made
 function solveChannelArcs(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckStart?: number): Arc[] | null {
   let k = p.corners!;
   let arcs = solveOffsetArcs(p, rib, offset, 'none', centerOffset, neckStart).bouts;
@@ -185,13 +216,16 @@ function solveChannelArcs(p: ViolinFamilyParams, rib: RibArcs, offset: number, c
   let C0 = arcs[at];
   let L2 = k.useViolCornerLC ? null : arcs[at - 1];
   let U2 = k.useViolCornerUC ? null : arcs[at + 1];
+  // the corner arcs that leave C0 where the S does, a viol flank's included, at the C bout's offset
+  let C1 = offsetArcRadius(rib.C1, calcCornerTurn(rib.C1, rib.C0) * centerOffset);
+  let C2 = offsetArcRadius(rib.C2, calcCornerTurn(rib.C2, rib.C0) * centerOffset);
 
   let lower = L2 ?? pushFlankArc(arcs, rib.L4!, offset);
-  let lowerJoin = solveSJoinAt(lower, 'end', C0, 'end', 2);
+  let lowerJoin = solveSJoinInside(lower, 'end', C0, 'end', 2, C1);
   if (!lowerJoin) return null;
 
   let upper = U2 ?? pushFlankArc(arcs, rib.U4!, offset);
-  let upperJoin = solveSJoinAt(C0, 'start', upper, 'end', 1);
+  let upperJoin = solveSJoinInside(C0, 'start', upper, 'end', 1, C2);
   if (!upperJoin) return null;
 
   return [...arcs, ...lowerJoin, ...upperJoin];
