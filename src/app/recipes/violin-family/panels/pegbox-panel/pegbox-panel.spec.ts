@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { angleFromCenter, angleWithinSweep, dist, pointOnCircle } from '../../../../helpers/math/simpleGeometry';
 import { Arc, Pt } from '../../../../models/types';
-import { defineSideScrollPath, calcScrollLines, solveScroll } from './pegbox-panel';
+import { calcSideScrollBounds, defineSideScrollPath, calcScrollLines, solveScroll } from './pegbox-panel';
+import { pathsBounds } from '../../../../helpers/math/pathMath';
 import { calcScrollExtent, VolutePanel } from '../volute-panel/volute-panel';
 import { NeckPanel, calcNeckTaper } from '../neck-panel/neck-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
@@ -63,6 +64,16 @@ describe('the scroll solve', () => {
     expect(Math.abs(s.F0!.x - s.S3!.x)).toBeLessThan(0.5);
     expect(calcScrollExtent(s).height).toBeGreaterThan(calcScrollExtent(s).width);
     expect(defineSideScrollPath(p, s)).toContain(' A ');
+  });
+
+  it('boxes the side off its arcs, round everything the drawn path reaches and no further', () => {
+    const p = seeded();
+    const s = solved(p);
+    const exact = calcSideScrollBounds(p, s);
+    const sampled = pathsBounds([defineSideScrollPath(p, s)]);
+    for (const k of ['minX', 'minY'] as const) expect(exact[k]).toBeLessThanOrEqual(sampled[k] + 1e-9);
+    for (const k of ['maxX', 'maxY'] as const) expect(exact[k]).toBeGreaterThanOrEqual(sampled[k] - 1e-9);
+    for (const k of ['minX', 'minY', 'maxX', 'maxY'] as const) expect(Math.abs(exact[k] - sampled[k])).toBeLessThan(0.01);
   });
 });
 

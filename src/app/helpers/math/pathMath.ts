@@ -356,9 +356,14 @@ export function samplePathToPolyline(path: string, stepMm = 1, includeEnd = fals
   return pts;
 }
 
-/** Combined bounding box of one or more path strings, sampled via {@link samplePathToPolyline}. */
+// the box round one or more path strings, for laying drawings out: every segment's ends exactly and
+// its run sampled, so only a curve's bulge between samples is short, by thousandths. A box round
+// arcs at hand is arcsBounds, exact
 export function pathsBounds(paths: string[]): { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } {
-  const pts = paths.flatMap(path => samplePathToPolyline(path, 0.5));
+  const pts = paths.flatMap(path => new svgPathProperties(path.trim()).getParts().flatMap(part => [
+    part.start, part.end,
+    ...Array.from({ length: Math.ceil(part.length / 0.5) }, (_, i) => part.getPointAtLength(i * 0.5)),
+  ]));
   if (!pts.length) return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
   const xs = pts.map(pt => pt.x), ys = pts.map(pt => pt.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs);

@@ -5,6 +5,7 @@ import {
   vecAtAngle,
 } from '../../../../helpers/math/simpleGeometry';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
+import { arcsBounds } from '../../../../helpers/math/vibeMath';
 import { arcPathData, combinePathStrings, pathFromLine } from '../../../../helpers/math/pathMath';
 import { renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderPath, renderSegment, renderSegmentHalo, renderSheetMarks, renderSolveFailures } from '../../../../helpers/renderFuncs';
 import { reportFailures, solveSection } from '../../../../helpers/validators';
@@ -158,6 +159,17 @@ export function defineSideScrollPath(p: ViolinFamilyParams, s: ScrollSolve): str
     arcPathData(F1, F1.r, F1.end, F1.start, true),
   ];
   return combinePathStrings([...back, ...front]);
+}
+
+// the side view's box: its furthest reach left, right, down and up, exact off the arcs
+// defineSideScrollPath draws. Every straight in it ends on those arcs but the flat, whose foot on
+// the nut's top goes in as a point of its own
+export function calcSideScrollBounds(p: ViolinFamilyParams, s: ScrollSolve) {
+  let eye = s.eye!;
+  let underEye = new Arc(eye.x, eye.y, eye.r, -TURN.half, 0);
+  let flatTop = pointOnCircle(s.F0!, s.F0!.start);
+  let flatFoot = new Pt(flatTop.x, flatTop.y - p.scroll!.flat);
+  return arcsBounds([underEye, ...s.spiral!, s.S0!, s.S1!, s.S2!, s.S3!, s.nape!, s.F0!, s.F1!], [flatFoot]);
 }
 
 // a cleared field is null, which passes `>= 0`, so it is asked for first

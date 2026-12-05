@@ -53,7 +53,7 @@ import { calcMortiseFloorY, neckHalfWidthAt, calcScrollOnNeck, solveNeck } from 
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { fingerboardSurfaceZAt, PositionMarkSolve, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { buildVoluteMeasures, calcScrollExtent } from '../volute-panel/volute-panel';
-import { defineSideScrollPath } from '../pegbox-panel/pegbox-panel';
+import { calcSideScrollBounds, defineSideScrollPath } from '../pegbox-panel/pegbox-panel';
 import {
   buildScrollBackStrip, buildScrollBackViewStrokes, buildScrollCompassWalk, buildScrollFrontViewStrokes, buildScrollViewMeasures, calcScrollViewStations,
   defineScrollViewPath, ScrollStation, solveScrollWidths, STACK,
@@ -376,7 +376,7 @@ export function exportSheet(p: ViolinFamilyParams, type: ExportType): ExportShee
       let scroll = solvedScroll(p);
       if (!scroll) return null;
       let d = defineSideScrollPath(p, scroll.s);
-      let b = pathsBounds([d]);
+      let b = calcSideScrollBounds(p, scroll.s);
       return sheet([black(translatePath(d, -(b.minX + b.maxX) / 2, -b.minY))]);
     }
     case 'scrollFrontView':
@@ -949,7 +949,7 @@ function buildHeadPage(p: ViolinFamilyParams): SheetPageSpec | null {
   let side = defineSideScrollPath(p, s);
   let front = defineScrollViewPath(buildScrollFrontViewStrokes(p, s, (x, y) => new Pt(x, y), 0));
   let back = defineScrollViewPath(buildScrollBackViewStrokes(p, s, (x, y) => new Pt(x, y), 0));
-  let sb = pathsBounds([side]), fb = pathsBounds([front]), bb = pathsBounds([back]);
+  let sb = calcSideScrollBounds(p, s), fb = pathsBounds([front]), bb = pathsBounds([back]);
   let extent = calcScrollExtent(s);
   let fronts = calcScrollViewStations(p, s, 'front'), backs = calcScrollViewStations(p, s, 'back');
   let stack = (n: number) => n ? STACK.first + STACK.pitch * (n - 1) + STACK.text : 0;

@@ -6,7 +6,6 @@ import {
 import {
   renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderDashLine, renderPolygon, renderSegment, renderSheetMarks, renderSolveFailures, renderPath,
 } from '../../../../helpers/renderFuncs';
-import { pathsBounds } from '../../../../helpers/math/pathMath';
 import { SheetMark } from '../../../../helpers/sheetDraft';
 import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
 import { nearestFraction } from '../../../../helpers/nearestFraction';
@@ -28,7 +27,7 @@ import {
   ScrollKey,
   ScrollSolve,
 } from '../../violin-family-solves';
-import { defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
+import { calcSideScrollBounds, defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
 import { calcDuckTailRoundTop } from '../scroll-widths-panel/scroll-widths-panel';
 import { calcNeckTaper } from '../neck-panel/neck-panel';
 
@@ -258,7 +257,7 @@ export function calcVoluteTurns(s: ScrollSolve): { widths: [Pt, Pt][]; heights: 
 // the side view's dimensions as the head page prints them: each turn's width stacked over the head,
 // its height stacked behind it, and the head's depth under it. Needs the whole scroll solved
 export function buildVoluteMeasures(p: ViolinFamilyParams, s: ScrollSolve): SheetMark[] {
-  let sb = pathsBounds([defineSideScrollPath(p, s)]);
+  let sb = calcSideScrollBounds(p, s);
   let turns = calcVoluteTurns(s);
   let extent = calcScrollExtent(s);
   return [

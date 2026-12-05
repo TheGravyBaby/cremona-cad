@@ -1,10 +1,11 @@
 // @vitest-environment node
 import {
-  buildPolylineIndex, calcArcSpans, calcGraphSamples, calcHermiteSpan, clipSpansAtY, cubicPointAt, distPointToPolyline, distPointToPolylineIndexed,
+  arcsBounds, buildPolylineIndex, calcArcSpans, calcGraphSamples, calcHermiteSpan, clipSpansAtY, cubicPointAt, distPointToPolyline, distPointToPolylineIndexed,
   sliceCubic, spansPointAtY,
   makeC2SplineWithFlatKnot, makeMonotoneSpline,
 } from './vibeMath';
-import { Circle, Pt3D } from '../../models/types';
+import { Arc, Circle, Pt, Pt3D } from '../../models/types';
+import { TURN } from './simpleGeometry';
 import { pathFromSpans } from './pathMath';
 
 describe('makeMonotoneSpline', () => {
@@ -243,5 +244,26 @@ describe('cubic spans', () => {
     const line = calcHermiteSpan(s => new Pt3D(2 * s, s, 0), 0, 5);
     const bend = calcHermiteSpan(s => new Pt3D(s, s * s, 0), 0, 5);
     expect(pathFromSpans([line, bend])).toMatch(/^M \S+ \S+ L \S+ \S+ C /);
+  });
+});
+
+describe('arcsBounds', () => {
+  const h = Math.SQRT2;
+
+  it('reaches out to each compass point an arc sweeps past, and to its ends where it stops short', () => {
+    const b = arcsBounds([new Arc(0, 0, 2, -TURN.eighth, 3 * TURN.eighth)]);
+    expect([b.minX, b.maxX, b.minY, b.maxY]).toEqual([-h, 2, -h, 2].map(v => expect.closeTo(v, 12)));
+  });
+
+  it('reads an arc counterclockwise from start to end, the long way when that passes a half turn', () => {
+    const b = arcsBounds([new Arc(0, 0, 2, TURN.eighth, -TURN.eighth)]);
+    expect([b.minX, b.maxX, b.minY, b.maxY]).toEqual([-2, h, -2, 2].map(v => expect.closeTo(v, 12)));
+  });
+
+  it('takes in loose points and every arc together', () => {
+    const b = arcsBounds([new Arc(0, 0, 1, 0, TURN.quarter), new Arc(5, 0, 1, TURN.half, TURN.full)], [new Pt(2, 4)]);
+    expect([b.minX, b.maxX, b.minY, b.maxY]).toEqual([0, 6, -1, 4].map(v => expect.closeTo(v, 12)));
+    expect(b.width).toBeCloseTo(b.maxX - b.minX, 12);
+    expect(b.height).toBeCloseTo(b.maxY - b.minY, 12);
   });
 });

@@ -1,5 +1,5 @@
-import { Pt, Pt3D, Circle } from "../../models/types";
-import { TURN, clamp, closestPointOnSegment, cubicBezierPoint } from "./simpleGeometry";
+import { Arc, Pt, Pt3D, Circle } from "../../models/types";
+import { TURN, angleWithinSweep, clamp, closestPointOnSegment, cubicBezierPoint, pointOnCircle } from "./simpleGeometry";
 
 // ===== Polyline nearest-point index =====
 // Built for dense batch queries (contour grids, wireframe strips, STL export) where a single
@@ -861,6 +861,25 @@ export function buildProjection(
       yCenter + m10 * x + m11 * py + m12 * z,
     ];
   };
+}
+
+// the box holding every arc and point given. An arc reaches furthest out at one of its ends, or
+// where its sweep passes due right, up, left or down of its centre, so each arc offers at most six
+// candidates and the box is exact however many arcs there are. Arcs read counterclockwise from
+// start to end, as arcReach reads them. A straight between two arcs' ends is held by them; one with
+// a free end passes that end in `points`
+export function arcsBounds(arcs: Arc[], points: Pt[] = []): { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } {
+  let reach = [...points];
+  for (let arc of arcs) {
+    reach.push(pointOnCircle(arc, arc.start), pointOnCircle(arc, arc.end));
+    for (let angle of [0, TURN.quarter, TURN.half, -TURN.quarter]) if (angleWithinSweep(angle, arc.start, arc.end)) reach.push(pointOnCircle(arc, angle));
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let pt of reach) {
+    minX = Math.min(minX, pt.x); maxX = Math.max(maxX, pt.x);
+    minY = Math.min(minY, pt.y); maxY = Math.max(maxY, pt.y);
+  }
+  return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
 }
 
 // the bounding box of 3D points through a projection, in the projection's own coordinates
