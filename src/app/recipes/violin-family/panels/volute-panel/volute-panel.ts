@@ -6,8 +6,7 @@ import {
 import {
   renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderDashLine, renderPolygon, renderSegment, renderSheetMarks, renderSolveFailures, renderPath,
 } from '../../../../helpers/renderFuncs';
-import { arcPathData, combinePathStrings, pathsBounds, samplePathToPolyline } from '../../../../helpers/math/pathMath';
-import { polylineReachesAtY } from '../../../../helpers/math/vibeMath';
+import { pathsBounds } from '../../../../helpers/math/pathMath';
 import { SheetMark } from '../../../../helpers/sheetDraft';
 import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
 import { nearestFraction } from '../../../../helpers/nearestFraction';
@@ -214,27 +213,46 @@ export const renderVolute = (
   }
 };
 
-// the volute's turns as a maker callipers them: each turn of the curve, from the eye's back under
-// the eye and out round the spiral and over the head's back, found where it crosses the level and
-// the plumb through the eye's centre, then followed out to its furthest reach, where the jaw
-// touches. They pair from the inside out, one each side of the centre; a turn left with no
-// partner, the back's own, is no turn's
-export function calcVoluteTurns(s: ScrollSolve): { widths: [Pt, Pt][]; heights: [Pt, Pt][] } {
+// the curve from the eye's back, under the eye and out round the spiral to the end of S2, at the
+// angle each arc reads it, wound on: 0 at the eye's front, the spiral's front two turns out at 4π.
+// Null off either end. Every arc on it is tangent to the last and turns the same way, so the curve
+// runs plumb at each multiple of π and level at each half. The Salviati and the Archimedean leave
+// the eye on a corner a little before 0; the eye holds the angles they overlap it by
+export function voluteAt(s: ScrollSolve, theta: number): Pt | null {
   let eye = s.eye!;
-  let curve = combinePathStrings([
-    arcPathData(eye, eye.r, -TURN.half, 0),
-    ...[...[...s.spiral!].reverse(), s.S0!, s.S1!, s.S2!].map(arc => arcPathData(arc, arc.r, arc.start, arc.end)),
-  ]);
-  let run = samplePathToPolyline(curve, 0.02, true);
-  // a hair under the centre, so the eye's own two ends on the level each count once
-  let xs = polylineReachesAtY(run, eye.y - 1e-7, eye.x);
-  let ys = polylineReachesAtY(run.map(pt => new Pt(pt.y, pt.x)), eye.x, eye.y).map(pt => new Pt(pt.y, pt.x));
-  let left = xs.filter(pt => pt.x < eye.x).reverse(), right = xs.filter(pt => pt.x > eye.x);
-  let under = ys.filter(pt => pt.y < eye.y).reverse(), over = ys.filter(pt => pt.y > eye.y);
-  return {
-    widths: left.slice(0, right.length).map((pt, i) => [pt, right[i]]),
-    heights: under.slice(0, over.length).map((pt, i) => [pt, over[i]]),
-  };
+  let underEye = new Arc(eye.x, eye.y, eye.r, -TURN.half, 0);
+  // the solve holds the spiral outermost first; the curve runs it from the eye out
+  let spiralOutward = [...s.spiral!].reverse();
+  let curve = [underEye, ...spiralOutward, s.S0, s.S1, s.S2];
+
+  let to = -TURN.half;
+  for (let arc of curve) {
+    if (!arc) return null;
+    let from = arc.start + Math.round((to - arc.start) / TURN.full) * TURN.full;
+    if (theta < from - 1e-9) return null;
+    to = from + arc.end - arc.start;
+    if (theta <= to + 1e-9) return pointOnCircle(arc, arc.start + theta - from);
+  }
+  return null;
+}
+
+// the volute's turns as a maker callipers them, where the jaw touches: each width from a turn's
+// back, at an odd multiple of π, to its front a half turn on; each height from a turn's underside to
+// its top a half turn on. The first width is the eye's own; the back's last reach, with no front
+// to pair with, is no turn's
+export function calcVoluteTurns(s: ScrollSolve): { widths: [Pt, Pt][]; heights: [Pt, Pt][] } {
+  let widths: [Pt, Pt][] = [], heights: [Pt, Pt][] = [];
+  for (let k = 0; ; k++) {
+    let back = voluteAt(s, (2 * k - 1) * TURN.half), front = voluteAt(s, 2 * k * TURN.half);
+    if (!back || !front) break;
+    widths.push([back, front]);
+  }
+  for (let k = 0; ; k++) {
+    let under = voluteAt(s, (4 * k - 1) * TURN.quarter), over = voluteAt(s, (4 * k + 1) * TURN.quarter);
+    if (!under || !over) break;
+    heights.push([under, over]);
+  }
+  return { widths, heights };
 }
 
 // the side view's dimensions as the head page prints them: each turn's width stacked over the head,

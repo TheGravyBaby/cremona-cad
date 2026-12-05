@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { angleFromCenter, arcReach, pointOnCircle } from '../../../../helpers/math/simpleGeometry';
-import { Arc } from '../../../../models/types';
-import { solveVolute, solveSpiral, TO_FRONT, VolutePanel, calcVoluteConstruction } from './volute-panel';
+import { Arc, Pt } from '../../../../models/types';
+import { solveVolute, solveSpiral, TO_FRONT, VolutePanel, calcVoluteConstruction, calcVoluteTurns, voluteAt } from './volute-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
@@ -116,6 +116,23 @@ describe.each(STYLES)('the %s volute', style => {
 
   it('marks the figure its centres are found on', () => {
     expect(calcVoluteConstruction(p, s).length).toBeGreaterThan(0);
+  });
+
+  it('callipers the eye first, and every turn where the curve runs plumb or level, never past it', () => {
+    const turns = calcVoluteTurns(s);
+    expect(turns.widths[0][1].x - turns.widths[0][0].x).toBeCloseTo(2 * s.eye!.r, 9);
+    expect(turns.widths.length).toBeGreaterThanOrEqual(3);
+    expect(turns.heights.length).toBeGreaterThanOrEqual(3);
+    const near = (theta: number) => [voluteAt(s, theta - 0.01), voluteAt(s, theta + 0.01)].filter((pt): pt is Pt => !!pt);
+    turns.widths.forEach(([back, front], k) => {
+      for (const pt of near((2 * k - 1) * Math.PI)) expect(pt.x, `width ${k} back`).toBeGreaterThanOrEqual(back.x - 1e-9);
+      // the Salviati and the Archimedean leave the eye's front on a corner and jut a hair past it
+      if (k) for (const pt of near(2 * k * Math.PI)) expect(pt.x, `width ${k} front`).toBeLessThanOrEqual(front.x + 1e-9);
+    });
+    turns.heights.forEach(([under, over], k) => {
+      for (const pt of near((2 * k - 0.5) * Math.PI)) expect(pt.y, `height ${k} under`).toBeGreaterThanOrEqual(under.y - 1e-9);
+      for (const pt of near((2 * k + 0.5) * Math.PI)) expect(pt.y, `height ${k} over`).toBeLessThanOrEqual(over.y + 1e-9);
+    });
   });
 });
 
