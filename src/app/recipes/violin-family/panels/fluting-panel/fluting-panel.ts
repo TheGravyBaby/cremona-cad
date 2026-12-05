@@ -208,7 +208,7 @@ export function defineChannelLoop(p: ViolinFamilyParams, rib: RibArcs, offset: n
   if (neckR !== null && !neck) return { path: null, pieces: null, joined: true };
   let arcs = solveChannelArcs(p, rib, offset, centerOffset, neck?.v0Start);
   if (!arcs) return { path: null, pieces: null, joined: false };
-  let pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [], cubics: [] };
+  let pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [] };
   let paths = pieces.arcs.map(arc => pathFromArc(arc));
   let face = neck ? null : calcViolNeckFace(p, rib, offset);
   if (neck?.arc) {

@@ -440,12 +440,11 @@ export function isOnOrInsideCrossings(x: number, xs: number[]): boolean {
 }
 
 // an outline as the pieces it was drawn from, in no order: arcs the short way round, as pathFromArc
-// draws them, straights, and cubics. What's read off it is exact, where a sampled polyline cuts
-// every curve across its chords
+// draws them, and straights. What's read off it is exact, where a sampled polyline cuts every curve
+// across its chords
 export interface OutlinePieces {
   arcs: Arc[];
   lines: [Pt, Pt][];
-  cubics: [Pt, Pt, Pt, Pt][];
 }
 
 // where the line y = const crosses an outline, the x of each crossing sorted ascending. Each piece
@@ -478,32 +477,11 @@ export function outlineCrossingsAtY(o: OutlinePieces, y: number): number[] {
       xs.push(arc.x + side * arc.r * Math.sqrt(1 - v * v));
     }
   }
-  for (let [a, c1, c2, b] of o.cubics) {
-    // the cubic's height is a cubic in t, turning where its derivative's quadratic is 0
-    let qa = -a.y + 3 * c1.y - 3 * c2.y + b.y;
-    let qb = 2 * (a.y - 2 * c1.y + c2.y);
-    let qc = c1.y - a.y;
-    let turns = Math.abs(qa) > 1e-12
-      ? (qb * qb - 4 * qa * qc >= 0 ? [(-qb - Math.sqrt(qb * qb - 4 * qa * qc)) / (2 * qa), (-qb + Math.sqrt(qb * qb - 4 * qa * qc)) / (2 * qa)] : [])
-      : Math.abs(qb) > 1e-12 ? [-qc / qb] : [];
-    let cuts = [0, ...turns.filter(t => t > 0 && t < 1).sort((m, n) => m - n), 1];
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      let below = cubicBezierPoint(a, c1, c2, b, cuts[i]).y <= y;
-      if (below === (cubicBezierPoint(a, c1, c2, b, cuts[i + 1]).y <= y)) continue;
-      let lo = cuts[i], hi = cuts[i + 1];
-      for (let k = 0; k < 50; k++) {
-        let mid = (lo + hi) / 2;
-        if ((cubicBezierPoint(a, c1, c2, b, mid).y <= y) === below) lo = mid; else hi = mid;
-      }
-      xs.push(cubicBezierPoint(a, c1, c2, b, (lo + hi) / 2).x);
-    }
-  }
   return xs.sort((m, n) => m - n);
 }
 
-// how far a point lies from the nearest piece of an outline: exact on arcs and straights, and on a
-// cubic sampled, then narrowed onto its nearest point. An arc is passed over where its whole
-// circle lies no nearer than the best so far
+// how far a point lies from the nearest piece of an outline, exact on arcs and straights. An arc is
+// passed over where its whole circle lies no nearer than the best so far
 export function outlineDistanceAt(o: OutlinePieces, pt: Pt): number {
   let best = Infinity;
   for (let [a, b] of o.lines) best = Math.min(best, closestPointOnSegment(pt, a, b).dist);
@@ -512,25 +490,6 @@ export function outlineDistanceAt(o: OutlinePieces, pt: Pt): number {
     if (toCircle >= best) continue;
     if (angleOnDrawnArc(arc, Math.atan2(pt.y - arc.y, pt.x - arc.x))) best = toCircle;
     else best = Math.min(best, Math.hypot(pt.x - arc.x - arc.r * Math.cos(arc.start), pt.y - arc.y - arc.r * Math.sin(arc.start)), Math.hypot(pt.x - arc.x - arc.r * Math.cos(arc.end), pt.y - arc.y - arc.r * Math.sin(arc.end)));
-  }
-  for (let [a, c1, c2, b] of o.cubics) {
-    let samples = 24;
-    let nearest = 0, nearestD = Infinity;
-    for (let i = 0; i <= samples; i++) {
-      let q = cubicBezierPoint(a, c1, c2, b, i / samples);
-      let d = Math.hypot(q.x - pt.x, q.y - pt.y);
-      if (d < nearestD) { nearestD = d; nearest = i; }
-    }
-    // golden section either side of the nearest sample
-    let lo = Math.max(0, nearest - 1) / samples, hi = Math.min(samples, nearest + 1) / samples;
-    let g = (Math.sqrt(5) - 1) / 2;
-    for (let k = 0; k < 40; k++) {
-      let m1 = hi - g * (hi - lo), m2 = lo + g * (hi - lo);
-      let q1 = cubicBezierPoint(a, c1, c2, b, m1), q2 = cubicBezierPoint(a, c1, c2, b, m2);
-      if (Math.hypot(q1.x - pt.x, q1.y - pt.y) < Math.hypot(q2.x - pt.x, q2.y - pt.y)) hi = m2; else lo = m1;
-    }
-    let q = cubicBezierPoint(a, c1, c2, b, (lo + hi) / 2);
-    best = Math.min(best, nearestD, Math.hypot(q.x - pt.x, q.y - pt.y));
   }
   return best;
 }

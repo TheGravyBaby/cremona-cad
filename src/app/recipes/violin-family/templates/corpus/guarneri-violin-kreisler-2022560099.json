@@ -71,9 +71,7 @@
       "C1Cutoff": 0,
       "C11Cutoff": 4,
       "L3Cutoff": 0,
-      "L31Cutoff": -10,
-      "upperRounding": 0.09,
-      "lowerRounding": 0.19
+      "L31Cutoff": -10
     },
     "fluting": {
       "flutingEdge": 1.5,

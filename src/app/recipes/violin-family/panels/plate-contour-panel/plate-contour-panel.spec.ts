@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { dist, pointInPolygon, pointOnCircle, signedRadianDelta, TURN } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
-import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
+import { buildPolylineIndex, distPointToPolylineIndexed, outlineCrossingsAtY, polylineCrossingsAtY } from '../../../../helpers/math/vibeMath';
 import { Arc, Pt } from '../../../../models/types';
 import { calcNeckPurflingRange, PlateContourPanel, solveNeckPurflingArc, solvePlateContour } from './plate-contour-panel';
 import { CornersPanel, solveCorners, calcCornerTurn, solvedRibArcs } from '../corners-panel/corners-panel';
@@ -124,14 +124,24 @@ describe('the plates', () => {
     }
   });
 
-  it('cut each corner across a flat between its two arcs, with a curve instead once rounded', () => {
+  it('cut each corner across a flat between its two arcs', () => {
     expect(s.top).toMatch(/ L /);
     expect(s.top).not.toMatch(/ C /);
-    const q = seeded();
-    q.plateContour!.upperRounding = 0.3;
-    const rounded = solvePlateContour(q)!;
-    expect(rounded.top).toMatch(/ C /);
-    expect(subpaths(rounded.top!)).toBe(1);
+  });
+
+  // the surface reads the pieces, the templates the path: through the corners, where the flats
+  // are, the two have to be the one edge
+  it('hand the surface the same edge they draw, flats and all', () => {
+    for (const [d, pieces] of [[s.top!, s.topPieces!], [s.back!, s.backPieces!]] as const) {
+      const drawn = samplePathToPolyline(d, 0.01);
+      const ys = drawn.map(q => q.y);
+      for (let y = Math.min(...ys) + 0.13; y < Math.max(...ys); y += 1.7) {
+        const read = outlineCrossingsAtY(pieces, y);
+        const sampled = polylineCrossingsAtY(drawn, y);
+        expect(read.length, `y ${y}`).toBe(sampled.length);
+        read.forEach((x, i) => expect(Math.abs(x - sampled[i]), `y ${y}`).toBeLessThan(0.01));
+      }
+    }
   });
 
   it('move the corner tip out when a cutoff grows', () => {

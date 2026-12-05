@@ -421,7 +421,7 @@ export interface CrossSectionOpts {
 }
 
 // the transverse section at the cursor, both plates on the one rib box, drawn under the top
-// plate. Widths come off each plate's whole edge, its corners' cubics and the back's button with
+// plate. Widths come off each plate's whole edge, its corners' flats and the back's button with
 // the arcs. Split by what carved each
 // run: the land neutral, the channel in the channel's ink, the arch in the plate's own. One
 // continuous surface; the pen changes at the contact

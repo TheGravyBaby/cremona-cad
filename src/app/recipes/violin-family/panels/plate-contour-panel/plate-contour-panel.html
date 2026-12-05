@@ -48,12 +48,6 @@
         <button type="button" class="info-icon" (click)="showFieldHelp('cornerCutoff')" title="More information"
             aria-label="Information">ⓘ</button>
     </div>
-    <div class="input-group basic-row field-row" role="group">
-        <label class="field-cell">
-            <span class="field-title">Rounding</span>
-            <input type="number" class="basic-input" step=".01" min="0" max="1" [(ngModel)]="pc.upperRounding" (input)="recordEditAndRedraw()" />
-        </label>
-    </div>
     }
 </section>
 
@@ -85,12 +79,6 @@
         </label>
         <button type="button" class="info-icon" (click)="showFieldHelp('cornerCutoff')" title="More information"
             aria-label="Information">ⓘ</button>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
-        <label class="field-cell">
-            <span class="field-title">Rounding</span>
-            <input type="number" class="basic-input" step=".01" min="0" max="1" [(ngModel)]="pc.lowerRounding" (input)="recordEditAndRedraw()" />
-        </label>
     </div>
     }
 </section>

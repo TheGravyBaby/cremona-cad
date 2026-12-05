@@ -114,7 +114,7 @@ export interface CornersParams {
 // corner and cut off across a flat, the button on the back, and the purfling lines inside the
 // edge. A cutoff is how far a corner arc runs on past the rib outline's corner, in degrees along
 // its own direction of travel, so an inverted corner's follows it round; the Ceruti recipe typed
-// the arc's whole span instead. Rounding (0 to 1) swaps the flat for a curve
+// the arc's whole span instead
 export interface PlateContourParams {
   button: ButtonParams;
   purflingOffset: number;
@@ -130,8 +130,6 @@ export interface PlateContourParams {
   C11Cutoff: number;
   L3Cutoff: number;
   L31Cutoff: number;
-  upperRounding: number;
-  lowerRounding: number;
 }
 
 // width is the cap's diameter; height is how far the tip stands beyond the plate's end

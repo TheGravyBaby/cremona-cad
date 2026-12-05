@@ -485,9 +485,7 @@
       "C1Cutoff": 5,
       "C11Cutoff": 5.909090909090909,
       "L3Cutoff": 2.5,
-      "L31Cutoff": 4.25,
-      "upperRounding": 0,
-      "lowerRounding": 0
+      "L31Cutoff": 4.25
     }
   },
   "ratios": {

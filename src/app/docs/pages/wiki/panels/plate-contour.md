@@ -28,7 +28,6 @@ The button, a semicircle which is eventually used to secure the neck, can also b
 |---|---|
 | Top Cutoff | How far the upper bout's corner arc runs on past the rib corner, in degrees. |
 | Bottom Cutoff | How far the center bout's corner arc runs on past the rib corner, in degrees. |
-| Rounding | From 0 to 1. Swaps the flat cut between the two arcs for a curve. |
 
 **Lower Corner**
 
@@ -36,7 +35,6 @@ The button, a semicircle which is eventually used to secure the neck, can also b
 |---|---|
 | Top Cutoff | How far the center bout's corner arc runs on past the rib corner, in degrees. |
 | Bottom Cutoff | How far the lower bout's corner arc runs on past the rib corner, in degrees. |
-| Rounding | From 0 to 1. Swaps the flat cut between the two arcs for a curve. |
 
 **Purfling**
 

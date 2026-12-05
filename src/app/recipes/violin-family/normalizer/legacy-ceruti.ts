@@ -210,8 +210,6 @@ function legacyPlateContour(c: any): PlateContourParams | undefined {
     C2Cutoff: cutoff(b.C2, oc.C2), C21Cutoff: cutoff(b.C21, oc.C21),
     C1Cutoff: cutoff(b.C1, oc.C1), C11Cutoff: cutoff(b.C11, oc.C11),
     L3Cutoff: cutoff(b.L3, oc.L3), L31Cutoff: cutoff(b.L31, oc.L31),
-    upperRounding: c.options.ucCornerSharpness ?? 0,
-    lowerRounding: c.options.lcCornerSharpness ?? 0,
   };
 }
 
