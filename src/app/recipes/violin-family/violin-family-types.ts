@@ -141,12 +141,23 @@ export interface ButtonParams {
 // the fluting channel each plate is gouged with, inside the flat left round the edge. The fluting
 // edge, where that flat ends and the channel begins, is one number for both plates: it belongs to
 // the outline and the purfling, not to a gouge. The corners are smoothed down to the channel in
-// one operation at the bench, so one toggle for both
+// one operation at the bench, so one toggle for both. The takeoffs are where the channel leaves the
+// fluting edge to sweep past each corner, one value for both plates
 export interface FlutingParams {
   flutingEdge: number;
   cornerGouge: boolean;
+  takeoff: TakeoffParams;
   top: ChannelParams;
   back: ChannelParams;
+}
+
+// how far back along the fluting edge, in mm from where each corner begins, the channel leaves it to
+// sweep past the corner: on the bout either side, and on the C bout at each end
+export interface TakeoffParams {
+  upperBout: number;
+  upperCBout: number;
+  lowerBout: number;
+  lowerCBout: number;
 }
 
 // a channel is its width, chord to chord where the gouge enters the plate and comes back out, and

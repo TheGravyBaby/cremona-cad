@@ -278,6 +278,7 @@ function legacyFluting(c: any): FlutingParams {
   return {
     flutingEdge: c.outerFlutingDepth,
     cornerGouge: c.arching?.top?.fluting?.cornerGouge ?? true,
+    takeoff: { upperBout: 0, upperCBout: 0, lowerBout: 0, lowerCBout: 0 },
     top: channel(c.arching?.top?.fluting),
     back: channel(c.arching?.bottom?.fluting),
   };

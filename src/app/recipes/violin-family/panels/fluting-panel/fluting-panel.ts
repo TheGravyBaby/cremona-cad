@@ -4,24 +4,25 @@ import { nearestFraction } from '../../../../helpers/nearestFraction';
 import { solveBiarcAt } from '../../../../helpers/math/draftMath';
 import { calcChannelHalfWidth, calcChannelSweep } from '../../../../helpers/math/archMath';
 import {
-  angleFromCenter, dist, flipArcAboutY, normalizeRadians, offsetArcRadius, pointOnCircle, signedRadianDelta, TURN,
+  angleFromCenter, dist, flipArcAboutY, flipPointAboutY, normalizeRadians, offsetArcRadius, pointOnCircle, signedRadianDelta,
+  TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromArc, pathFromLine, translatePath } from '../../../../helpers/math/pathMath';
 import { OutlinePieces } from '../../../../helpers/math/vibeMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
-import { renderFilledPath, renderPath, renderSolveFailures } from '../../../../helpers/renderFuncs';
+import { renderCrosshair, renderFilledPath, renderPath, renderPointHalo, renderSolveFailures } from '../../../../helpers/renderFuncs';
 import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
-import { Arc } from '../../../../models/types';
+import { Arc, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
-import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
+import { RenderLayer, TakeoffParams, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
 import { ChannelSolve, FlutingSolve } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
-import { calcCornerTurn, solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
+import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   solveOffsetArcs, defineOuterPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateContour, calcViolNeckFace,
@@ -39,12 +40,12 @@ import {
   templateUrl: './fluting-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
-export class FlutingPanel extends PanelComponentBase {
+export class FlutingPanel extends PanelComponentBase<FlutingHighlightKey> {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = [];
   protected readonly pal = ThemeService.getPalette('classicCremona');
 
-  // the first channels, sized by instrument family, with a narrower one through the waist, and the
-  // flat at the edge half the overhang wide
+  // the first channels, sized by instrument family, with a narrower one through the waist, the flat
+  // at the edge half the overhang wide, and each S taking off where its corner begins
   static seed(p: ViolinFamilyParams): void {
     if (p.fluting || !p.plateContour) return;
     let [width, depth, cBoutWidth] =
@@ -52,6 +53,7 @@ export class FlutingPanel extends PanelComponentBase {
     p.fluting = {
       flutingEdge: p.body.overhang * 0.5,
       cornerGouge: false,
+      takeoff: { upperBout: 0, upperCBout: 0, lowerBout: 0, lowerCBout: 0 },
       top: { width, depth, cBoutWidth, useCBoutGouge: true },
       back: { width, depth, cBoutWidth, useCBoutGouge: true },
     };
@@ -78,10 +80,26 @@ export class FlutingPanel extends PanelComponentBase {
       renderPlateContour(p, pc, this.pal, this.flags, false),
       renderFholes(p, this.pal),
       renderFluting(p, f, this.pal, true),
+      renderTakeoff(p, this.highlightedPart),
       renderSolveFailures(f.failures, this.pal.alert, true),
     ];
   }
 }
+
+export type FlutingHighlightKey = keyof TakeoffParams;
+
+// the focused takeoff, where the channel leaves the fluting edge, either side of both plates
+const renderTakeoff = (p: ViolinFamilyParams, highlighted: { key: FlutingHighlightKey; color: string } | null) => (g: any, ui: any): void => {
+  let rib = highlighted ? solvedRibArcs(p) : null;
+  if (!highlighted || !rib) return;
+  let P = calcTakeoffPoint(p, rib, highlighted.key);
+  if (!P) return;
+  let dx = -p.body.width * PLATE_LAYOUT_GAP;
+  for (let Q of [P, flipPointAboutY(P), { x: P.x + dx, y: P.y }, { x: -P.x + dx, y: P.y }]) {
+    renderPointHalo(Q, highlighted.color)(g, ui);
+    renderCrosshair(Q, highlighted.color)(g, ui);
+  }
+};
 
 // each plate's channel takes its own ink; the top's is also what a later panel draws its channel
 // edge in
@@ -146,36 +164,6 @@ function solveSJoinAt(arc1: Arc, side1: 'start' | 'end', arc2: Arc, side2: 'star
   ];
 }
 
-// the S leaves C0 on the point and heading the C side's corner arc does, so turning tighter than
-// that arc the same way it cuts outside it
-function isSJoinInside(s: Arc[] | null, cBoutSide: 1 | 2, corner: Arc): boolean {
-  const offC0 = s?.[cBoutSide - 1];
-  return !!offC0 && !(offC0.r < corner.r && dist(offC0, corner) < corner.r);
-}
-
-// the S, its bout end drawn back along the bout arc where the S from there would cut outside the
-// corner: to where the S's radius off C0 meets the corner's, bisected as that radius grows the
-// further back it goes. The bout arc is cut where the S leaves it; null when its whole run is not enough
-function solveSJoinInside(arc1: Arc, side1: 'start' | 'end', arc2: Arc, side2: 'start' | 'end', cBoutSide: 1 | 2, corner: Arc): Arc[] | null {
-  const end = solveSJoinAt(arc1, side1, arc2, side2, cBoutSide);
-  if (isSJoinInside(end, cBoutSide, corner)) return end;
-  const [bout, boutSide] = cBoutSide === 1 ? [arc2, side2] : [arc1, side1];
-  const from = bout[boutSide];
-  // short of the far end by a sliver, as the S reads which way the bout runs from its sweep
-  const run = signedRadianDelta(bout[boutSide === 'end' ? 'start' : 'end'] - from) * (1 - 1e-9);
-  bout[boutSide] = from + run;
-  if (!isSJoinInside(solveSJoinAt(arc1, side1, arc2, side2, cBoutSide), cBoutSide, corner)) return null;
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    bout[boutSide] = from + mid * run;
-    if (isSJoinInside(solveSJoinAt(arc1, side1, arc2, side2, cBoutSide), cBoutSide, corner)) hi = mid;
-    else lo = mid;
-  }
-  bout[boutSide] = from + hi * run;
-  return solveSJoinAt(arc1, side1, arc2, side2, cBoutSide);
-}
-
 // the fluting's edge, the plate edge `delta` in with the corners followed: the line the channel is cut
 // inside. Null when the offset is too far in for the corner arcs to exist
 function defineFlutingEdgePath(p: ViolinFamilyParams, rib: RibArcs, delta: number, neckR: number | null): { path: string; pieces: OutlinePieces } | null {
@@ -187,60 +175,108 @@ function defineFlutingEdgePath(p: ViolinFamilyParams, rib: RibArcs, delta: numbe
   }
 }
 
-// how far down a viol flank the channel follows it before the S takes off: its share of the
-// flank's sweep from the shoulder (0) to the corner tip (1)
+// where a viol flank's corner is taken to begin, for the takeoff: its share of the flank's sweep
+// from the shoulder (0) to the corner tip (1)
 const FLANK_TAKEOFF_ALONG = 0.75;
 
-// the flank cut where the S takes off. Cut to nothing, it stays out of the path, as a zero-length
-// arc is one the sampler can't measure, but keeps a sliver of its sweep, as the join reads which
-// way the channel runs from that
-function pushFlankArc(arcs: Arc[], arc: Arc, offset: number): Arc {
-  let cut = offsetArcRadius(arc, offset);
-  let sweep = signedRadianDelta(cut.end - cut.start);
-  cut.end = cut.start + sweep * FLANK_TAKEOFF_ALONG;
-  if (Math.abs(sweep * FLANK_TAKEOFF_ALONG) > 1e-9) arcs.push(cut);
-  else cut.end = cut.start + (Math.sign(sweep) || 1) * 1e-9;
-  return cut;
+// the arc the channel follows into a corner, `offset` from the rib line, cut where the S takes off:
+// `back` radians short of where the corner begins, the bout arc's end or FLANK_TAKEOFF_ALONG down a
+// viol flank. Concentric, every edge of the channel leaves on the same radial line. Null when the
+// takeoff runs back past the arc's whole run
+export function solveTakeoffArc(p: ViolinFamilyParams, rib: RibArcs, corner: 'lower' | 'upper', offset: number, back: number): Arc | null {
+  let k = p.corners!;
+  let viol = corner === 'lower' ? k.useViolCornerLC : k.useViolCornerUC;
+  let bout = corner === 'lower' ? (viol ? rib.L4! : rib.L2!) : (viol ? rib.U4! : rib.U2!);
+  let arc = offsetArcRadius(bout, offset);
+  let run = signedRadianDelta(arc.end - arc.start) * (viol ? FLANK_TAKEOFF_ALONG : 1);
+  if (!(back < Math.abs(run))) return null;
+  arc.end = arc.start + run - Math.sign(run) * back;
+  return arc;
 }
 
+// C0 `offset` from the rib line, cut where the S's land on it: `lower` and `upper` radians short of
+// where each corner begins, its end and its start. Null when the two run past each other
+export function solveCBoutTakeoffArc(rib: RibArcs, offset: number, lower: number, upper: number): Arc | null {
+  let arc = offsetArcRadius(rib.C0, -offset);
+  let run = signedRadianDelta(arc.end - arc.start);
+  if (!(lower + upper < Math.abs(run))) return null;
+  arc.start += Math.sign(run) * upper;
+  arc.end -= Math.sign(run) * lower;
+  return arc;
+}
+
+// the takeoffs, typed in mm along the fluting edge, as angles about the centres of the arcs they're
+// measured on
+export function calcTakeoffAngles(p: ViolinFamilyParams, rib: RibArcs): TakeoffParams {
+  let f = p.fluting!;
+  let at = p.body.overhang + p.body.rib - f.flutingEdge;
+  let lowerR = solveTakeoffArc(p, rib, 'lower', at, 0)?.r ?? NaN;
+  let upperR = solveTakeoffArc(p, rib, 'upper', at, 0)?.r ?? NaN;
+  let cBoutR = offsetArcRadius(rib.C0, -at).r;
+  return {
+    upperBout: f.takeoff.upperBout / upperR,
+    upperCBout: f.takeoff.upperCBout / cBoutR,
+    lowerBout: f.takeoff.lowerBout / lowerR,
+    lowerCBout: f.takeoff.lowerCBout / cBoutR,
+  };
+}
+
+// where the channel leaves the fluting edge at one takeoff, on the treble side; null when the
+// takeoff runs back past the arc it's measured on
+export function calcTakeoffPoint(p: ViolinFamilyParams, rib: RibArcs, key: keyof TakeoffParams): Pt | null {
+  let at = p.body.overhang + p.body.rib - p.fluting!.flutingEdge;
+  let a = calcTakeoffAngles(p, rib);
+  if (key === 'lowerBout' || key === 'upperBout') {
+    let bout = solveTakeoffArc(p, rib, key === 'lowerBout' ? 'lower' : 'upper', at, a[key]);
+    return bout ? pointOnCircle(bout, bout.end) : null;
+  }
+  let C0 = solveCBoutTakeoffArc(rib, at, a.lowerCBout, a.upperCBout);
+  return C0 ? pointOnCircle(C0, key === 'lowerCBout' ? C0.end : C0.start) : null;
+}
+
+const NO_TAKEOFF: TakeoffParams = { upperBout: 0, upperCBout: 0, lowerBout: 0, lowerCBout: 0 };
+
 // the channel's arcs at `offset` from the rib line (in when negative), C0 at its own: the bouts'
-// offset arcs, and in place of each corner the S joining C0 to the bout arc beside it, drawn back
-// along the bout arc where the S would cut outside the corner. A viol corner's flank is followed at
-// most FLANK_TAKEOFF_ALONG of the way to its tip. Null when a join can't be made
-function solveChannelArcs(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckStart?: number): Arc[] | null {
+// offset arcs, and in place of each corner the S joining C0 to the bout arc beside it, each end
+// taking off `takeoff` radians back from where the corner begins. Where the S runs is the maker's
+// eye, so one that dips into the flat is drawn as it is. Null when a takeoff runs past its arc or a
+// join can't be made
+function solveChannelArcs(
+  p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, takeoff: TakeoffParams, neckStart?: number,
+): Arc[] | null {
   let k = p.corners!;
   let arcs = solveOffsetArcs(p, rib, offset, 'none', centerOffset, neckStart).bouts;
   // L0, L1, L2, C0, U2, U1, U0: whichever side is viol, its corner arc (L2/U2) drops out,
-  // leaving C0 next to L1/U1
+  // leaving C0 next to L1/U1, and its flank joins the run instead
   let at = k.useViolCornerLC ? 2 : 3;
-  let C0 = arcs[at];
-  let L2 = k.useViolCornerLC ? null : arcs[at - 1];
-  let U2 = k.useViolCornerUC ? null : arcs[at + 1];
-  // the corner arcs that leave C0 where the S does, a viol flank's included, at the C bout's offset
-  let C1 = offsetArcRadius(rib.C1, calcCornerTurn(rib.C1, rib.C0) * centerOffset);
-  let C2 = offsetArcRadius(rib.C2, calcCornerTurn(rib.C2, rib.C0) * centerOffset);
+  let C0 = solveCBoutTakeoffArc(rib, centerOffset, takeoff.lowerCBout, takeoff.upperCBout);
+  let lower = solveTakeoffArc(p, rib, 'lower', offset, takeoff.lowerBout);
+  let upper = solveTakeoffArc(p, rib, 'upper', offset, takeoff.upperBout);
+  if (!C0 || !lower || !upper) return null;
+  arcs[at] = C0;
+  if (k.useViolCornerLC) arcs.push(lower);
+  else arcs[at - 1] = lower;
+  if (k.useViolCornerUC) arcs.push(upper);
+  else arcs[at + 1] = upper;
 
-  let lower = L2 ?? pushFlankArc(arcs, rib.L4!, offset);
-  let lowerJoin = solveSJoinInside(lower, 'end', C0, 'end', 2, C1);
-  if (!lowerJoin) return null;
-
-  let upper = U2 ?? pushFlankArc(arcs, rib.U4!, offset);
-  let upperJoin = solveSJoinInside(C0, 'start', upper, 'end', 1, C2);
-  if (!upperJoin) return null;
-
+  let lowerJoin = solveSJoinAt(lower, 'end', C0, 'end', 2);
+  let upperJoin = solveSJoinAt(C0, 'start', upper, 'end', 1);
+  if (!lowerJoin || !upperJoin) return null;
   return [...arcs, ...lowerJoin, ...upperJoin];
 }
 
 // one closed loop `offset` from the rib line (in when negative), the C bout's run at `centerOffset`,
-// the corners bypassed by the channel's S joins. `joined` false when the C
-// bout can't be joined to the bouts; no path with it true when the loop doesn't close, as across a
-// neck face the loop has eaten. Given `neckR`, the purfling's inner line radius, a viol neck is
-// crossed on the purfling's arc rather than along its face. The graduation reads its boundary loop
-// through this
-export function defineChannelLoop(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null): { path: string | null; pieces: OutlinePieces | null; joined: boolean } {
+// the corners bypassed by the channel's S joins, taking off `takeoff` radians back from each
+// corner (see solveChannelArcs). `joined` false when the C bout can't be joined to the bouts; no
+// path with it true when the loop doesn't close, as across a neck face the loop has eaten. Given
+// `neckR`, the purfling's inner line radius, a viol neck is crossed on the purfling's arc rather
+// than along its face. The graduation reads its boundary loop through this
+export function defineChannelLoop(
+  p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null, takeoff = NO_TAKEOFF,
+): { path: string | null; pieces: OutlinePieces | null; joined: boolean } {
   let neck = neckR !== null ? solveNeckPurflingArc(p, rib, offset, neckR) : null;
   if (neckR !== null && !neck) return { path: null, pieces: null, joined: true };
-  let arcs = solveChannelArcs(p, rib, offset, centerOffset, neck?.v0Start);
+  let arcs = solveChannelArcs(p, rib, offset, centerOffset, takeoff, neck?.v0Start);
   if (!arcs) return { path: null, pieces: null, joined: false };
   let pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [] };
   let paths = pieces.arcs.map(arc => pathFromArc(arc));
@@ -261,14 +297,19 @@ export function defineChannelLoop(p: ViolinFamilyParams, rib: RibArcs, offset: n
 }
 
 // one edge of the channel, `offset` in from the plate edge, the C bout's run at `centerOffset`
-export function defineChannelPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null): { path: string | null; pieces: OutlinePieces | null; joined: boolean } {
+export function defineChannelPath(
+  p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null = null, takeoff = NO_TAKEOFF,
+): ReturnType<typeof defineChannelLoop> {
   let inset = p.body.overhang + p.body.rib;
-  return defineChannelLoop(p, rib, inset - offset, inset - centerOffset, neckR);
+  return defineChannelLoop(p, rib, inset - offset, inset - centerOffset, neckR, takeoff);
 }
 
-function defineCachedChannelPath(cuts: Map<string, ReturnType<typeof defineChannelPath>>, p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null): ReturnType<typeof defineChannelPath> {
+function defineCachedChannelPath(
+  cuts: Map<string, ReturnType<typeof defineChannelPath>>, p: ViolinFamilyParams, rib: RibArcs, offset: number, centerOffset: number, neckR: number | null,
+  takeoff: TakeoffParams,
+): ReturnType<typeof defineChannelPath> {
   let key = `${offset} ${centerOffset}`;
-  if (!cuts.has(key)) cuts.set(key, defineChannelPath(p, rib, offset, centerOffset, neckR));
+  if (!cuts.has(key)) cuts.set(key, defineChannelPath(p, rib, offset, centerOffset, neckR, takeoff));
   return cuts.get(key)!;
 }
 
@@ -305,12 +346,23 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
     s.failures.push({ message: 'Fluting: the purfling has to solve first; the channel follows its arc across the neck.', unsolved: ['top', 'back'], circles: [], segments: [] });
     return s;
   }
+  if (!Object.values(f.takeoff).every(t => Number.isFinite(t) && t >= 0)) {
+    s.failures.push({ message: 'Fluting: each takeoff needs a value of 0 or more.', unsolved: ['top', 'back'], circles: [], segments: [] });
+    return s;
+  }
+  let takeoff = calcTakeoffAngles(p, rib);
+  let past = [
+    ...(solveTakeoffArc(p, rib, 'upper', 0, takeoff.upperBout) ? [] : ['the upper bout takeoff runs back past the whole of the bout arc beside its corner']),
+    ...(solveTakeoffArc(p, rib, 'lower', 0, takeoff.lowerBout) ? [] : ['the lower bout takeoff runs back past the whole of the bout arc beside its corner']),
+    ...(solveCBoutTakeoffArc(rib, 0, takeoff.lowerCBout, takeoff.upperCBout) ? [] : ['the two C bout takeoffs run past each other along the C bout']),
+  ];
+  for (let m of past) s.failures.push({ message: `Fluting: ${m}. Bring it in.`, unsolved: ['top', 'back'], circles: [], segments: [] });
+  if (past.length) return s;
   let flutingEdge = defineFlutingEdgePath(p, rib, f.flutingEdge, neckR);
   s.flutingEdge = flutingEdge?.path ?? null;
   s.flutingEdgePieces = flutingEdge?.pieces ?? null;
   // the plates usually take the same channels, and an edge is the same cut on either
   let cuts = new Map<string, ReturnType<typeof defineChannelPath>>();
-
   for (let plate of ['top', 'back'] as const) {
     let label = plate === 'top' ? 'Top plate' : 'Back plate';
     solveSection(s.failures, label, [plate], () => {
@@ -324,9 +376,9 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
 
       let edge = f.flutingEdge;
       let edges = [
-        defineCachedChannelPath(cuts, p, rib, edge, edge, neckR),
-        defineCachedChannelPath(cuts, p, rib, edge + w, edge + wC, neckR),
-        defineCachedChannelPath(cuts, p, rib, edge + 2 * w, edge + 2 * wC, neckR),
+        defineCachedChannelPath(cuts, p, rib, edge, edge, neckR, takeoff),
+        defineCachedChannelPath(cuts, p, rib, edge + w, edge + wC, neckR, takeoff),
+        defineCachedChannelPath(cuts, p, rib, edge + 2 * w, edge + 2 * wC, neckR, takeoff),
       ];
       if (edges.some(e => !e.joined))
         return buildMiss(`${label}: the channel round the C bout can't be joined to the one round the bouts at these corners. Bring the two gouges closer, or open the corners.`, [plate]);

@@ -76,6 +76,12 @@
     "fluting": {
       "flutingEdge": 1.5,
       "cornerGouge": false,
+      "takeoff": {
+        "upperBout": 0,
+        "upperCBout": 0,
+        "lowerBout": 0,
+        "lowerCBout": 0
+      },
       "top": {
         "width": 11,
         "depth": 1,

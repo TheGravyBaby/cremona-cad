@@ -5,7 +5,7 @@ import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
 import { Pt } from '../../../../models/types';
 import { calcChannelHalfWidth } from '../../../../helpers/math/archMath';
-import { defineChannelLoop, FlutingPanel, solveFluting } from './fluting-panel';
+import { calcTakeoffPoint, defineChannelLoop, FlutingPanel, solveFluting } from './fluting-panel';
 import { calcNeckPurflingRadius, PlateContourPanel, solveNeckPurflingArc, solvePlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel, solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -226,30 +226,79 @@ describe('the channel at a viol corner', () => {
 
 describe('the channel past a short corner', () => {
   // the tip run up along U2 shortens U3, and a long C2 turns the corner's underside slowly: the S
-  // from U2's end would have to turn tighter than C2 to make it
-  const short = seeded();
-  short.corners!.UCr.y += 24;
-  short.corners!.C2R *= 5;
-  const outerAt = (p: ViolinFamilyParams) => {
-    const s = solveFluting(p)!;
-    expect(s.failures).toEqual([]);
-    return { s, outer: points(s.top!.outer, 0.5) };
-  };
-  const U2End = (p: ViolinFamilyParams) => {
-    const U2 = offsetArcRadius(solvedRibArcs(p)!.U2!, p.body.overhang + p.body.rib - p.fluting!.flutingEdge);
-    return pointOnCircle(U2, U2.end);
-  };
+  // from U2's end dips into the flat, which the maker judges by eye, and the channel still closes
+  it('draws and closes, at every takeoff', () => {
+    for (const upperBout of [0, 10, 20]) {
+      const p = seeded();
+      p.corners!.UCr.y += 24;
+      p.corners!.C2R *= 5;
+      p.fluting!.takeoff.upperBout = upperBout;
+      const s = solveFluting(p)!;
+      expect(s.failures).toEqual([]);
+      for (const d of edges(s.top!)) expect(closed(d)).toBe(true);
+    }
+  });
+});
 
-  it('keeps the S inside the fluting edge, and closes', () => {
-    const { s, outer } = outerAt(short);
-    const flat = points(s.flutingEdge!, 0.1);
-    expect(Math.max(0, ...offTheLine(outer.filter(q => !pointInPolygon(q, flat)), flat))).toBeLessThan(0.1);
-    for (const d of edges(s.top!)) expect(closed(d)).toBe(true);
+describe('the takeoffs', () => {
+  const ends = (p: ViolinFamilyParams) => {
+    const rib = solvedRibArcs(p)!;
+    const at = p.body.overhang + p.body.rib - p.fluting!.flutingEdge;
+    const U2 = offsetArcRadius(rib.U2!, at);
+    const C0 = offsetArcRadius(rib.C0, -at);
+    return { U2: pointOnCircle(U2, U2.end), C0upper: pointOnCircle(C0, C0.start), C0lower: pointOnCircle(C0, C0.end) };
+  };
+  const kink = (q: Pt[]) => Math.max(...q.slice(2).map((c, i) =>
+    Math.abs(signedRadianDelta(Math.atan2(c.y - q[i + 1].y, c.x - q[i + 1].x) - Math.atan2(q[i + 1].y - q[i].y, q[i + 1].x - q[i].x)))));
+
+  it('at 0 leave from where each corner begins', () => {
+    const p = seeded();
+    const outer = points(solveFluting(p)!.top!.outer, 0.5);
+    const e = ends(p);
+    expect(Math.max(...offTheLine([e.U2, e.C0upper, e.C0lower], outer))).toBeLessThan(0.01);
   });
 
-  it('leaves from U2\'s end where the corner gives it room', () => {
+  it('leave the fluting edge where they say, that far back along it, without a kink', () => {
     const p = seeded();
-    expect(Math.min(...offTheLine([U2End(p)], outerAt(p).outer))).toBeLessThan(0.01);
+    p.fluting!.takeoff = { upperBout: 8, upperCBout: 6, lowerBout: 12, lowerCBout: 10 };
+    const s = solveFluting(p)!;
+    expect(s.failures).toEqual([]);
+    const rib = solvedRibArcs(p)!;
+    const outer = points(s.top!.outer, 0.25);
+    const flat = points(s.flutingEdge!, 0.1);
+    const at = (['upperBout', 'upperCBout', 'lowerBout', 'lowerCBout'] as const).map(k => calcTakeoffPoint(p, rib, k)!);
+    expect(Math.max(...offTheLine(at, outer))).toBeLessThan(0.01);
+    expect(Math.max(...offTheLine(at, flat))).toBeLessThan(0.01);
+    const e = ends(p);
+    expect(dist(at[0], e.U2)).toBeGreaterThan(7.9);
+    expect(dist(at[1], e.C0upper)).toBeGreaterThan(5.9);
+    expect(dist(at[3], e.C0lower)).toBeGreaterThan(9.9);
+    expect(kink(outer)).toBeLessThan(3 * Math.PI / 180);
+  });
+
+  it('keep the channel\'s inner edge inside its outer at every corner, a viol\'s included', () => {
+    for (const corner of [null, 'useViolCornerUC', 'useViolCornerLC'] as const) {
+      const p = blank();
+      MainBoutsPanel.seed(p);
+      CornersPanel.seed(p);
+      if (corner) p.corners![corner] = true;
+      PlateContourPanel.seed(p);
+      FlutingPanel.seed(p);
+      const s = solveFluting(p)!;
+      expect(s.failures).toEqual([]);
+      const outer = points(s.top!.outer, 0.25);
+      expect(points(s.top!.inner, 0.5).every(q => pointInPolygon(q, outer))).toBe(true);
+    }
+  });
+
+  it('run back past the arc they\'re measured on, fail rather than drawing', () => {
+    for (const takeoff of [{ lowerBout: 1e4 }, { lowerCBout: 1e3, upperCBout: 1e3 }]) {
+      const p = seeded();
+      Object.assign(p.fluting!.takeoff, takeoff);
+      const s = solveFluting(p)!;
+      expect(s.top).toBeNull();
+      expect(s.failures.length).toBeGreaterThan(0);
+    }
   });
 });
 
