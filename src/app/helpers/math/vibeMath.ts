@@ -494,6 +494,23 @@ export function outlineDistanceAt(o: OutlinePieces, pt: Pt): number {
   return best;
 }
 
+// the box holding an outline, exact: each arc reaches furthest at its ends or where its drawn span
+// passes due right, up, left or down of its centre, and each straight at its ends. Arcs read the
+// short way round, as the outline draws them, where arcsBounds reads them counterclockwise
+export function outlineBounds(o: OutlinePieces): { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } {
+  let reach = o.lines.flat();
+  for (let arc of o.arcs) {
+    reach.push(pointOnCircle(arc, arc.start), pointOnCircle(arc, arc.end));
+    for (let angle of [0, TURN.quarter, TURN.half, -TURN.quarter]) if (angleOnDrawnArc(arc, angle)) reach.push(pointOnCircle(arc, angle));
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let pt of reach) {
+    minX = Math.min(minX, pt.x); maxX = Math.max(maxX, pt.x);
+    minY = Math.min(minY, pt.y); maxY = Math.max(maxY, pt.y);
+  }
+  return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
+}
+
 // the graph of f from x0 to x1 as a polyline, halved where a chord's middle strays more than tolMm
 // off the curve, so the points crowd where it bends and thin where it runs straight. It starts in
 // pieces no longer than maxStepMm, so a bump narrower than that can't hide under a chord that

@@ -459,17 +459,24 @@ export function calcPlateContourRatios(p: ViolinFamilyParams): Partial<ViolinFam
 // once the offset is too far in for a corner's arcs to meet. Given `neckR`, the purfling's inner
 // line radius, a viol neck turns across on an arc rather than along its top face
 export function definePurflingPath(p: ViolinFamilyParams, rib: RibArcs, arcOffset: number, neckR: number | null = null): string | null {
+  const pieces = solvePurflingArcs(p, rib, arcOffset, neckR);
+  if (!pieces) return null;
+  return unifyConnectedSvgPaths([...pieces.arcs.map(arc => pathFromArc(arc)), ...pieces.lines.map(([a, b]) => pathFromLine(a, b))]);
+}
+
+// the pieces definePurflingPath draws: the arcs and their mirrors, then the arc or face across the
+// neck. Null where it has no path
+export function solvePurflingArcs(p: ViolinFamilyParams, rib: RibArcs, arcOffset: number, neckR: number | null = null): OutlinePieces | null {
   const neck = neckR !== null ? solveNeckPurflingArc(p, rib, arcOffset, neckR) : null;
   if (neckR !== null && !neck) return null;
   const { bouts, corners } = solveOffsetArcs(p, rib, arcOffset, 'meet', arcOffset, neck?.v0Start);
   if (!corners.length) return null;
   const arcs = [...bouts, ...corners];
-  const mirrored = arcs.map(arc => flipArcAboutY(arc));
-  const paths = [...arcs, ...mirrored].map(arc => pathFromArc(arc));
+  const pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [] };
   const face = neck ? null : calcViolNeckFace(p, rib, arcOffset);
-  const top = neck ? neck.arc && pathFromArc(neck.arc) : face && pathFromLine(face[0], face[1]);
-  if (top) paths.push(top);
-  return unifyConnectedSvgPaths(paths);
+  if (neck?.arc) pieces.arcs.push(neck.arc);
+  if (face) pieces.lines.push(face);
+  return pieces;
 }
 
 // the plates as held on the params, solved first if an edit has cleared them

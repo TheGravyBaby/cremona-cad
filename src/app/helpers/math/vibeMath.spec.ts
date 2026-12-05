@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {
-  arcsBounds, buildPolylineIndex, OutlinePieces, outlineCrossingsAtY, outlineDistanceAt, polylineCrossingsAtY, calcArcSpans, calcGraphSamples, calcHermiteSpan, clipSpansAtY, cubicPointAt, distPointToPolyline, distPointToPolylineIndexed,
+  arcsBounds, buildPolylineIndex, OutlinePieces, outlineBounds, outlineCrossingsAtY, outlineDistanceAt, polylineCrossingsAtY, calcArcSpans, calcGraphSamples, calcHermiteSpan, clipSpansAtY, cubicPointAt, distPointToPolyline, distPointToPolylineIndexed,
   sliceCubic, spansPointAtY,
   makeC2SplineWithFlatKnot, makeMonotoneSpline,
 } from './vibeMath';
@@ -306,6 +306,18 @@ describe('outline pieces', () => {
     const minor: OutlinePieces = { arcs: [new Arc(0, 0, 5, TURN.quarter, -TURN.quarter)], lines: [] };
     expect(outlineCrossingsAtY(minor, 0)).toEqual([expect.closeTo(-5, 12)]);
     expect(outlineDistanceAt(minor, new Pt(5, 0))).toBeCloseTo(Math.SQRT2 * 5, 9);
+    const b = outlineBounds(minor);
+    expect([b.minX, b.maxX, b.minY, b.maxY]).toEqual([-5, 0, -5, 5].map(v => expect.closeTo(v, 12)));
+  });
+
+  it('boxes the outline round everything the drawn outline reaches and no further', () => {
+    const b = outlineBounds(D);
+    const xs = fine.map(q => q.x), ys = fine.map(q => q.y);
+    expect(b.minX).toBeCloseTo(Math.min(...xs), 4);
+    expect(b.maxX).toBeCloseTo(Math.max(...xs), 4);
+    expect(b.minY).toBeCloseTo(Math.min(...ys), 4);
+    expect(b.maxY).toBeCloseTo(Math.max(...ys), 4);
+    expect(b.minX).toBeLessThanOrEqual(Math.min(...xs) + 1e-9);
   });
 
   it('measures the distance to the nearest piece, no further than the drawn outline\'s nearest point', () => {

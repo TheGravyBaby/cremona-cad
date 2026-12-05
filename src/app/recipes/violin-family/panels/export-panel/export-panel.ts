@@ -8,7 +8,7 @@ import {
   pathFromRect, pathFromSpans, pathsBounds, rotatePath180, samplePathToPolyline, transformPath, translatePath,
 } from '../../../../helpers/math/pathMath';
 import { occludePath, unifyConnectedSvgPaths, warpPath } from '../../../../helpers/math/pathVibes';
-import { buildSurfaceDevelopment, calcFittedSpans, calcLineSpan, cubicPointAt, CubicSpan, polylineCrossingsAtY } from '../../../../helpers/math/vibeMath';
+import { buildSurfaceDevelopment, calcFittedSpans, calcHalfChord, calcLineSpan, cubicPointAt, CubicSpan, outlineBounds, outlineCrossingsAtY, polylineCrossingsAtY } from '../../../../helpers/math/vibeMath';
 import {
   buildMirroredSvg, buildPackedSvg, downloadPdf, downloadSvgFile, pageSizeFor, paginatePieces, PaperPage, paperFor, PdfPage, PieceGroup,
   SvgPathExport, SvgTextExport,
@@ -40,14 +40,14 @@ import {
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { calcStemEdgePoints, stemEdgeAt } from '../fhole-placement-panel/fhole-placement-panel';
-import { definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
+import { definePurflingPath, solvedPlateContour, solvePurflingArcs } from '../plate-contour-panel/plate-contour-panel';
 import { buildMiss, reportFailures } from '../../../../helpers/validators';
 import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   archZAt, calcRibLine, calcTopPlatePlacement, channelCenterlineZAt, defineBodySideProfile, longArchHeightAt, placeOnTopPlate, solveLongArching,
 } from '../long-arching-panel/long-arching-panel';
 import {
-  BodyLandmark, calcBodyLandmarks, calcSectionRuns, plateHalfChordAtY, rowAt, solvedCrossArching, STATION_MERGE_EPS_MM, surfaceZAt,
+  BodyLandmark, calcBodyLandmarks, calcSectionRuns, rowAt, solvedCrossArching, STATION_MERGE_EPS_MM, surfaceZAt,
 } from '../cross-arching-panel/cross-arching-panel';
 import { calcMortiseFloorY, neckHalfWidthAt, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
@@ -608,10 +608,12 @@ function buildBodyPage(p: ViolinFamilyParams): SheetPageSpec | null {
   if (!rib) return null;
   let pc = solvedPlateContour(p);
   let outline = pc?.top ?? rib;
-  let loop = samplePathToPolyline(outline, 0.25);
-  let half = Math.max(...loop.map(pt => Math.abs(pt.x)));
-  let foot = Math.min(...loop.map(pt => pt.y));
-  let head = Math.max(...loop.map(pt => pt.y));
+  // the printed figures read off the pieces the outline is drawn from, exact
+  let pieces = pc?.top ? pc.topPieces! : solvePurflingArcs(p, solvedRibArcs(p)!, 0)!;
+  let bounds = outlineBounds(pieces);
+  let half = Math.max(-bounds.minX, bounds.maxX);
+  let foot = bounds.minY;
+  let head = bounds.maxY;
   let h = p.body.height;
   let landmarks = calcBodyLandmarks(p);
   let holes = fholes(p);
@@ -645,7 +647,7 @@ function buildBodyPage(p: ViolinFamilyParams): SheetPageSpec | null {
     let marks: SheetMark[] = [{ kind: 'dimension', from: new Pt(0, foot), to: new Pt(0, head), through: new Pt(left, 0) }];
     for (let m of landmarks) {
       marks.push({ kind: 'station', y: m.y, from: -half - 3 * scale, to: right, label: String(m.y), sub: m.code });
-      let reach = plateHalfChordAtY(loop, m.y);
+      let reach = calcHalfChord(outlineCrossingsAtY(pieces, m.y));
       if (reach && SECTION_CODES.includes(m.code)) marks.push({ kind: 'dimension', from: new Pt(-reach, m.y), to: new Pt(reach, m.y), textAt: 0.72 });
     }
 
