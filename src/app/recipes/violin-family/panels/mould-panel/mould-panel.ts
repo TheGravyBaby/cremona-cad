@@ -1,9 +1,9 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  angleFromCenter, flipRectAboutY, lineCircleIntersection, lineFromPointAndSlope, offsetArcRadius, pointInPolygon, pointOnCircle, lineNormal, stepAlong,
+  angleFromCenter, angleOnDrawnArc, flipRectAboutY, lineCircleIntersection, lineFromPointAndSlope, offsetArcRadius, pointInPolygon, pointOnCircle, lineNormal, stepAlong,
 } from '../../../../helpers/math/simpleGeometry';
-import { circleCircleIntersections, filletRightAngleCorner, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
+import { circleCircleIntersections, filletBetween, filletRightAngleCorner, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
 import { combinePathStrings, pathFromCircle, pathFromRect, pathFromSlot, pathsBounds, samplePathToPolyline, translatePath } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed, PolylineIndex, rayPolylineIntersection } from '../../../../helpers/math/vibeMath';
 import { differenceFromManyPaths, intersectionFromTwoPaths, mirroredLoop } from '../../../../helpers/math/pathVibes';
@@ -300,20 +300,52 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
     // clamped to where the inset flank arcs themselves stop
     const U1c = offsetArcRadius(rib.U1, -clampOffset);
     const U2c = offsetArcRadius(rib.U2, -clampOffset);
-    const uTopY = Math.min(calcRectMinY(b.neck) - web, pointOnCircle(U1c, U1c.start).y);
     const uBotY = Math.max(calcRectMaxY(b.upperCorner) + web, pointOnCircle(U2c, U2c.end).y);
+    let uBot = calcClampFillet({ m: 0, y: uBotY, x: 0 }, U2c, rf, true, -1, pointOnCircle(U2c, U2c.end));
+    // a viol neck drops the bout's widest point, so the face's round can land above U2's run, on U1
+    const uBotOnU1 = !!uBot && !angleOnDrawnArc(U2c, uBot.circleAngle);
+    if (uBotOnU1) uBot = calcClampFillet({ m: 0, y: uBotY, x: 0 }, U1c, rf, true, -1, pointOnCircle(U1c, U1c.end));
+    const U1f = new Arc(U1c.x, U1c.y, U1c.r, U1c.start, uBotOnU1 && uBot ? uBot.circleAngle : U1c.end);
+    const upperBottom: (Arc | [Pt, Pt])[] = uBot ? [
+      ...(uBotOnU1 ? [] : [new Arc(U2c.x, U2c.y, U2c.r, U2c.start, uBot.circleAngle)]),
+      arcFromCircleAndPoints({ ...uBot.center, r: rf }, uBot.lineTangent, uBot.circleTangent)] : [];
+    const uTopY = Math.min(calcRectMinY(b.neck) - web, pointOnCircle(U1c, U1c.start).y);
     const uTop = calcClampFillet({ m: 0, y: uTopY, x: 0 }, U1c, rf, true, 1, pointOnCircle(U1c, U1c.start));
-    const uBot = calcClampFillet({ m: 0, y: uBotY, x: 0 }, U2c, rf, true, -1, pointOnCircle(U2c, U2c.end));
+    if (p.bouts!.useViolNeck && rib.V0) {
+      // a viol's window runs on up the inset of U0 and V0 to a face the full inset behind the neck
+      // block, or lower where the two sides' V0 insets close in first, so its rounds just meet
+      const V0c = offsetArcRadius(rib.V0, clampOffset);
+      const U0c = offsetArcRadius(rib.U0, -clampOffset);
+      const closeY = V0c.y - Math.sqrt((V0c.r + rf) ** 2 - V0c.x ** 2) + rf;
+      const faceY = Math.min(calcRectMinY(b.neck) - clampOffset, closeY);
+      const flank = [V0c, U0c, U1f];
+      const face: [Pt, Pt] = [new Pt(0, faceY), new Pt(1, faceY)];
+      const rounds = flank.map(arc => filletBetween({ line: face }, { circle: arc }, rf, face[0], pointOnCircle(arc, arc.end)));
+      const at = rounds.findIndex((f, i) => f && f.atA.x > -1e-9 && angleOnDrawnArc(flank[i], angleFromCenter(flank[i], f.atB)));
+      const round = rounds[at];
+      if (round && uBot && uBot.lineTangent.x > rf && faceY - uBotY >= 2 * rf) {
+        const landed = flank[at];
+        const half = round.atA.x > 1e-6 ? [[new Pt(-round.atA.x, faceY), new Pt(round.atA.x, faceY)] as [Pt, Pt]] : [];
+        neckWallY = faceY;
+        s.clampBox.push(mirroredLoop(
+          [arcFromCircleAndPoints({ ...round.center, r: rf }, round.atA, round.atB),
+           new Arc(landed.x, landed.y, landed.r, angleFromCenter(landed, round.atB), landed.end),
+           ...flank.slice(at + 1),
+           ...upperBottom],
+          [...half, [new Pt(-uBot.lineTangent.x, uBotY), new Pt(uBot.lineTangent.x, uBotY)]]));
+      }
+      else uncut.push('upper');
+    }
     // the >rf checks mirror the old collision guard: a fillet whose tangent lands too close
     // to the centerline would cross its own mirror image
-    if (uTop && uBot && uTop.lineTangent.x > rf && uBot.lineTangent.x > rf && uTopY - uBotY >= 2 * rf) {
+    else if (uTop && uBot && uTop.lineTangent.x > rf && uBot.lineTangent.x > rf && uTopY - uBotY >= 2 * rf) {
       // the web alone leaves the frame skinny behind the block, right where the clamp bears, so a
       // bump stands into the window there: the full inset of wood across the block's width, each
       // end falling away in an S. Left out where it would close the window or has nowhere to land
       let neckBumpY = calcRectMinY(b.neck) - clampOffset;
       let neckHalf = mo.neckBlock.width / 2;
-      let neckShoulder = neckBumpY < uTopY && neckBumpY - uBotY >= 2 * rf ? solveBumpShoulder(new Pt(neckHalf, neckBumpY), 1, uTopY, uTop, U1c, rf) : null;
-      let upperTop: (Arc | [Pt, Pt])[] = [arcFromCircleAndPoints({ ...uTop.center, r: rf }, uTop.lineTangent, uTop.circleTangent), new Arc(U1c.x, U1c.y, U1c.r, uTop.circleAngle, U1c.end)];
+      let neckShoulder = neckBumpY < uTopY && neckBumpY - uBotY >= 2 * rf ? solveBumpShoulder(new Pt(neckHalf, neckBumpY), 1, uTopY, uTop, U1f, rf) : null;
+      let upperTop: (Arc | [Pt, Pt])[] = [arcFromCircleAndPoints({ ...uTop.center, r: rf }, uTop.lineTangent, uTop.circleTangent), new Arc(U1f.x, U1f.y, U1f.r, uTop.circleAngle, U1f.end)];
       let upperFace: [Pt, Pt] = [new Pt(-uTop.lineTangent.x, uTopY), new Pt(uTop.lineTangent.x, uTopY)];
       neckWallY = uTopY;
       if (neckShoulder) {
@@ -322,9 +354,7 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
         neckWallY = neckBumpY;
       }
       s.clampBox.push(mirroredLoop(
-        [...upperTop,
-         new Arc(U2c.x, U2c.y, U2c.r, U2c.start, uBot.circleAngle),
-         arcFromCircleAndPoints({ ...uBot.center, r: rf }, uBot.lineTangent, uBot.circleTangent)],
+        [...upperTop, ...upperBottom],
         [upperFace, [new Pt(-uBot.lineTangent.x, uBotY), new Pt(uBot.lineTangent.x, uBotY)]]));
     }
     else uncut.push('upper');

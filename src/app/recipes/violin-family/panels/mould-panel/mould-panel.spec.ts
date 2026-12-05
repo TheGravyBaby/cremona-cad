@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, flipPointAboutY, flipRectAboutY, pointInPolygon } from '../../../../helpers/math/simpleGeometry';
+import { dist, flipPointAboutY, flipRectAboutY, pointInPolygon, pointOnCircle } from '../../../../helpers/math/simpleGeometry';
 import { pathsBounds, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
 import { Circle, Pt, Rectangle } from '../../../../models/types';
 import { buildBlockLayout, MOULD_EXPORT_STEP, MouldPanel, solveMould } from './mould-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
-import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
+import { MainBoutsPanel, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { MouldSolve } from '../../violin-family-solves';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
@@ -43,6 +43,15 @@ const offTheLine = (q: Pt[], line: Pt[]) => {
 const nearest = (q: Pt[], line: Pt[]) => {
   const idx = buildPolylineIndex(line);
   return Math.min(...q.map(pt => distPointToPolylineIndexed(pt, idx)));
+};
+const expectSmooth = (d: string) => {
+  const q = points(d).slice(0, -1);
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i], m = q[(i + 1) % q.length], c = q[(i + 2) % q.length];
+    if (dist(a, m) < 1e-6 || dist(m, c) < 1e-6) continue;
+    const turn = Math.abs(Math.atan2((m.x - a.x) * (c.y - m.y) - (m.y - a.y) * (c.x - m.x), (m.x - a.x) * (c.x - m.x) + (m.y - a.y) * (c.y - m.y)));
+    expect(turn, `at ${m.x.toFixed(2)}, ${m.y.toFixed(2)}`).toBeLessThan(0.2);
+  }
 };
 const inside = (pt: Pt, r: Rectangle) =>
   pt.x > Math.min(r.Pt1.x, r.Pt2.x) && pt.x < Math.max(r.Pt1.x, r.Pt2.x) && pt.y > Math.min(r.Pt1.y, r.Pt2.y) && pt.y < Math.max(r.Pt1.y, r.Pt2.y);
@@ -145,15 +154,29 @@ describe('the mould solve', () => {
     expect(Math.max(...upper.map(pt => pt.y))).toBeCloseTo(neckY - inset, 1);
     expect(Math.min(...lower.map(pt => pt.y))).toBeCloseTo(endY + inset, 1);
     // no sharp point where a bump comes down: the cut line never turns more than its sampling allows
-    for (const window of [s.clampBox[0], s.clampBox[2]]) {
-      const q = points(window).slice(0, -1);
-      for (let i = 0; i < q.length; i++) {
-        const a = q[i], m = q[(i + 1) % q.length], c = q[(i + 2) % q.length];
-        if (dist(a, m) < 1e-6 || dist(m, c) < 1e-6) continue;
-        const turn = Math.abs(Math.atan2((m.x - a.x) * (c.y - m.y) - (m.y - a.y) * (c.x - m.x), (m.x - a.x) * (c.x - m.x) + (m.y - a.y) * (c.y - m.y)));
-        expect(turn, `at ${m.x.toFixed(2)}, ${m.y.toFixed(2)}`).toBeLessThan(0.2);
-      }
-    }
+    for (const window of [s.clampBox[0], s.clampBox[2]]) expectSmooth(window);
+  });
+
+  it('runs a viol\'s upper window up the neck\'s V0 a wall in, one smooth loop with the inset of wood behind the neck block', () => {
+    const p = blank();
+    MainBoutsPanel.seed(p);
+    p.bouts!.useViolNeck = true;
+    seeded(p);
+    const s = solved(p, MOULD_EXPORT_STEP);
+    const inset = p.mould!.windowInset;
+    const upper = s.clampBox[0];
+    const q = points(upper);
+    expect(s.clampBox.length).toBe(3);
+    expect(subpaths(upper)).toBe(1);
+    expect(closed(upper)).toBe(true);
+    expect(q.every(pt => pointInPolygon(pt, points(s.outline!)))).toBe(true);
+    expect(q.some(pt => allBlocks(s).some(r => inside(pt, r)))).toBe(false);
+    expect(nearest(q, points(s.ribOutline!))).toBeCloseTo(inset, 1);
+    expectSmooth(upper);
+    const V0 = solveMainBouts(p)!.V0!;
+    expect(nearest([pointOnCircle(V0, V0.end)], q)).toBeCloseTo(inset, 1);
+    const neck = s.blocks!.neck;
+    expect(Math.max(...q.map(pt => pt.y))).toBeCloseTo(Math.min(neck.Pt1.y, neck.Pt2.y) - inset, 1);
   });
 
   it('leaves the clamp box off for a maker who cuts their own, the outline untouched', () => {
