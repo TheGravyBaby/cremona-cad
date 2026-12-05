@@ -7,7 +7,7 @@ import {
 } from '../../../../helpers/math/vibeMath';
 import {
   buildCrownProfile, calcChannelHalfWidth, calcChordTrust, calcCrownKnotHeight, calcCrownOffsetTrust, catenarySideZAt, channelProfileZAt,
-  cornerSmoothZAt, CrownEnd, CrownFrame, cycloidZAt, solveArchTakeoff,
+  CrownEnd, CrownFrame, cycloidZAt, solveArchTakeoff,
 } from '../../../../helpers/math/archMath';
 import { projectedPath, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildContourRings, buildWireframe, buildWireframeStrip, RowSampledField, WireframeGeometry, WireframeStrip } from '../../../../helpers/math/pathVibes';
@@ -61,7 +61,8 @@ import {
 // are. A plate's crown is one shape everywhere unless stations are set, which it then ramps
 // through. The surface is a height field z(x, y): the channel cut first at the gouge's own section,
 // measured by true distance to its centreline so it is one gouge wide the whole way round, the
-// arch inboard of where it lands, the corners smoothed down by hand to meet the channel.
+// arch inboard of where it lands. The wedge of land the channel leaves at each corner stays as cut,
+// for the maker to take down by hand.
 //
 // Panel and renders, then the crown (knots, the ramp between stations, the section at a station),
 // then the surface (rows, heights, sampling), then the solve.
@@ -847,16 +848,6 @@ function archContactDistanceAt(section: CrossArchSection, x: number): number {
   return (x < 0 ? section.left : section.right)?.contactS ?? section.halfWidth;
 }
 
-// the corner smoothing over whatever the channel left, only ever outboard of where the arch
-// landed, so a minimum here can only deepen and the arch and the gouge's arc against it stay as
-// cut. Outside the fluting edge is the flat land, untouched
-function applyCornerPass(surface: PlateSurface, row: SurfaceRow, x: number, y: number, s: number, z: number, from = 0): number {
-  if (s >= from || !surface.gouge.cornerGouge) return z;
-  if (!isInsideCrossings(x, row.landCrossings)) return z;
-  let edgeDist = outlineDistanceAt(surface.flutingEdgePieces, new Pt(x, y));
-  return Math.min(z, cornerSmoothZAt(s, edgeDist, gougeAtY(surface.gouge, y).width, surface.gouge.depth, from));
-}
-
 // the height at (x, y) relative to the plate's outer surface, null off the plate. The channel goes
 // by true distance to the centreline, the arch by station chord, blended across the handover: by
 // distance the handover is exact, but a distance field carries a medial axis that would stamp
@@ -878,10 +869,10 @@ export function surfaceZAt(surface: PlateSurface, x: number, y: number, row = ro
       let t = (1 - w) * tDist + w * tChord;
       return section.zAt((x < 0 ? -1 : 1) * xEnd * (1 - t));
     }
-    return applyCornerPass(surface, row, x, y, s, channelProfileZAt(s, section.width, surface.gouge.depth), Math.min(contact, 0));
+    return channelProfileZAt(s, section.width, surface.gouge.depth);
   }
   // past the long arch's reach there is no crown, but the channel still runs through the caps
-  return applyCornerPass(surface, row, x, y, s, channelProfileZAt(s, gougeAtY(surface.gouge, y).width, surface.gouge.depth));
+  return channelProfileZAt(s, gougeAtY(surface.gouge, y).width, surface.gouge.depth);
 }
 
 export type SurfacePart = 'arch' | 'channel' | 'land';
@@ -1037,7 +1028,7 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: Plat
     let g = p.fluting![plate];
     let gouge: SurfaceGouge = {
       width: g.width, depth: g.depth, cBoutWidth: g.useCBoutGouge ? g.cBoutWidth : g.width,
-      cornerGouge: p.fluting!.cornerGouge, lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y,
+      lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y,
     };
     surface = {
       outline: samplePathToPolyline(outline),

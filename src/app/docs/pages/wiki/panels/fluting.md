@@ -10,8 +10,8 @@ This panel allows you to define the properties of the fluting channels. Once the
 
 The C-Bout usually has a thinner fluting channel, hence the toggle. 
 
-### Gouge Corners
-There is a toggle which sets whether the fluting channel will be smoothed to the corners. In the normal making process, the fluting channel is carved such that it bypasses the corners. Usually after arching is completed, the corners are gouged out to smoothly meet the fluting channel. CremonaCad can export STL files of the top and back plates, and toggling this setting will affect whether or not the STL attempts to smoothly join the corner to the channel. It has no effect on the calculated arching but can be relevant to CNC making.
+### Corners
+The channel bypasses the corners, as it does at the bench, leaving a wedge of flat wood at each one. The fluting panel shades it lightly. The STL keeps it as cut: once the arching is done, take the corners down by hand to meet the channel.
 
 
 ## Fields
@@ -20,8 +20,7 @@ There is a toggle which sets whether the fluting channel will be smoothed to the
 | Field | Description |
 |---|---|
 | Fluting Edge | The width of the flat left around the plate's edge before the channel begins, measured in from the outer edge. One value for both plates. |
-| Gouge Corners | Smooths the corners down to the channel in the STL export. Has no effect on the drawn arching. |
-| Upper Takeoff, Lower Takeoff | How far back along the fluting edge, from where the corner begins, the channel leaves the bout to sweep past that corner. 0 leaves right at the corner. One value for both plates. |
+| Upper Takeoff, Lower Takeoff | How far back along the fluting edge, from where the corner begins, the channel leaves the bout to sweep past that corner. 0 leaves right at the corner; a negative value carries the channel on past it, following the fluting edge into the corner, before the sweep. One value for both plates. |
 | C Bout | The same at the C bout's end of that corner: how far back along the C bout the sweep lands. Raising either lengthens the sweep; set them by eye, as at the bench. |
 
 **Top Plate** and **Back Plate**

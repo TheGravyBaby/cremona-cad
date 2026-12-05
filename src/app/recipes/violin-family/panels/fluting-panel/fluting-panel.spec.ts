@@ -291,8 +291,42 @@ describe('the takeoffs', () => {
     }
   });
 
-  it('run back past the arc they\'re measured on, fail rather than drawing', () => {
-    for (const takeoff of [{ lowerBout: 1e4 }, { lowerCBout: 1e3, upperCBout: 1e3 }]) {
+  it('run on into the corner along the fluting edge itself, the channel nested and without a kink', () => {
+    const keys = ['upperBout', 'upperCBout', 'lowerBout', 'lowerCBout'] as const;
+    const forward = { upperBout: -8, upperCBout: -6, lowerBout: -10, lowerCBout: -10 };
+    for (const corners of [{}, { useViolCornerUC: true }, { useViolCornerLC: true }, { L31DoubleArc: true, U31DoubleArc: true, C11DoubleArc: true, C21DoubleArc: true }]) {
+      const p = blank();
+      MainBoutsPanel.seed(p);
+      CornersPanel.seed(p);
+      Object.assign(p.corners!, corners);
+      PlateContourPanel.seed(p);
+      FlutingPanel.seed(p);
+      const rib = solvedRibArcs(p)!;
+      const from = keys.map(k => calcTakeoffPoint(p, rib, k)!);
+      p.fluting!.takeoff = { ...forward };
+      const s = solveFluting(p)!;
+      expect(s.failures).toEqual([]);
+      for (const d of edges(s.top!)) expect(closed(d)).toBe(true);
+      const at = keys.map(k => calcTakeoffPoint(p, rib, k)!);
+      const outer = points(s.top!.outer, 0.25);
+      expect(Math.max(...offTheLine(at, points(s.flutingEdge!, 0.1)))).toBeLessThan(0.01);
+      expect(Math.max(...offTheLine(at, outer))).toBeLessThan(0.01);
+      keys.forEach((k, i) => {
+        const tip = k.startsWith('upper') ? p.corners!.UCr : p.corners!.LCr;
+        expect(dist(at[i], tip)).toBeLessThan(dist(from[i], tip));
+        expect(dist(at[i], from[i])).toBeLessThanOrEqual(-forward[k] + 1e-6);
+        expect(dist(at[i], from[i])).toBeGreaterThan(-0.8 * forward[k]);
+      });
+      const center = points(s.top!.center, 0.25);
+      expect(points(s.top!.center, 1).every(q => pointInPolygon(q, outer))).toBe(true);
+      expect(points(s.top!.inner, 1).every(q => pointInPolygon(q, center))).toBe(true);
+      expect(kink(outer)).toBeLessThan(3 * Math.PI / 180);
+    }
+  });
+
+  it('run off their runs, or so far into a corner that the gouge can\'t follow, fail rather than drawing', () => {
+    const takeoffs = [{ lowerBout: 1e4 }, { lowerCBout: 1e3, upperCBout: 1e3 }, { lowerBout: -1e4 }, { upperCBout: -100 }, { upperBout: -16, lowerBout: -20 }];
+    for (const takeoff of takeoffs) {
       const p = seeded();
       Object.assign(p.fluting!.takeoff, takeoff);
       const s = solveFluting(p)!;

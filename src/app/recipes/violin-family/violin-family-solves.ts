@@ -292,7 +292,6 @@ export interface SurfaceGouge {
   width: number;
   depth: number;
   cBoutWidth: number;
-  cornerGouge: boolean;
   lowerCornerY: number;
   upperCornerY: number;
 }

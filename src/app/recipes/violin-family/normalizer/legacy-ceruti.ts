@@ -48,7 +48,7 @@ const isArc = (a: any): a is LegacyArc => !!a && [a.x, a.y, a.r, a.start, a.end]
 // Ceruti's own defaults, by the body's height as it chose them
 const cerutiGouge = (height: number) => {
   let [sweepRadius, depth, sweepRadius_cBout] = height < 400 ? [15, 1, 7.5] : height < 500 ? [18, 1.5, 9] : height < 800 ? [28, 2, 14] : [38, 2.5, 19];
-  return { sweepRadius, depth, sweepRadius_cBout, cornerGouge: false };
+  return { sweepRadius, depth, sweepRadius_cBout };
 };
 const cerutiArching = (height: number) => {
   let [ribHeightLower, ribHeightUpper, top, bottom, thickness] =
@@ -274,10 +274,8 @@ function legacyFluting(c: any): FlutingParams {
     cBoutWidth: chord(g.sweepRadius_cBout ?? g.sweepRadius, g.depth),
     useCBoutGouge: g.sweepRadius_cBout != null,
   });
-  // absent reads as on
   return {
     flutingEdge: c.outerFlutingDepth,
-    cornerGouge: c.arching?.top?.fluting?.cornerGouge ?? true,
     takeoff: { upperBout: 0, upperCBout: 0, lowerBout: 0, lowerCBout: 0 },
     top: channel(c.arching?.top?.fluting),
     back: channel(c.arching?.bottom?.fluting),

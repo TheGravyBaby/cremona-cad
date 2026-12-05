@@ -9,33 +9,26 @@
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
-        <div class="toggle">
-            <input type="checkbox" [(ngModel)]="fluting.cornerGouge" (change)="recordEditAndRedraw()" /><span>Gouge Corners</span>
-        </div>
-        <button type="button" class="info-icon" (click)="showFieldHelp('cornerGouge')" title="More information"
-            aria-label="Information">ⓘ</button>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Upper Takeoff</span>
-            <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.takeoff.upperBout" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.5" [(ngModel)]="fluting.takeoff.upperBout" (input)="recordEditAndRedraw()"
                 aria-label="Upper bout takeoff" (focus)="highlightPart('upperBout', pal.ink(1))" (blur)="clearHighlight()" [style.borderColor]="pal.ink(1)" />
         </label>
         <label class="field-cell">
             <span class="field-title">C Bout</span>
-            <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.takeoff.upperCBout" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.5" [(ngModel)]="fluting.takeoff.upperCBout" (input)="recordEditAndRedraw()"
                 aria-label="Upper C bout takeoff" (focus)="highlightPart('upperCBout', pal.ink(1))" (blur)="clearHighlight()" [style.borderColor]="pal.ink(1)" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Lower Takeoff</span>
-            <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.takeoff.lowerBout" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.5" [(ngModel)]="fluting.takeoff.lowerBout" (input)="recordEditAndRedraw()"
                 aria-label="Lower bout takeoff" (focus)="highlightPart('lowerBout', pal.ink(0))" (blur)="clearHighlight()" [style.borderColor]="pal.ink(0)" />
         </label>
         <label class="field-cell">
             <span class="field-title">C Bout</span>
-            <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.takeoff.lowerCBout" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.5" [(ngModel)]="fluting.takeoff.lowerCBout" (input)="recordEditAndRedraw()"
                 aria-label="Lower C bout takeoff" (focus)="highlightPart('lowerCBout', pal.ink(0))" (blur)="clearHighlight()" [style.borderColor]="pal.ink(0)" />
         </label>
     </div>

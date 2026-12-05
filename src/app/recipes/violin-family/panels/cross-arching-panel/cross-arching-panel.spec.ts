@@ -168,8 +168,6 @@ describe('a section', () => {
 
 describe('the surface', () => {
   const p = seeded();
-  // the corner pass is off by default; these tests compare it against the plain channel
-  p.fluting!.cornerGouge = true;
   const surface = topSurface(p);
 
   it('cuts one constant channel section the whole way round, including through the corners', () => {
@@ -186,7 +184,6 @@ describe('the surface', () => {
 
   it('leaves flat land outside the cut', () => {
     const q = seeded();
-    q.fluting!.cornerGouge = false;
     const s = topSurface(q);
     const poly = samplePathToPolyline(solvedFluting(q)!.top!.center, 1);
     const w = calcChannelHalfWidth(s.gouge.width, s.gouge.depth);
@@ -243,29 +240,6 @@ describe('the surface', () => {
       peak = Math.max(peak, z!);
     }
     expect(peak).toBeCloseTo(p.arching!.top.long.height, 1);
-  });
-
-  it('the corner pass only ever removes wood, and none along the flanks', () => {
-    const off = seeded();
-    off.fluting!.cornerGouge = false;
-    const sOff = topSurface(off);
-    let added = 0, changed = 0, flankChanged = 0;
-    for (let y = 4; y < p.body.height - 4; y += 6) {
-      const rOn = rowAt(surface, y), rOff = rowAt(sOff, y);
-      // the flanks: the widest points of the bouts and the waist, where the two loops coincide
-      const flank = calcBodyLandmarks(p).filter(m => m.code !== 'UC' && m.code !== 'LC').some(m => Math.abs(y - m.y) < 10);
-      for (let x = -120; x <= 120; x += 2) {
-        const a = surfaceZAt(sOff, x, y, rOff), b = surfaceZAt(surface, x, y, rOn);
-        if (a === null || b === null) continue;
-        if (b > a + 1e-9) added++;
-        // the flank residual is polyline sampling, both loops chorded at a millimetre, not geometry
-        if (Math.abs(b - a) > 1e-6) changed++;
-        if (flank && Math.abs(b - a) > 0.01) flankChanged++;
-      }
-    }
-    expect(added).toBe(0);
-    expect(changed).toBeGreaterThan(0);
-    expect(flankChanged).toBe(0);
   });
 
   it('splits a station into land, channel and arch runs that share their joins', () => {

@@ -332,27 +332,6 @@ function isOutsideSpec(f: (x: number) => number, xs: number[], zs: number[], tro
   return false;
 }
 
-// how far up the outer flank a landing must sit, in half widths, before the corner stretch eases out
-const CORNER_EASE_BAND = 0.25;
-
-// the corner smoothing as a height field: the wedge of flat wood a bypassing channel leaves at a
-// corner, taken down by hand. The channel's outer flank stretched from `from` (the arch's contact
-// when it lands past the trough, else the trough) out to the flat's edge, edgeDist away. Along the
-// flanks the stretch is 1 and this is the channel itself. From a landing up the flank the stretch
-// eases out, leaving at the flank's grade and flattening toward the edge, so the arch's climb runs
-// out flat across the wedge instead of creasing. Never above the flank, so composing by minimum
-// only removes wood
-export function cornerSmoothZAt(s: number, edgeDist: number, width: number, depth: number, from = 0): number {
-  let w = calcChannelHalfWidth(width, depth);
-  if (w <= 0 || s >= from || edgeDist <= 0) return 0;
-  let left = w + from;
-  let run = Math.max(edgeDist - s + from, left);
-  let u = (from - s) / run;
-  let stretch = run / left;
-  let ease = 1 + (stretch - 1) * smoothstep(-from, 0, CORNER_EASE_BAND * w);
-  return channelProfileZAt(from - left * (1 - Math.pow(1 - u, ease)), width, depth);
-}
-
 // how much of a station its chord describes, from the distance from the joint to the nearest
 // channel over the station's half chord. Through the body that is 1; approaching a cap the channel
 // wraps across and the nearest one is ahead, not beside. A surface reads position by distance

@@ -75,7 +75,6 @@
     },
     "fluting": {
       "flutingEdge": 1.65,
-      "cornerGouge": false,
       "takeoff": {
         "upperBout": 0,
         "upperCBout": 0,

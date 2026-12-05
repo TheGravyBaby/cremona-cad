@@ -2,7 +2,7 @@ import { Pt, Circle, Line, Arc } from "../../models/types";
 import {
   TURN, dist, angleFromCenter, pointOnCircle, angleWithinSweep, lineDirection,
   lineNormal, offsetLineByDistance, closestPointOnLine, stepAlong, dot, subVec, normalizeRadians, signedRadianDelta,
-  lineFromTwoPoints, intersectLines, lineCircleIntersection,
+  lineFromTwoPoints, intersectLines, lineCircleIntersection, angleOnDrawnArc,
 } from "./simpleGeometry";
 
 // ===== Circles =====
@@ -613,6 +613,23 @@ export function solveBiarcThrough(start: Pt, startTangent: number, end: Pt, endT
     ? ((x + 1) ** 2 + y * y) * Math.sin(omega) / ((1 - r2) * Math.sin(alpha) - 2 * y * Math.cos(alpha))
     : ((1 - r2) * Math.sin(beta) + 2 * y * Math.cos(beta)) / (((x - 1) ** 2 + y * y) * Math.sin(omega));
   return solveBiarcAt(start, startTangent, end, endTangent, p);
+}
+
+// whether two arcs meet on their drawn spans away from their ends. A meeting at an end is a joint,
+// even past a sliver of an arc
+export function isArcCrossing(a: Arc, b: Arc): boolean {
+  const ends = [a.start, a.end].map(t => pointOnCircle(a, t)).concat([b.start, b.end].map(t => pointOnCircle(b, t)));
+  return circleCircleIntersections(a, b).some(q =>
+    angleOnDrawnArc(a, angleFromCenter(a, q)) && angleOnDrawnArc(b, angleFromCenter(b, q)) && ends.every(e => dist(e, q) > 1e-6));
+}
+
+// whether a chain of arcs, each running on from the one before, crosses itself: any two that aren't
+// neighbours crossing
+export function isArcChainCrossed(chain: Arc[]): boolean {
+  for (let i = 0; i < chain.length; i++) {
+    for (let j = i + 2; j < chain.length; j++) if (isArcCrossing(chain[i], chain[j])) return true;
+  }
+  return false;
 }
 
 // ===== Runs =====
