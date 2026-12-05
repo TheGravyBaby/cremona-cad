@@ -33,6 +33,10 @@ export function pathFromLine(Pt1: Pt, Pt2: Pt): string {
   return `M ${Pt1.x} ${Pt1.y} L ${Pt2.x} ${Pt2.y}`;
 }
 
+export function pathFromCubic([a, c1, c2, b]: [Pt, Pt, Pt, Pt]): string {
+  return `M ${a.x} ${a.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`;
+}
+
 export function pathFromRect(R: Rectangle): string {
   const { Pt1, Pt2 } = R;
   return `M ${Pt1.x} ${Pt1.y} L ${Pt2.x} ${Pt1.y} L ${Pt2.x} ${Pt2.y} L ${Pt1.x} ${Pt2.y} Z`;

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { outlineDistanceAt } from '../../../../helpers/math/vibeMath';
+import { cubicBezierPoint } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import {
   calcBodyLandmarks, buildSurfaceContours, crossArchKnotX, calcCrossArchKnots, calcCrossArchShape, buildCrossArchResolver, calcNearestCrossArchShape, rowAt, sectionAt,
@@ -227,6 +228,20 @@ describe('the surface', () => {
     }
     // the seeded corners run on past the rib corner, so a station through a tip clips the outline more than twice
     expect(hooked).toBeGreaterThan(0);
+  });
+
+  // the rounding stands outside the flat it replaces, wood the fluting edge never reaches: land
+  it('reads a rounded corner\'s wood past its flat as land', () => {
+    const q = seeded();
+    q.plateContour!.upperRounding = 0.3;
+    q.plateContour!.lowerRounding = 0.3;
+    const s = topSurface(q);
+    expect(s.outlinePieces.cubics.length).toBe(4);
+    for (const [a, c1, c2, b] of s.outlinePieces.cubics) {
+      const onCurve = cubicBezierPoint(a, c1, c2, b, 0.5);
+      const onFlat = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      expect(surfaceZAt(s, (onFlat.x + 3 * onCurve.x) / 4, (onFlat.y + 3 * onCurve.y) / 4)).toBeCloseTo(0, 6);
+    }
   });
 
   it('crowns on the centreline at the long arch\'s height and runs every station between the caps', () => {

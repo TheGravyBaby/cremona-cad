@@ -1,11 +1,11 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
+import { calcCornerCubic, circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
   angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersection, lineFromTwoPoints, normalizeRadians, offsetArcRadius,
   pointOnCircle, signedRadianDelta, TURN,
 } from '../../../../helpers/math/simpleGeometry';
-import { combinePathStrings, pathFromArc, pathFromLine, translatePath } from '../../../../helpers/math/pathMath';
+import { combinePathStrings, pathFromArc, pathFromCubic, pathFromLine, translatePath } from '../../../../helpers/math/pathMath';
 import { OutlinePieces } from '../../../../helpers/math/vibeMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import { renderArcFromArcFancy, renderMirroredArc, renderMirroredArcFancy, renderPath, renderSolveFailures } from '../../../../helpers/renderFuncs';
@@ -74,6 +74,8 @@ export class PlateContourPanel extends PanelComponentBase<never, ViolinFamilyRat
       C11Cutoff: C1Cutoff * (k.C1R + C1Sign * inset) / (k.C11R + C1Sign * inset),
       L3Cutoff,
       L31Cutoff: L3Cutoff * (k.L3R - inset) / (k.L31R - inset),
+      upperRounding: 0,
+      lowerRounding: 0,
     };
     PlateContourPanel.seed(p);
   }
@@ -375,8 +377,15 @@ export function solveNeckPurflingArc(p: ViolinFamilyParams, rib: RibArcs, arcOff
   return { arc, v0Start };
 }
 
-// a corner's flat, onto the path and the outline's pieces
-function pushCornerFlat(paths: string[], pieces: OutlinePieces, a1: Arc, a2: Arc): void {
+// a corner's flat, onto the path and the outline's pieces: rounding > 0 uses a shaped bezier, 0 a
+// straight line
+function pushCornerConnector(paths: string[], pieces: OutlinePieces, a1: Arc, a2: Arc, rounding: number): void {
+  let cubic = rounding > 0 ? calcCornerCubic(a1, a2, rounding) : null;
+  if (cubic) {
+    pieces.cubics.push(cubic);
+    paths.push(pathFromCubic(cubic));
+    return;
+  }
   let flat: [Pt, Pt] = [pointOnCircle(a1, a1.end), pointOnCircle(a2, a2.end)];
   pieces.lines.push(flat);
   paths.push(pathFromLine(flat[0], flat[1]));
@@ -385,9 +394,10 @@ function pushCornerFlat(paths: string[], pieces: OutlinePieces, a1: Arc, a2: Arc
 // the plate's edge as one closed path at `offset` from the rib outline: the bouts' offset arcs, the
 // corner arcs cut at their flats with the flat across each, the viol neck's face,
 // and on the back the button. `offset` is the inset for the plates; a later panel takes the same
-// edge further in with a smaller offset, the flats moving in with it. Given `neckR`, the purfling's
+// edge further in with a smaller offset, the flats moving in with it. `rounded` swaps the flats for
+// the corners' rounding, on the plate's own edge only: a later panel's edge keeps the flats. Given `neckR`, the purfling's
 // inner line radius, a viol neck is crossed on the purfling's arc rather than along its face
-export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, withButton: boolean, neckR: number | null = null): { path: string; pieces: OutlinePieces; button: { path: string; cap: Arc } | null } {
+export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: number, withButton: boolean, rounded: boolean, neckR: number | null = null): { path: string; pieces: OutlinePieces; button: { path: string; cap: Arc } | null } {
   let pc = p.plateContour!;
   let b = p.bouts!;
   const across = neckR !== null ? solveNeckPurflingArc(p, rib, offset, neckR) : null;
@@ -407,17 +417,19 @@ export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: num
 
   // the path and the pieces it's drawn from, which crossings and distances read exactly
   let paths: string[] = [];
-  let pieces: OutlinePieces = { arcs: [], lines: [] };
+  let pieces: OutlinePieces = { arcs: [], lines: [], cubics: [] };
 
   if (upperFlat) {
     const [a1, a2] = upperFlat;
-    pushCornerFlat(paths, pieces, a1, a2);
-    pushCornerFlat(paths, pieces, flipArcAboutY(a1), flipArcAboutY(a2));
+    let rounding = rounded ? pc.upperRounding : 0;
+    pushCornerConnector(paths, pieces, a1, a2, rounding);
+    pushCornerConnector(paths, pieces, flipArcAboutY(a1), flipArcAboutY(a2), rounding);
   }
   if (lowerFlat) {
     const [a1, a2] = lowerFlat;
-    pushCornerFlat(paths, pieces, a1, a2);
-    pushCornerFlat(paths, pieces, flipArcAboutY(a1), flipArcAboutY(a2));
+    let rounding = rounded ? pc.lowerRounding : 0;
+    pushCornerConnector(paths, pieces, a1, a2, rounding);
+    pushCornerConnector(paths, pieces, flipArcAboutY(a1), flipArcAboutY(a2), rounding);
   }
 
   pieces.arcs.push(...arcs);
@@ -472,7 +484,7 @@ export function solvePurflingArcs(p: ViolinFamilyParams, rib: RibArcs, arcOffset
   const { bouts, corners } = solveOffsetArcs(p, rib, arcOffset, 'meet', arcOffset, neck?.v0Start);
   if (!corners.length) return null;
   const arcs = [...bouts, ...corners];
-  const pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [] };
+  const pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [], cubics: [] };
   const face = neck ? null : calcViolNeckFace(p, rib, arcOffset);
   if (neck?.arc) pieces.arcs.push(neck.arc);
   if (face) pieces.lines.push(face);
@@ -504,17 +516,17 @@ export function solvePlateContour(p: ViolinFamilyParams): PlateContourSolve | nu
 
   solveSection(s.failures, 'Plate contour', ['top', 'back'], () => {
     let cutoffs = [
-      ...(k.useViolCornerUC ? [] : [k.U31DoubleArc ? pc.U31Cutoff : pc.U3Cutoff, k.C21DoubleArc ? pc.C21Cutoff : pc.C2Cutoff]),
-      ...(k.useViolCornerLC ? [] : [k.C11DoubleArc ? pc.C11Cutoff : pc.C1Cutoff, k.L31DoubleArc ? pc.L31Cutoff : pc.L3Cutoff]),
+      ...(k.useViolCornerUC ? [] : [k.U31DoubleArc ? pc.U31Cutoff : pc.U3Cutoff, k.C21DoubleArc ? pc.C21Cutoff : pc.C2Cutoff, pc.upperRounding]),
+      ...(k.useViolCornerLC ? [] : [k.C11DoubleArc ? pc.C11Cutoff : pc.C1Cutoff, k.L31DoubleArc ? pc.L31Cutoff : pc.L3Cutoff, pc.lowerRounding]),
     ];
     let missing = buildBlankMiss('Plate contour', ['top', 'back'], [...cutoffs, pc.button.width, pc.button.height]);
     if (missing) return missing;
 
     s.corners = solveOuterCorners(p, rib, inset);
-    let top = defineOuterPath(p, rib, inset, false);
+    let top = defineOuterPath(p, rib, inset, false, true);
     s.top = top.path;
     s.topPieces = top.pieces;
-    let back = defineOuterPath(p, rib, inset, true);
+    let back = defineOuterPath(p, rib, inset, true, true);
     s.back = back.path;
     s.backPieces = back.pieces;
     s.button = back.button;

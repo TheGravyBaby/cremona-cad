@@ -166,7 +166,7 @@ function solveSJoinAt(arc1: Arc, side1: 'start' | 'end', arc2: Arc, side2: 'star
 function defineFlutingEdgePath(p: ViolinFamilyParams, rib: RibArcs, delta: number, neckR: number | null): { path: string; pieces: OutlinePieces } | null {
   let inset = p.body.overhang + p.body.rib;
   try {
-    return defineOuterPath(p, rib, inset - delta, false, neckR);
+    return defineOuterPath(p, rib, inset - delta, false, false, neckR);
   } catch {
     return null;
   }
@@ -405,7 +405,7 @@ export function defineChannelLoop(
     let bouts = solveOffsetArcs(p, rib, offset, 'none', centerOffset, neck?.v0Start).bouts;
     arcs.push(bouts[bouts.length - 1]);
   }
-  let pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [] };
+  let pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [], cubics: [] };
   let paths = pieces.arcs.map(arc => pathFromArc(arc));
   let face = neck ? null : calcViolNeckFace(p, rib, offset);
   if (neck?.arc) {

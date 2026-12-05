@@ -71,7 +71,9 @@
       "C1Cutoff": -0.256685593,
       "C11Cutoff": 1.519412418,
       "L3Cutoff": -6.074870648,
-      "L31Cutoff": -12.332333299
+      "L31Cutoff": -12.332333299,
+      "upperRounding": 0.29,
+      "lowerRounding": 0.27
     },
     "fHoles": {
       "UEye": {

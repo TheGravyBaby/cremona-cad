@@ -25,6 +25,13 @@ const seeded = (): ViolinFamilyParams => {
   return p;
 };
 
+const rounding = (r: number): ViolinFamilyParams => {
+  const p = seeded();
+  p.plateContour!.upperRounding = r;
+  p.plateContour!.lowerRounding = r;
+  return p;
+};
+
 const points = (d: string): Pt[] => samplePathToPolyline(d, 0.25, true);
 const subpaths = (d: string): number => (d.match(/M/g) ?? []).length;
 const closed = (d: string): boolean => {
@@ -124,20 +131,34 @@ describe('the plates', () => {
     }
   });
 
-  it('cut each corner across a flat between its two arcs', () => {
+  it('cut each corner across a flat between its two arcs, with a curve instead once rounded', () => {
     expect(s.top).toMatch(/ L /);
     expect(s.top).not.toMatch(/ C /);
+    const rounded = solvePlateContour(rounding(0.3))!;
+    expect(rounded.top).toMatch(/ C /);
+    expect(subpaths(rounded.top!)).toBe(1);
   });
 
-  // the surface reads the pieces, the templates the path: through the corners, where the flats
-  // are, the two have to be the one edge
-  it('hand the surface the same edge they draw, flats and all', () => {
-    for (const [d, pieces] of [[s.top!, s.topPieces!], [s.back!, s.backPieces!]] as const) {
+  // the surface reads the pieces, the templates the path: through the corners, where the flats or
+  // their rounding are, the two have to be the one edge
+  it('hand the surface the same edge they draw, flats or rounding', () => {
+    const rounded = solvePlateContour(rounding(0.3))!;
+    for (const [d, pieces] of [[s.top!, s.topPieces!], [s.back!, s.backPieces!], [rounded.top!, rounded.topPieces!], [rounded.back!, rounded.backPieces!]] as const) {
       const drawn = samplePathToPolyline(d, 0.01);
       const ys = drawn.map(q => q.y);
       for (let y = Math.min(...ys) + 0.13; y < Math.max(...ys); y += 1.7) {
         const read = outlineCrossingsAtY(pieces, y);
-        const sampled = polylineCrossingsAtY(drawn, y);
+        // the sampler inverts a cubic's arc length numerically, so its points can step back a
+        // hair and cross a station three times at one place: a tight odd run is one crossing
+        const sampled: number[] = [];
+        let run: number[] = [];
+        for (const x of [...polylineCrossingsAtY(drawn, y), Infinity]) {
+          if (run.length && x - run[run.length - 1] > 1e-4) {
+            if (run.length % 2) sampled.push(run[0]);
+            run = [];
+          }
+          run.push(x);
+        }
         expect(read.length, `y ${y}`).toBe(sampled.length);
         read.forEach((x, i) => expect(Math.abs(x - sampled[i]), `y ${y}`).toBeLessThan(0.01));
       }

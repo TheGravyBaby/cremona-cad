@@ -632,6 +632,30 @@ export function isArcChainCrossed(chain: Arc[]): boolean {
   return false;
 }
 
+// the cubic rounding a corner between two arcs' ends, its control points slid along each arc's
+// outward tangent toward where the tangents meet by `sharpness` (0–1): low gives a gradual curve,
+// high long flat approaches and a tight peak. Null where the tangents never meet, the corner a
+// straight
+export function calcCornerCubic(arc1: Arc, arc2: Arc, sharpness: number): [Pt, Pt, Pt, Pt] | null {
+  const P1 = pointOnCircle(arc1, arc1.end);
+  const P2 = pointOnCircle(arc2, arc2.end);
+  // 1 for an arc drawn counterclockwise, -1 clockwise, as pathFromArc draws it
+  const s1 = normalizeRadians(arc1.end - arc1.start) <= TURN.half ? 1 : -1;
+  const s2 = normalizeRadians(arc2.end - arc2.start) <= TURN.half ? 1 : -1;
+  const T1: Pt = { x: P1.x - s1 * Math.sin(arc1.end), y: P1.y + s1 * Math.cos(arc1.end) };
+  const T2: Pt = { x: P2.x - s2 * Math.sin(arc2.end), y: P2.y + s2 * Math.cos(arc2.end) };
+  const V = intersectLines(lineFromTwoPoints(P1, T1), lineFromTwoPoints(P2, T2));
+  if (!V || !Number.isFinite(V.x) || !Number.isFinite(V.y)) return null;
+  const t = Number.isFinite(sharpness) ? Math.max(0, Math.min(1, sharpness)) : 0.1;
+  // near-parallel tangents can put V behind an endpoint and invert the corner, so keep V's
+  // distance but always travel along the outward tangent, never against it
+  const d1x = T1.x - P1.x, d1y = T1.y - P1.y;
+  const d2x = T2.x - P2.x, d2y = T2.y - P2.y;
+  const a = Math.abs((V.x - P1.x) * d1x + (V.y - P1.y) * d1y);
+  const b = Math.abs((V.x - P2.x) * d2x + (V.y - P2.y) * d2y);
+  return [P1, new Pt(P1.x + t * a * d1x, P1.y + t * a * d1y), new Pt(P2.x + t * b * d2x, P2.y + t * b * d2y), P2];
+}
+
 // ===== Runs =====
 // a stretch of straights and arcs walked by distance from its start
 

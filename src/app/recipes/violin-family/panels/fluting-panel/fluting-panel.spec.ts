@@ -122,6 +122,14 @@ describe('the channel', () => {
     }
   });
 
+  it('keeps the fluting edge on the corners\' flats when the plate\'s corners are rounded', () => {
+    const q = seeded();
+    q.plateContour!.upperRounding = 0.3;
+    q.plateContour!.lowerRounding = 0.3;
+    expect(solvePlateContour(q)!.top).toMatch(/ C /);
+    expect(solveFluting(q)!.flutingEdge).not.toMatch(/ C /);
+  });
+
   it('runs its inner edge the channel\'s width inside its outer, along the bouts', () => {
     for (const plate of ['top', 'back'] as const) {
       const channel = s[plate]!;
