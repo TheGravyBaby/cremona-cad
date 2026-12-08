@@ -1,6 +1,6 @@
 import { Circle, Pt } from "../models/types";
 import { error } from "../shared/message-emitter";
-import { unexpectedError } from '../docs/conditions';
+import { cannotDraw, fillEveryField, unexpectedError } from '../docs/messages';
 
 export function isOutOfRange(value: number, min: number, max = Infinity): boolean {
     return value < min || value > max;
@@ -66,7 +66,7 @@ export function solveSection<K extends string>(
     if (failure) failures.push(failure);
   } catch (e) {
     console.error(e);
-    failures.push({ message: `${section} can't be solved from these numbers.`, unsolved, circles: [], segments: [] });
+    failures.push({ message: cannotDraw(section), unsolved, circles: [], segments: [] });
   }
 }
 
@@ -77,9 +77,9 @@ export function buildMiss<K extends string>(message: string, unsolved: K[], poin
 // a field cleared mid-edit fails its own section rather than drawing NaN
 export function buildBlankMiss<K extends string>(section: string, unsolved: K[], values: number[]): SolveFailure<K> | null {
   if (values.every(Number.isFinite)) return null;
-  return buildMiss(`${section}: every ${section.toLowerCase()} field needs a value.`, unsolved);
+  return buildMiss(fillEveryField(section), unsolved);
 }
 
 export function reportFailures(failures: SolveFailure[], title: string): void {
-  if (failures.length) error(failures.map(f => f.message).join(' '), title);
+  if (failures.length) error(failures.map(f => f.message).join('\n'), title);
 }

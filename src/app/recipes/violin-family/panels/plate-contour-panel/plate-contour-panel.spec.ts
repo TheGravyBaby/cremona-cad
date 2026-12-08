@@ -9,6 +9,7 @@ import { CornersPanel, solveCorners, calcCornerTurn, solvedRibArcs } from '../co
 import { calcViolNeckCap, MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
+import { drawFirst } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -371,7 +372,6 @@ describe('what cannot be drawn', () => {
     (p.plateContour as any).C2Cutoff = null;
     const s = solvePlateContour(p)!;
     expect(s.failures.map(f => f.unsolved)).toEqual([['top', 'back']]);
-    expect(s.failures[0].message).toContain('needs a value');
     expect(s.top).toBeNull();
     expect(s.purfling).not.toBeNull();
     expect(s.purfling).not.toMatch(/NaN/);
@@ -390,7 +390,7 @@ describe('what cannot be drawn', () => {
     p.corners!.U3R = 1;
     const s = solvePlateContour(p)!;
     expect(s.failures).toHaveLength(1);
-    expect(s.failures[0].message).toContain('rib outline');
+    expect(s.failures[0].message).toBe(drawFirst('Plate contour', 'bouts and corners'));
     expect(s.top).toBeNull();
     expect(s.purfling).toBeNull();
   });

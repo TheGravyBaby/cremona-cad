@@ -22,6 +22,7 @@ import { SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { calcViolNeckCap } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, calcCornerTurn, RibArcs, solvedRibArcs } from '../corners-panel/corners-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
+import { drawFirst, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // the back sits a body's width and a bit to the left of the top, as the sheets lay the plates out
 export const PLATE_LAYOUT_GAP = 1.1;
@@ -510,7 +511,7 @@ export function solvePlateContour(p: ViolinFamilyParams): PlateContourSolve | nu
 
   let rib = solvedRibArcs(p);
   if (!rib) {
-    s.failures.push({ message: 'Plate contour: the rib outline doesn\'t close yet. Fix the bouts and corners first.', unsolved: ['top', 'back', 'purfling'], circles: [], segments: [] });
+    s.failures.push(buildMiss(drawFirst('Plate contour', 'bouts and corners'), ['top', 'back', 'purfling']));
     return s;
   }
 
@@ -539,13 +540,13 @@ export function solvePlateContour(p: ViolinFamilyParams): PlateContourSolve | nu
     if (missing) return missing;
     let range = calcNeckPurflingRange(p, rib);
     if (range && neckR! < range.min)
-      return buildMiss(`Purfling: at ${neckR}mm this radius is too small to join the purfling. Raise the neck radius to at least ${range.min.toFixed(1)}mm.`, ['purfling']);
+      return buildMiss(tooSmall('Purfling', 'neck radius', range.min), ['purfling']);
     if (range && neckR! > range.max)
-      return buildMiss(`Purfling: at ${neckR}mm this radius is too large to join the purfling. Bring the neck radius down to ${range.max.toFixed(1)}mm or less.`, ['purfling']);
+      return buildMiss(tooLarge('Purfling', 'neck radius', range.max), ['purfling']);
     let purfling = definePurflingPath(p, rib, inset - pc.purflingOffset, neckR);
     let outerPurfling = definePurflingPath(p, rib, inset - pc.purflingOffset + pc.purflingChannelDepth, neckR);
     if (!purfling || !outerPurfling)
-      return { message: 'Purfling: the offset is too far in, and the corner circles no longer meet. Reduce the purfling offset.', unsolved: ['purfling'], circles: [], segments: [] };
+      return buildMiss(tooLarge('Purfling', 'offset'), ['purfling']);
     s.purfling = purfling;
     s.outerPurfling = outerPurfling;
     return null;

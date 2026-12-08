@@ -14,6 +14,7 @@ import { RECIPE_KEY, writeWorkingState } from '../../helpers/workingStorage';
 import { error } from '../../shared/message-emitter';
 import { FOUR_CIRCLES_DEFAULTS, FourCircles, FourCirclesParams, FourCirclesViewFlags } from './hello-world-types';
 import { IconDirective } from '../../icons/icon.directive';
+import { boutsOverlap, needsAboveZero, tooSmall } from '../../docs/messages';
 
 
 const blankRecipe = (): RecipeInterface<FourCirclesParams> => ({
@@ -97,17 +98,17 @@ export class HelloWorldRecipe extends RecipeComponentBase<RecipeInterface<FourCi
 }
 
 export function solveFourCircles(p: FourCirclesParams): FourCircles {
-  if (p.upperR <= 0 || p.centerR <= 0 || p.lowerR <= 0) throw new Error('Every radius must be greater than zero.');
+  if (p.upperR <= 0 || p.centerR <= 0 || p.lowerR <= 0) throw new Error(needsAboveZero('Four circles', 'every radius'));
   const upper = new Circle(0, p.bodyLength - p.upperR, p.upperR);
   const lower = new Circle(0, p.lowerR, p.lowerR);
-  if (upper.y <= lower.y) throw new Error('The upper and lower radii add up to more than the body length, leaving no room for a waist.');
+  if (upper.y <= lower.y) throw new Error(boutsOverlap('Four circles'));
 
   // the centre circle touches both bouts from outside, so its centre sits exactly centerR further out
   // than each bout's edge. grow both bouts by centerR and their crossing is that centre: the same
   // compass construction on paper, and the same intersection helper the violin model uses.
   const hits = circleCircleIntersections(offsetCircleRadius(upper, p.centerR), offsetCircleRadius(lower, p.centerR));
   const right = hits.find(h => h.x > 0);
-  if (!right) throw new Error('The centre circle cannot reach both bouts. Grow one of the three radii or shorten the body.');
+  if (!right) throw new Error(tooSmall('Four circles', 'centre radius'));
   const center = new Circle(right.x, right.y, p.centerR);
 
   // every renderer of Arc draws the minor sweep between its two angles. the upper and lower arcs

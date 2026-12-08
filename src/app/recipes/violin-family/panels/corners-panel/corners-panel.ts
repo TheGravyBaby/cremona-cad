@@ -3,7 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections, interceptCirclesAndPoint, interceptCirclesAndPointCompoundBySweep } from '../../../../helpers/math/draftMath';
 import { angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersection, lineFromPointAndSlope, offsetArcRadius, pointOnCircle, signedArcSweep, TURN } from '../../../../helpers/math/simpleGeometry';
 import { renderArcHalo, renderCircle, renderCrosshair, renderDashedLine, renderMirroredArc, renderMirroredArcFancy, renderPointHalo, renderSolveFailures } from '../../../../helpers/renderFuncs';
-import { buildBlankMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { buildBlankMiss, buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { drawFirst, tooSmall } from '../../../../docs/messages';
 import { Arc, arcFromCircle, arcFromCircleAndPoints, Circle, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
@@ -346,7 +347,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
       let sweep = -Math.sign(signedArcSweep(U1)) * k.U31Sweep * TURN.degree;
       let compoundCircles = interceptCirclesAndPointCompoundBySweep(U2, UCr, k.U3R, k.U31R, sweep).sort((a, b) => a.C1.y - b.C1.y)[1];
       if (!compoundCircles)
-        return buildCornerMiss('Upper corner', 'U2', U2, 'U3', UCr, true, ['U2', 'U3', 'U31', 'U4'])
+        return buildCornerMiss('Upper corner', U2, 'U3', UCr, true, ['U2', 'U3', 'U31', 'U4'])
       let U3start = circleCircleIntersections(compoundCircles.C1, U2)[0]
       let U31start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
 
@@ -358,7 +359,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
       let U3R = k.U3R;
       let U3Circle = interceptCirclesAndPoint(U2, UCr, U3R).sort((a, b) => a.y - b.y)[1];
       if (!U3Circle)
-        return buildCornerMiss('Upper corner', 'U2', U2, 'U3', UCr, false, ['U2', 'U3', 'U31', 'U4'])
+        return buildCornerMiss('Upper corner', U2, 'U3', UCr, false, ['U2', 'U3', 'U31', 'U4'])
       let U3 = arcFromCircle(U3Circle);
 
       let U2Intersect = circleCircleIntersections(U2, U3).sort((a, b) => a.y - b.y);
@@ -402,7 +403,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
       let sweep = -Math.sign(signedArcSweep(L1)) * k.L31Sweep * TURN.degree;
       let compoundCircles = interceptCirclesAndPointCompoundBySweep(L2, LCr, k.L3R, k.L31R, sweep).sort((a, b) => a.C1.y - b.C1.y)[0];
       if (!compoundCircles)
-        return buildCornerMiss('Lower corner', 'L2', L2, 'L3', LCr, true, ['L2', 'L3', 'L31', 'L4'])
+        return buildCornerMiss('Lower corner', L2, 'L3', LCr, true, ['L2', 'L3', 'L31', 'L4'])
       let L3start = circleCircleIntersections(compoundCircles.C1, L2)[0]
       let L31start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
 
@@ -414,7 +415,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
       let L3R = k.L3R;
       let L3Circle = interceptCirclesAndPoint(L2, LCr, L3R).sort((a, b) => a.y - b.y)[0];
       if (!L3Circle)
-        return buildCornerMiss('Lower corner', 'L2', L2, 'L3', LCr, false, ['L2', 'L3', 'L31', 'L4'])
+        return buildCornerMiss('Lower corner', L2, 'L3', LCr, false, ['L2', 'L3', 'L31', 'L4'])
       let L3 = arcFromCircle(L3Circle);
 
       let L2Intersect = circleCircleIntersections(L2, L3).sort((a, b) => a.y - b.y)[0];
@@ -436,17 +437,19 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
     if (b.useKellyC0) {
       let U2 = s.U2;
       let L2 = s.L2;
-      let kellyMiss: CornerFailure = {
-        message: `Fit C0 to Bouts: no C0 of this radius touches both U2 and L2. Enlarge C0, or place it by hand.`,
-        unsolved: ['C0', 'C2', 'C21', 'C1', 'C11'],
-        circles: [U2, L2].filter((arc): arc is Arc => !!arc),
-        segments: [],
-      };
       if (!U2 || !L2)
-        return { ...kellyMiss, message: 'Fit C0 to Bouts: both corners have to solve first.' };
+        return buildMiss(drawFirst('Center bout', 'upper and lower corners'), ['C0', 'C2', 'C21', 'C1', 'C11']);
       let C0 = new Arc(0, b.C0Y, b.C0R);
 
       let UtoL = dist(U2, L2);  // these joining circles are the ones that must intercept with C0, modified kelly theory
+      // the smallest C0 that spans the gap between the two bouts' circles
+      let fitMin = (UtoL - U2.r - L2.r) / 2;
+      let kellyMiss: CornerFailure = {
+        message: tooSmall('Center bout', 'C0 radius', fitMin > b.C0R ? fitMin : undefined),
+        unsolved: ['C0', 'C2', 'C21', 'C1', 'C11'],
+        circles: [U2, L2],
+        segments: [],
+      };
       let UtoC = U2.r + C0.r;
       let LtoC = L2.r + C0.r;
 
@@ -503,7 +506,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
       let sweep = -k.C21Sweep * TURN.degree;
       let compoundCircles = interceptCirclesAndPointCompoundBySweep(C0, k.UCr, k.C2R, k.C21R, sweep).sort((a, b) => a.C1.y - b.C1.y)[0];
       if (!compoundCircles)
-        return buildCornerMiss('Upper corner', 'C0', C0, 'C2', k.UCr, true, ['C0', 'C2', 'C21'])
+        return buildCornerMiss('Upper corner', C0, 'C2', k.UCr, true, ['C0', 'C2', 'C21'])
       CUIntercept = circleCircleIntersections(compoundCircles.C1, C0)[1]
       let C21start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
 
@@ -513,7 +516,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
     else {
       let CU = interceptCirclesAndPoint(C0, k.UCr, k.C2R).sort((a, b) => b.y - a.y)[1];
       if (!CU)
-        return buildCornerMiss('Upper corner', 'C0', C0, 'C2', k.UCr, false, ['C0', 'C2', 'C21'])
+        return buildCornerMiss('Upper corner', C0, 'C2', k.UCr, false, ['C0', 'C2', 'C21'])
       CUIntercept = circleCircleIntersections(C0, CU).sort((a, b) => b.y - a.y)[0];
       s.C2 = arcFromCircleAndPoints(CU, CUIntercept, k.UCr);
     }
@@ -529,7 +532,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
       let sweep = k.C11Sweep * TURN.degree;
       let compoundCircles = interceptCirclesAndPointCompoundBySweep(C0, k.LCr, k.C1R, k.C11R, sweep).sort((a, b) => a.C1.y - b.C1.y)[1];
       if (!compoundCircles)
-        return buildCornerMiss('Lower corner', 'C0', C0, 'C1', k.LCr, true, ['C0', 'C1', 'C11'])
+        return buildCornerMiss('Lower corner', C0, 'C1', k.LCr, true, ['C0', 'C1', 'C11'])
       CLIntercept = circleCircleIntersections(compoundCircles.C1, C0)[1]
       let C11start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
 
@@ -539,7 +542,7 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
     else {
       let CL = interceptCirclesAndPoint(C0, k.LCr, k.C1R).sort((a, b) => a.y - b.y)[1];
       if (!CL)
-        return buildCornerMiss('Lower corner', 'C0', C0, 'C1', k.LCr, false, ['C0', 'C1', 'C11'])
+        return buildCornerMiss('Lower corner', C0, 'C1', k.LCr, false, ['C0', 'C1', 'C11'])
       CLIntercept = circleCircleIntersections(C0, CL).sort((a, b) => a.y - b.y)[1];
       s.C1 = arcFromCircleAndPoints(CL, CLIntercept, k.LCr);
     }
@@ -554,18 +557,16 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
 
 // a bout that hasn't solved fails its own corner, as a blank field does, rather than drawing NaN
 function buildBlankCornerMiss(section: string, unsolved: CornerKey[], boutName: string, bout: Arc | null, values: number[]): CornerFailure | null {
-  if (!bout) return { message: `${section}: the ${boutName} has to solve first.`, unsolved, circles: [], segments: [] };
+  if (!bout) return buildMiss(drawFirst(section, boutName), unsolved);
   return buildBlankMiss(section, unsolved, values);
 }
 
 // an arc of radius r tangent to `from` and through the corner needs r to span half the gap
-// between them; the compound pair has no closed form, so it only gets the generic advice
-function buildCornerMiss(section: string, fromKey: CornerKey, from: Circle, arcKey: CornerKey, corner: Pt, compound: boolean, unsolved: CornerKey[]): CornerFailure {
+// between them; the compound pair has no closed form, so it goes without a minimum
+function buildCornerMiss(section: string, from: Circle, arcKey: CornerKey, corner: Pt, compound: boolean, unsolved: CornerKey[]): CornerFailure {
   let needed = Math.abs(dist(from, corner) - from.r) / 2
   return {
-    message: compound
-      ? `${section}: no ${arcKey} of that radius reaches the corner from ${fromKey}. Bring the corner in toward the body, or give it a larger radius.`
-      : `${section}: ${arcKey} can't reach the corner from ${fromKey}. Enlarge ${arcKey} (at least ${needed.toFixed(1)}mm), or bring the corner in toward the body.`,
+    message: tooSmall(section, `${arcKey} corner radius`, compound ? undefined : needed),
     unsolved,
     circles: [from],
     segments: [],

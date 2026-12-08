@@ -26,6 +26,7 @@ import { neckHalfWidthAt } from '../neck-panel/neck-panel';
 import {
   calcAlongBoard, defineFingerboardInPlan, fingerboardRadiusAt, renderFretTicks, renderStringSetupViews, calcSemitoneStop, solveStringSetup,
 } from '../string-setup-panel/string-setup-panel';
+import { drawFirst, fillEveryField, marksPastBoard, needsAboveZero, needsValue, needsWholeNumber, needsZeroOrMore, outOfRange, tooLarge } from '../../../../docs/messages';
 
 // a dot inlaid `offset` across the board, or a fret line across the whole of it, `diameter` then
 // its width and the offset unread
@@ -301,20 +302,18 @@ const renderPositionMarks = (
 // edge there. A mark past the board's end is left out and said so, the rest drawn
 export function solvePositionMarks(p: ViolinFamilyParams, s: StringSetupSolve, markers: PositionMarker[]): PositionMarksSolve {
   let out: PositionMarksSolve = { marks: [], failures: [] };
-  let fail = (message: string, unsolved: PositionMarksFailure['unsolved']): PositionMarksFailure => ({ message, unsolved, circles: [], segments: [], points: [] });
   let neckTop = s.neck.neckTop;
   solveSection(out.failures, 'Position Marks', ['marks'], () => {
-    if (!neckTop || !s.nutTop || !s.bridgeTop || !s.fingerboardEnd) return fail('Position marks: the nut, the bridge and the board have to solve first; they\'re laid out between them.', ['marks']);
+    if (!neckTop || !s.nutTop || !s.bridgeTop || !s.fingerboardEnd) return buildMiss(drawFirst('Position marks', 'string setup'), ['marks']);
     // a dot may hang over the edge, inlaid as the part that lands on the board, but has to reach it
     let halfAtNut = neckHalfWidthAt(p, s.neck, neckTop.y);
     for (let [i, marker] of markers.entries()) {
       let name = `Position mark ${i + 1}`;
-      if (!(Number.isInteger(marker.semitone) && marker.semitone > 0)) return fail(`${name}: the interval is a whole number of semitones above the open string, 1 or more.`, ['marks']);
-      if (!(marker.diameter > 0)) return fail(`${name}: the ${marker.shape === 'line' ? 'width' : 'diameter'} needs a value above 0.`, ['marks']);
+      if (!(Number.isInteger(marker.semitone) && marker.semitone > 0)) return buildMiss(needsWholeNumber(name, 'semitone'), ['marks']);
+      if (!(marker.diameter > 0)) return buildMiss(needsAboveZero(name, 'size'), ['marks']);
       if (marker.shape === 'line') continue;
-      if (!Number.isFinite(marker.offset) || Math.abs(marker.offset) - marker.diameter / 2 >= halfAtNut) {
-        return fail(`${name}: the dot has to reach the board, which is ${(2 * halfAtNut).toFixed(1)} mm wide at the nut.`, ['marks']);
-      }
+      if (!Number.isFinite(marker.offset)) return buildMiss(needsValue(name, 'X offset'), ['marks']);
+      if (Math.abs(marker.offset) - marker.diameter / 2 >= halfAtNut) return buildMiss(tooLarge(name, 'X offset', halfAtNut + marker.diameter / 2), ['marks']);
     }
     let stringLength = dist(s.nutTop, s.bridgeTop);
     let boardLength = dist(neckTop, s.fingerboardEnd);
@@ -345,7 +344,7 @@ export function solvePositionMarks(p: ViolinFamilyParams, s: StringSetupSolve, m
       }
       out.marks.push(mark);
     }
-    if (past.length) return fail(`Position marks: semitone${past.length > 1 ? 's' : ''} ${past.join(', ')} fall${past.length > 1 ? '' : 's'} past the board's end.`, []);
+    if (past.length) return buildMiss(marksPastBoard(past), []);
     return null;
   });
   return out;
@@ -499,11 +498,12 @@ export function solveScoop(p: ViolinFamilyParams, s: StringSetupSolve): ScoopSol
   let k: ScoopSolve = { failures: [] };
   let ss = p.stringSetup!;
   solveSection(k.failures, 'Scoop', ['scoop'], () => {
-    if (!s.fingerboardEnd) return buildMiss('Scoop: the board has to solve first; it\'s planed into its top.', ['scoop']);
-    if (![ss.scoopAt, ss.scoopBass, ss.scoopTreble].every(Number.isFinite)) return buildMiss('Scoop: the deepest station and both depths need values.', ['scoop']);
-    if (ss.scoopBass < 0 || ss.scoopTreble < 0) return buildMiss('Scoop: a depth can\'t be negative.', ['scoop']);
+    if (!s.fingerboardEnd) return buildMiss(drawFirst('Scoop', 'fingerboard'), ['scoop']);
+    if (![ss.scoopAt, ss.scoopBass, ss.scoopTreble].every(Number.isFinite)) return buildMiss(fillEveryField('Scoop'), ['scoop']);
+    if (ss.scoopBass < 0) return buildMiss(needsZeroOrMore('Scoop', 'bass depth'), ['scoop']);
+    if (ss.scoopTreble < 0) return buildMiss(needsZeroOrMore('Scoop', 'treble depth'), ['scoop']);
     if (!(ss.scoopAt > 0 && ss.scoopAt < ss.fingerboardLength)) {
-      return buildMiss(`Scoop: its deepest point has to lie along the board, between 0 and ${ss.fingerboardLength} mm from the nut.`, ['scoop']);
+      return buildMiss(outOfRange('Scoop', 'scoop at', 0, ss.fingerboardLength, 'mm'), ['scoop']);
     }
     return null;
   });

@@ -10,7 +10,7 @@ import { ImageAssetStore } from '../draft-canvas/tools/image-asset-store';
 import { UndoCoordinator, Undoable } from '../helpers/undoCoordinator';
 import { PANEL_KEY, RECIPE_KEY, readWorkingState, writeWorkingState } from '../helpers/workingStorage';
 import { copyToClipboard } from '../helpers/debugDump';
-import { error } from '../shared/message-emitter';
+import { fileNotRecipe, fileNotSaved } from '../docs/messages';
 import { SettingsService } from '../settings/settings.service';
 import {
   ReferenceImageSource, imageShapesFromRecipe, imageShapesToRecipe,
@@ -79,7 +79,7 @@ export abstract class RecipeComponentBase<R extends RecipeInterface = RecipeInte
       console.error('Failed to normalize recipe file:', e);
     }
     if (!file) {
-      error(`That file isn't a recipe this one can open.`, 'Load Recipe');
+      fileNotRecipe();
       return;
     }
     // Snapshot the file's reference images before touching the stores. resetAll() below both
@@ -531,7 +531,7 @@ export abstract class RecipeComponentBase<R extends RecipeInterface = RecipeInte
         await writable.close();
       } catch (e) {
         console.error('Failed to write recipe file:', e);
-        error(`Couldn't write ${handle.name}.`, 'Save Recipe');
+        fileNotSaved(handle.name);
       }
       return;
     }

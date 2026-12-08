@@ -14,6 +14,7 @@ import { renderMainBouts, solveMainBouts } from '../main-bouts-panel/main-bouts-
 import { renderCorners, solveCorners } from '../corners-panel/corners-panel';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
+import { needsValue, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The body's envelope: the box the outline is drawn inside, and the rib line's box inset from it.
 // Panel, then solve and ratios.
@@ -77,10 +78,10 @@ export class BaseMeasurementsPanel extends PanelComponentBase<never, ViolinFamil
 export function solveBody(p: ViolinFamilyParams): BodySolve {
   let b = p.body;
   let failures: BodyFailure[] = [];
-  pushMeasurementMiss(failures, 'height', 'Height', b.height, 10, 3000);
-  pushMeasurementMiss(failures, 'width', 'Width', b.width, 10, 3000);
-  pushMeasurementMiss(failures, 'rib', 'Rib thickness', b.rib, 0.1, 5);
-  pushMeasurementMiss(failures, 'overhang', 'Overhang', b.overhang, 1, 10);
+  pushMeasurementMiss(failures, 'height', 'height', b.height, 10, 3000);
+  pushMeasurementMiss(failures, 'width', 'width', b.width, 10, 3000);
+  pushMeasurementMiss(failures, 'rib', 'rib thickness', b.rib, 0.1, 5);
+  pushMeasurementMiss(failures, 'overhang', 'overhang', b.overhang, 1, 10);
 
   let inset = b.overhang + b.rib;
   if (failures.length) return { inset, outer: null, ribBox: null, failures };
@@ -93,9 +94,9 @@ export function solveBody(p: ViolinFamilyParams): BodySolve {
 
 function pushMeasurementMiss(failures: BodyFailure[], key: BodyKey, label: string, value: number, min: number, max: number): void {
   let message =
-    !Number.isFinite(value) ? `${label} needs a value.` :
-    value < min ? `${label} must be at least ${min}mm.` :
-    value > max ? `${label} must be under ${max}mm.` :
+    !Number.isFinite(value) ? needsValue('Body', label) :
+    value < min ? tooSmall('Body', label, min) :
+    value > max ? tooLarge('Body', label, max) :
     null;
   if (message) failures.push(buildMiss(message, [key]));
 }

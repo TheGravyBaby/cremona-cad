@@ -13,7 +13,7 @@ import { downloadDxfText } from '../../helpers/dxfExporter';
 import { downloadSvgFile } from '../../helpers/fileExporter';
 import { TooltipDirective } from '../../docs/tooltips';
 import { ScopeMenuComponent } from '../scope-menu/scope-menu';
-import { importEmpty } from '../../docs/conditions';
+import { importEmpty } from '../../docs/messages';
 import { IconDirective } from '../../icons/icon.directive';
 
 /** A row in either list: a layer or an image, told apart only where the store needs to know. */

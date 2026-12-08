@@ -31,6 +31,7 @@ import {
 } from '../../violin-family-solves';
 import { buildVoluteMeasures, calcNutThickness, renderScrollNeck, calcScrollExtent, calcScrollNeckStub } from '../volute-panel/volute-panel';
 import { defineSideScrollPath, calcScrollLines, solveScroll } from '../pegbox-panel/pegbox-panel';
+import { fillEveryField, needsAboveZero, needsZeroOrMore, spiralTooShort, tooLarge, tooSmall } from '../../../../docs/messages';
 
 export type ScrollStationKey = 'nut' | 'neck' | keyof ScrollWidths;
 export type ScrollStation = { key: ScrollStationKey; at: Pt; width: number };
@@ -832,23 +833,25 @@ export function solveScrollWidths(p: ViolinFamilyParams): ScrollWidthsSolve | nu
   let w = v.widths;
   let keys = Object.keys(w) as (keyof ScrollWidths)[];
 
-  if (!keys.every(k => Number.isFinite(w[k]) && w[k] >= 0) || ![v.hipHeight, v.wall].every(Number.isFinite) || !(v.duckTailStraight >= 0))
-    failures.push(buildMiss('Scroll widths: every width, the hip height, the straight and the wall need a value, the widths and the straight 0 or more.', [...keys, 'hipHeight', 'duckTailStraight', 'wall']));
-  else if (!(v.wall > 0)) failures.push(buildMiss('Scroll widths: the pegbox wall needs a thickness above 0.', ['wall']));
+  if (![...keys.map(k => w[k]), v.hipHeight, v.wall, v.duckTailStraight].every(Number.isFinite))
+    failures.push(buildMiss(fillEveryField('Scroll widths'), [...keys, 'hipHeight', 'duckTailStraight', 'wall']));
+  else if (!keys.every(k => w[k] >= 0)) failures.push(buildMiss(needsZeroOrMore('Scroll widths', 'every width'), keys));
+  else if (!(v.duckTailStraight >= 0)) failures.push(buildMiss(needsZeroOrMore('Scroll widths', 'straight'), ['duckTailStraight']));
+  else if (!(v.wall > 0)) failures.push(buildMiss(needsAboveZero('Scroll widths', 'pegbox wall'), ['wall']));
   else {
     let duckTail = pointOnCircle(scroll.S3!, scroll.S3!.start).y - p.neck!.nutHeight;
-    if (v.hipHeight < duckTail) failures.push(buildMiss(`Scroll widths: the hips can't sit below the duck tail, ${duckTail.toFixed(1)} mm from the nut's top.`, ['hipHeight']));
+    if (v.hipHeight < duckTail) failures.push(buildMiss(tooSmall('Scroll widths', 'hip Y', duckTail), ['hipHeight']));
     let order: [keyof ScrollWidths, keyof ScrollWidths, string][] = [
-      ['duckTail', 'foot', "the back's foot has to be at least as wide as the duck tail's round"],
-      ['crown', 'poll', 'the head has to be no wider over the crown than at the poll'],
-      ['turn2Bottom', 'eye', 'the eye has to stand at least as wide as the second turn\'s bottom'],
+      ['duckTail', 'foot', 'foot width'],
+      ['crown', 'poll', 'poll width'],
+      ['turn2Bottom', 'eye', 'eye width'],
     ];
-    for (let [lesser, greater, what] of order) if (w[greater] < w[lesser]) failures.push(buildMiss(`Scroll widths: ${what}.`, [lesser, greater]));
+    for (let [lesser, greater, field] of order) if (w[greater] < w[lesser]) failures.push(buildMiss(tooSmall('Scroll widths', field, w[lesser]), [lesser, greater]));
   }
   if (!failures.length) {
     let path = buildScrollPath(p, scroll);
-    if (!(path.crown > 1e-6)) failures.push(buildMiss("Scroll widths: the duck tail's straight runs the foot up past the crown. Shorten it.", ['duckTailStraight']));
-    else if (path.turns.length < 4) failures.push(buildMiss('Scroll widths: the spiral has to turn twice past the crown for the widths to hang on it.', keys));
+    if (!(path.crown > 1e-6)) failures.push(buildMiss(tooLarge('Scroll widths', 'straight'), ['duckTailStraight']));
+    else if (path.turns.length < 4) failures.push(buildMiss(spiralTooShort(), keys));
   }
   return { scroll, failures };
 }

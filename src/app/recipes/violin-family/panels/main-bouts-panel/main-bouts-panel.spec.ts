@@ -6,6 +6,7 @@ import { calcBodyRatios } from '../base-measurements-panel/base-measurements-pan
 import { Arc } from '../../../../models/types';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, SEED_RATIOS } from '../../violin-family-seed';
+import { tooLarge, tooSmall } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -143,7 +144,7 @@ describe('a main bout that cannot reach its width', () => {
 
     expect(m.failures).toHaveLength(1);
     expect(m.failures[0].unsolved).toEqual(['L0', 'L1']);
-    expect(m.failures[0].message).toContain(`at least ${innerHalf(p, p.body.width).toFixed(1)}mm`);
+    expect(m.failures[0].message).toBe(tooSmall('Lower bout', 'L0 join radius', innerHalf(p, p.body.width)));
     expect(m.failures[0].segments[0][0].x).toBeCloseTo(innerHalf(p, p.body.width), 9);
     expect(m.L0).toBeNull();
     expect(m.U1).not.toBeNull();
@@ -155,7 +156,7 @@ describe('a main bout that cannot reach its width', () => {
     const m = solveMainBouts(p)!;
 
     expect(m.failures.map(f => f.unsolved)).toEqual([['U0', 'U1']]);
-    expect(m.failures[0].message).toContain("U0 can't reach the upper bout width");
+    expect(m.failures[0].message).toBe(tooSmall('Upper bout', 'U0 join radius', innerHalf(p, p.bouts!.UBW)));
   });
 
   it('fails only its own bout while one of its fields is cleared, and draws no NaN', () => {
@@ -172,7 +173,7 @@ describe('a main bout that cannot reach its width', () => {
   it('says the small arc has to be the smaller one when it has caught up', () => {
     const p = seeded();
     p.bouts!.L1R = p.bouts!.L0R;
-    expect(solveMainBouts(p)!.failures[0].message).toContain('L1 has to be smaller than L0');
+    expect(solveMainBouts(p)!.failures[0].message).toBe(tooLarge('Lower bout', 'L1 vesica radius', p.bouts!.L0R));
   });
 });
 

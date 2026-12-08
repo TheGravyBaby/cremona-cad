@@ -207,7 +207,7 @@ describe('the mould toolpaths', () => {
   });
 
   it('report a bit the windows cannot take', () => {
-    expect(mouldToolpaths(s, 60, settings()).failures.join(' ')).toMatch(/too narrow|offset/);
+    expect(mouldToolpaths(s, 60, settings()).failures.join(' ')).toMatch(/Window 1: the bit diameter is too large|too large to follow/);
   });
 });
 
@@ -502,7 +502,7 @@ describe('the purfling channel toolpaths', () => {
     for (const s of narrow.surfaces) for (let i = 0; i < s.pts.length; i += 11) {
       for (const edge of edges) expect(distPointToPolylineIndexed(s.pts[i], edge)).toBeGreaterThanOrEqual(r - 0.06);
     }
-    expect(purflingToolpaths(p, surface, cutter(width + 0.3), purfling(), false).failures.join(' ')).toMatch(/wider/);
+    expect(purflingToolpaths(p, surface, cutter(width + 0.3), purfling(), false).failures.join(' ')).toMatch(/bit diameter is too large/);
     expect(purflingToolpaths(p, surface, { ...cutter(width), shape: 'ball' }, purfling(), false).failures.join(' ')).toMatch(/flat/);
   });
 
@@ -678,7 +678,7 @@ describe('the cradle toolpaths', () => {
     const thin = cradleToolpaths(p, surface, pc, flat, cradle({ stock: { thickness: 16, width: 230, length: 420 } }));
     expect(thin.failures.join(' ')).toMatch(/too thin/);
     const wide = cradleToolpaths(p, surface, pc, flat, cradle(), { ...CRADLE, lip: 14 });
-    expect(wide.failures.join(' ')).toMatch(/lip (reaches under the arch|is too wide)/);
+    expect(wide.failures.join(' ')).toMatch(/lip is too large/);
   });
 });
 
@@ -744,7 +744,7 @@ describe('the f-hole toolpaths', () => {
 
     it('refuses a ball, a bit wider than an eye, and an eye over the cradle\'s lip', () => {
       expect(fholeToolpaths(p, s, surface, seat(cradle()), pc, ball, cradle(), fholes(), true).failures.join(' ')).toMatch(/flat/);
-      expect(fholeToolpaths(p, s, surface, seat(cradle()), pc, flat, cradle(), fholes(), true).failures.join(' ')).toMatch(/too wide/);
+      expect(fholeToolpaths(p, s, surface, seat(cradle()), pc, flat, cradle(), fholes(), true).failures.join(' ')).toMatch(/bit diameter is too large/);
       const wide = fholeToolpaths(p, s, surface, seat(cradle()), pc, bit, cradle(), fholes(), true, { ...CRADLE, lip: 30 });
       expect(wide.failures.join(' ')).toMatch(/lip/);
     });
@@ -909,7 +909,7 @@ describe('the scroll side profile toolpaths', () => {
     const qn = solveNeck(q)!, qs = solveScroll(q)!;
     const over = Math.max(...samplePathToPolyline(sideOutline(q, qn, qs).d, 0.5).map(pt => pt.x));
     expect(over).toBeCloseTo(2, 1);
-    expect(scrollToolpaths(q, qn, qs, bit, scroll()).failures.join(' ')).toMatch(/chin stands/);
+    expect(scrollToolpaths(q, qn, qs, bit, scroll()).failures.join(' ')).toMatch(/face inset is too small/);
     const tp = scrollToolpaths(q, qn, qs, bit, scroll({ faceInset: 2 }), true);
     expect(tp.failures).toEqual([]);
     const chin = samplePathToPolyline(sideOutline(q, qn, qs).d, 0.5).filter(pt => pt.x > 1.9 && pt.y > 0).reduce((a, b) => (b.y < a.y ? b : a));
@@ -934,12 +934,12 @@ describe('the scroll side profile toolpaths', () => {
 
   it('refuses a harness without room, a blank the profile runs off, a heel margin the crossbar catches, and a ball', () => {
     const plan = (over: Partial<ScrollSettings>, b: Bit = bit) => scrollToolpaths(p, n, s, b, scroll(over)).failures.join(' ');
-    expect(plan({ fence: { x: 40, y: 25, thickness: 19, reach: 170 } })).toMatch(/room left/);
-    expect(plan({ fence: { x: 150, y: 25, thickness: 19, reach: 280 } })).toMatch(/stem reaches the scroll's chin/);
-    expect(plan({ harness: { width: 220, length: 400 } })).toMatch(/room right/);
-    expect(plan({ stock: { thickness: 46, width: 30, length: 280 } })).toMatch(/shallow/);
-    expect(plan({ stock: { thickness: 46, width: 65, length: 150 } })).toMatch(/short/);
-    expect(plan({ endMargin: 2 })).toMatch(/crossbar/);
+    expect(plan({ fence: { x: 40, y: 25, thickness: 19, reach: 170 } })).toMatch(/stem X is too small/);
+    expect(plan({ fence: { x: 150, y: 25, thickness: 19, reach: 280 } })).toMatch(/stem reach is too large/);
+    expect(plan({ harness: { width: 220, length: 400 } })).toMatch(/Harness: the width is too small/);
+    expect(plan({ stock: { thickness: 46, width: 30, length: 280 } })).toMatch(/Blank: the depth is too small/);
+    expect(plan({ stock: { thickness: 46, width: 65, length: 150 } })).toMatch(/Blank: the length is too small/);
+    expect(plan({ endMargin: 2 })).toMatch(/heel margin is too small/);
     expect(plan({}, ball)).toMatch(/flat/);
   });
 });
@@ -1067,13 +1067,13 @@ describe('the fingerboard toolpaths', () => {
       expect(Math.max(...run.pts.map(pt => pt.x))).toBeGreaterThan(line.face[1].x + r);
     }
     expect(tp.floorZ).toBeCloseTo(Math.min(...pts.map(pt => pt.z)), 9);
-    expect(fingerboardToolpaths(p, s, fretted.marks, flat, settings).failures.join(' ')).toMatch(/wider than the channel/);
+    expect(fingerboardToolpaths(p, s, fretted.marks, flat, settings).failures.join(' ')).toMatch(/bit diameter is too large/);
     expect(() => buildGcode(gcodeJob(tp, TOOLS.find(t => t.number === DEFAULT_SETTINGS.tools.marks)!, bit.feeds!))).not.toThrow();
   });
 
   it('refuses a bit wider than a dot, and a board with no marks', () => {
-    expect(fingerboardToolpaths(p, s, marks, flat, g('marks')).failures.join(' ')).toMatch(/too wide/);
-    expect(fingerboardToolpaths(p, s, [], hard(DEFAULT_SETTINGS.tools.marks), g('marks')).failures.join(' ')).toMatch(/No position marks/);
+    expect(fingerboardToolpaths(p, s, marks, flat, g('marks')).failures.join(' ')).toMatch(/bit diameter is too large/);
+    expect(fingerboardToolpaths(p, s, [], hard(DEFAULT_SETTINGS.tools.marks), g('marks')).failures.join(' ')).toMatch(/no position marks to cut/);
   });
 
   it('contours a bit radius outside the outline, counterclockwise, from above what stands there through the bed, tabs mirrored on the long edges', () => {
@@ -1159,7 +1159,7 @@ describe('the fingerboard toolpaths', () => {
       const off = tp.surfaces.flatMap(run => run.pts).map(pt => distPointToPolylineIndexed(pt, idx));
       expect(Math.max(...off)).toBeLessThanOrEqual(width / 2 - r + 1e-6);
       expect(Math.max(...off)).toBeGreaterThan(width / 2 - r - 0.01);
-      expect(plan(job('follow', [`M ${a.x} ${a.y} L ${b.x} ${b.y}`], { width: bit.diameter / 2 })).failures.join(' ')).toMatch(/wider than the channel/);
+      expect(plan(job('follow', [`M ${a.x} ${a.y} L ${b.x} ${b.y}`], { width: bit.diameter / 2 })).failures.join(' ')).toMatch(/bit diameter is too large/);
     });
 
     it('outlines a closed shape a bit radius inside its line, clockwise', () => {
@@ -1196,13 +1196,13 @@ describe('the fingerboard toolpaths', () => {
 
     it('refuses what it cannot cut and says why', () => {
       const line = `M -5 ${mid} L 5 ${mid}`;
-      expect(plan(null).failures.join(' ')).toMatch(/No inlay layer/);
-      expect(plan(job('follow', [])).failures.join(' ')).toMatch(/Nothing is drawn/);
-      expect(plan(job('pocket', [line])).failures.join(' ')).toMatch(/not a closed shape/);
-      expect(plan(job('outline', [line])).failures.join(' ')).toMatch(/not a closed shape/);
+      expect(plan(null).failures.join(' ')).toMatch(/no inlay layer/);
+      expect(plan(job('follow', [])).failures.join(' ')).toMatch(/nothing is drawn/);
+      expect(plan(job('pocket', [line])).failures.join(' ')).toMatch(/isn't a closed shape/);
+      expect(plan(job('outline', [line])).failures.join(' ')).toMatch(/isn't a closed shape/);
       expect(plan(job('pocket', [circle, pathFromCircle({ x: 2, y: mid, r: 2 } as any)])).failures.join(' ')).toMatch(/inside another/);
-      expect(plan(job('pocket', [pathFromCircle({ x: 2, y: mid, r: r / 2 } as any)])).failures.join(' ')).toMatch(/too wide/);
-      expect(plan(job('follow', [`M 0 ${mid} L 200 ${mid}`])).failures.join(' ')).toMatch(/runs off the carved area/);
+      expect(plan(job('pocket', [pathFromCircle({ x: 2, y: mid, r: r / 2 } as any)])).failures.join(' ')).toMatch(/bit diameter is too large/);
+      expect(plan(job('follow', [`M 0 ${mid} L 200 ${mid}`])).failures.join(' ')).toMatch(/past the board/);
       expect(plan(job('follow', [line], { depth: 0 })).failures.join(' ')).toMatch(/depth/);
       expect(inlayToolpaths(p, s, job('follow', [line]), ball, g('inlay')).failures.join(' ')).toMatch(/flat bit/);
     });

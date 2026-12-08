@@ -4,6 +4,7 @@ import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { pointAtPolylineLength, polylineCumulativeLengths, polylineSlice, simplifyPolyline3D } from '../../../../helpers/math/vibeMath';
 import { Pt, Pt3D } from '../../../../models/types';
 import { Feeds, MACHINE, StockSettings, SURFACE, Tool } from './dev-export-shop';
+import { carvedOffBlank, sheetTooSmall, tooFewTabs } from '../../../../docs/messages';
 
 // what every export's planner shares: the toolpaths it returns, the stock it is placed in, the tabs
 // that hold it, the height field a surfacing job reads, and the job handed to the G-code writer
@@ -206,7 +207,7 @@ export function centreInSheet(out: Toolpaths, b: Bounds, g: StockSettings, origi
   out.sheetOffset = { x: origin.x + g.stock.width / 2 - (b.minX + b.maxX) / 2, y: origin.y + g.stock.length / 2 - (b.minY + b.maxY) / 2 };
   let needW = b.maxX - b.minX + 2 * SHEET_MARGIN;
   let needL = b.maxY - b.minY + 2 * SHEET_MARGIN;
-  if (needW > g.stock.width || needL > g.stock.length) fail(out, `The sheet is too small: this part needs ${Math.ceil(needW)} × ${Math.ceil(needL)} mm.`);
+  if (needW > g.stock.width || needL > g.stock.length) fail(out, sheetTooSmall(needW, needL));
 }
 
 // the part where the user put it in the stock (`offset` from the stock's corner), the stock where
@@ -220,7 +221,7 @@ export function placeInSheet(out: Toolpaths, b: Bounds, g: StockSettings, offset
     ['bottom', SHEET_MARGIN - (b.minY + offset.y)],
     ['top', b.maxY + offset.y - (g.stock.length - SHEET_MARGIN)],
   ].filter(([, by]) => (by as number) > 0);
-  if (short.length) fail(out, `The carved area runs off the blank: ${short.map(([side, by]) => `${Math.ceil(by as number)} mm at the ${side}`).join(', ')}.`);
+  if (short.length) fail(out, carvedOffBlank(short.map(([side, by]) => `${Math.ceil(by as number)} mm at the ${side}`).join(', ')));
 }
 
 // a loop sampled from a path the climbing way round, closed and restarted at its top centre-line
@@ -244,7 +245,7 @@ export function withTabs(name: string, loop: Pt[], stations: number[], width: nu
   let total = cum[cum.length - 1];
   let tabs: Tab[] = [];
   let count = stations.length;
-  if (count > 0 && total / count <= width) failures.push(`${name} is too short for ${count} tabs.`);
+  if (count > 0 && total / count <= width) failures.push(tooFewTabs(name, count));
   else if (count > 0) {
     let f = [...stations].sort((a, b) => a - b);
     let start = ((((f[0] + f[count - 1] - 1) / 2) % 1) * total + total) % total;

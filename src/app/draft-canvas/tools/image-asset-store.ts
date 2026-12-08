@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { applyWhiteSuppression } from './white-suppression';
-import { backgroundSuppressionUnavailable } from '../../docs/conditions';
+import { backgroundSuppressionUnavailable } from '../../docs/messages';
 
 /** Pixel data for one interned image, keyed by `ref` in ImageAssetStore. */
 export type ImageAsset = {

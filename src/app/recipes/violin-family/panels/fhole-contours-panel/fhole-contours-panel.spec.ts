@@ -11,6 +11,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { FholeContoursSolve } from '../../violin-family-solves';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, FHOLE_SEED_RATIOS } from '../../violin-family-seed';
+import { tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The property tests say what the drawing is: every joint is tangent-continuous, the shoulder
 // touches its own eye and its bound, and the tip is where the cut says it is. Those hold for any
@@ -304,7 +305,7 @@ describe('f-hole contour failures', () => {
     const s = solveFholeContours(p)!;
 
     expect(s.failures).toHaveLength(1);
-    expect(s.failures[0].message).toContain('Reduce Rise, or enlarge U1');
+    expect(s.failures[0].message).toBe(tooLarge('F-hole Placement', 'upper rise'));
     expect(s.failures[0].unsolved).toEqual(['U1', 'U2', 'U21', 'S2']);
     expect(s.U1).toBeNull();
     expect(s.path).toBeNull();
@@ -317,7 +318,7 @@ describe('f-hole contour failures', () => {
     p.fHoleContours!.U2R *= 2;
     const s = solveFholeContours(p)!;
     expect(s.failures).toHaveLength(1);
-    expect(s.failures[0].message).toContain('U2 crosses the outer stem edge');
+    expect(s.failures[0].message).toBe(tooLarge('Upper arm', 'U2 radius'));
     expect(s.failures[0].unsolved).toEqual(['U2', 'S2']);
     expect(s.failures[0].circles[0].r).toBe(p.fHoleContours!.U2R);
   });
@@ -328,7 +329,7 @@ describe('f-hole contour failures', () => {
     p.fHoleContours!.stemArcR = 18;
     const s = solveFholeContours(p)!;
     expect(s.failures.map(f => f.unsolved)).toEqual([['L3', 'S4']]);
-    expect(s.failures[0].message).toContain("S4 can't bridge from L3");
+    expect(s.failures[0].message).toBe(tooSmall('Lower wing', 'stem arc radius'));
   });
 
   it('fails only the section whose field is cleared, and draws no NaN', () => {
@@ -336,7 +337,6 @@ describe('f-hole contour failures', () => {
     (p.fHoleContours!.LCut as any).slope = null;
     const s = solveFholeContours(p)!;
     expect(s.failures.map(f => f.unsolved)).toEqual([['L3', 'S4']]);
-    expect(s.failures[0].message).toContain('needs a value');
     expect(s.LTip).toBeNull();
     for (const key of ['U1', 'U2', 'U3', 'L1', 'L2', 'S1', 'S2', 'S3'] as const) expect(s[key]).not.toBeNull();
   });

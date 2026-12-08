@@ -6,7 +6,7 @@ import { pathFromPolygon, pathFromPolyline, pathFromRect, samplePathToPolyline, 
 import { buildPolylineIndex, closestPointToPolylineIndexed, distPointToPolylineIndexed, minCostAssignment, pointAtPolylineLength, polylineCumulativeLengths, Reading, thinPlateSplineFitter } from '../../../../helpers/math/vibeMath';
 import { differenceFromManyPaths, fieldBands, flattenPath, intersectionFromTwoPaths, mirroredLoop, normalOffsetZAt } from '../../../../helpers/math/pathVibes';
 import { renderFilledPath, renderPath, renderPointHalo, renderSolveFailures, renderText } from '../../../../helpers/renderFuncs';
-import { reportFailures, solveSection } from '../../../../helpers/validators';
+import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
 import { stepAmountForKey } from '../../../../helpers/stepSize';
 import { DraftTool, DraftToolHost } from '../../../../draft-canvas/tools/draft-tool';
 import { ToolRegistryService } from '../../../../draft-canvas/tools/tool-registry';
@@ -18,7 +18,7 @@ import { Arc, Pt, Rectangle } from '../../../../models/types';
 import { GraduationParams, GraduationPoint, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
-import { GraduationFailure, GraduationGround, GraduationSolve, Land, PlateContourSolve, PlateSurface, SurfaceRow, ThicknessBand, ThicknessField } from '../../violin-family-solves';
+import { GraduationGround, GraduationSolve, Land, PlateContourSolve, PlateSurface, SurfaceRow, ThicknessBand, ThicknessField } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
@@ -28,6 +28,7 @@ import { solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel
 import { defineChannelLoop } from '../fluting-panel/fluting-panel';
 import { calcBodyLandmarks, loopHalfChordAtY, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
 import { MouldPanel, solveMould } from '../mould-panel/mould-panel';
+import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, tooFarBelowZero, tooLarge } from '../../../../docs/messages';
 
 // Graduation, tried out on localhost only and carried without promise of support. The readings on
 // `p.graduation` are treated as a surveyor treats spot heights: a thin-plate spline is fitted through
@@ -953,12 +954,11 @@ export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
   let gr = p.graduation;
   if (!gr || !p.plateContour || !p.corners || !p.bouts) return null;
   let s: GraduationSolve = { blocks: null, lining: null, boundary: null, ground: null, holes: [], failures: [] };
-  let fail = (message: string, unsolved: GraduationFailure['unsolved']): GraduationFailure => ({ message, unsolved, circles: [], segments: [] });
 
   let rib = solvedRibArcs(p);
   let ribLine = rib ? definePurflingPath(p, rib, 0) : null;
   if (!rib || !ribLine) {
-    s.failures.push(fail('Graduation: the rib outline doesn\'t close yet. Fix the bouts and corners first.', ['lining', 'edgeInset', 'blockMargin']));
+    s.failures.push(buildMiss(drawFirst('Graduation', 'bouts and corners'), ['lining', 'edgeInset', 'blockMargin']));
     return s;
   }
 
@@ -971,22 +971,22 @@ export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
   // block's own outer face runs along the rib line and would leave slivers all down it
   let uncut: string[] = [];
   solveSection(s.failures, 'Blocks', ['blockMargin'], () => {
-    if (!blocks) return fail('Graduation: the neck and end blocks have to solve first.', ['blockMargin']);
-    if (!Number.isFinite(gr.blockMargin)) return fail('Graduation: the block margin needs a value.', ['blockMargin']);
+    if (!blocks) return buildMiss(drawFirst('Blocks', 'mould'), ['blockMargin']);
+    if (!Number.isFinite(gr.blockMargin)) return buildMiss(needsValue('Blocks', 'block margin'), ['blockMargin']);
     let trim = Math.max(0, -gr.blockMargin);
     let neck = trimBlock(blocks.neck, 1, trim);
     let end = trimBlock(blocks.end, -1, trim);
-    if (!neck || !end) return fail('Graduation: the block margin trims a block away to nothing.', ['blockMargin']);
+    if (!neck || !end) return buildMiss(tooFarBelowZero('Blocks', 'block margin'), ['blockMargin']);
     let hold = Math.max(0, gr.blockMargin);
     faces.neck = Math.min(neck.Pt1.y, neck.Pt2.y) - hold;
     faces.end = Math.max(end.Pt1.y, end.Pt2.y) + hold;
-    if (!(faces.end < faces.neck)) return fail('Graduation: the blocks meet in the middle; nothing is left to graduate.', ['blockMargin']);
+    if (!(faces.end < faces.neck)) return buildMiss(tooLarge('Blocks', 'block margin'), ['blockMargin']);
     // the corner blocks trimmed to the linings, treble then its bass mirror; left square until a lining solves
     let off = Number.isFinite(gr.lining) && gr.lining > 0 ? solveOffsetArcs(p, rib!, -gr.lining, 'meet') : null;
     let corners: Pt[][] = [];
     for (let [rect, tip] of [[blocks.upperCorner, p.corners!.UCr], [blocks.lowerCorner, p.corners!.LCr]] as const) {
       let trimmed = off?.corners.length ? calcCornerBlockOutline(rect, tip, [...off.bouts, ...off.corners]) : null;
-      if (off?.corners.length && !trimmed) s.failures.push(fail('Graduation: a lining doesn\'t meet its corner block once each side, so the block is left square. Bring the lining in less, or resize the block on the mould.', ['lining']));
+      if (off?.corners.length && !trimmed) s.failures.push(buildMiss(liningMissesBlock(), ['lining']));
       let outline = trimmed ?? calcCornerBlockOutline(rect, tip, [])!;
       corners.push(outline, outline.map(q => flipPointAboutY(q)));
     }
@@ -996,35 +996,35 @@ export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
     return null;
   });
 
-  let loop = (inset: number, key: 'lining' | 'edgeInset', label: string): string | null => {
+  let loop = (inset: number, key: 'lining' | 'edgeInset'): string | null => {
     let made = defineChannelLoop(p, rib!, -inset, -inset);
     if (!made.joined) {
-      s.failures.push(fail(`Graduation: the ${label} can't be carried round the C bout at these corners. Bring it in less, or open the corners.`, [key]));
+      s.failures.push(buildMiss(tooLarge('Edge inset', 'flat inset'), [key]));
       return null;
     }
-    if (!made.path) s.failures.push(fail(`Graduation: the ${label} doesn't close into one loop this far in; it has eaten the neck face.`, [key]));
+    if (!made.path) s.failures.push(buildMiss(tooLarge('Edge inset', 'flat inset'), [key]));
     return made.path;
   };
 
   solveSection(s.failures, 'Lining', ['lining'], () => {
-    if (!(Number.isFinite(gr.lining) && gr.lining > 0)) return fail('Graduation: the lining needs a thickness above 0.', ['lining']);
+    if (!(Number.isFinite(gr.lining) && gr.lining > 0)) return buildMiss(needsAboveZero('Lining', 'lining'), ['lining']);
     let inset = definePurflingPath(p, rib!, -gr.lining);
-    if (!inset) return fail('Graduation: the lining is too thick for the corners to take. Bring it in less, or open the corners.', ['lining']);
+    if (!inset) return buildMiss(tooLarge('Lining', 'lining'), ['lining']);
     // each lining runs along the ribs into a block and stops where it meets it
     s.lining = differenceFromManyPaths(ribLine, [inset, ...uncut]);
     return null;
   });
   solveSection(s.failures, 'Edge inset', ['edgeInset'], () => {
-    if (!Number.isFinite(gr.edgeInset)) return fail('Graduation: the edge inset needs a value.', ['edgeInset']);
-    let made = loop(gr.lining + gr.edgeInset, 'edgeInset', 'boundary');
+    if (!Number.isFinite(gr.edgeInset)) return buildMiss(needsValue('Edge inset', 'flat inset'), ['edgeInset']);
+    let made = loop(gr.lining + gr.edgeInset, 'edgeInset');
     if (!made) return null;
     if (!s.blocks) { s.boundary = made; return null; }
     // the glue flat runs across each block's face as it runs along the linings
     let neckFace = faces.neck - gr.edgeInset, endFace = faces.end + gr.edgeInset;
-    if (!(endFace < neckFace)) return fail('Graduation: nothing of the boundary is left between the blocks.', ['edgeInset']);
+    if (!(endFace < neckFace)) return buildMiss(tooLarge('Edge inset', 'flat inset'), ['edgeInset']);
     let between = new Rectangle(new Pt(-p.body.width, endFace), new Pt(p.body.width, neckFace));
     let cut = intersectionFromTwoPaths(made, pathFromRect(between));
-    if (!cut.trim()) return fail('Graduation: nothing of the boundary is left between the blocks.', ['edgeInset']);
+    if (!cut.trim()) return buildMiss(tooLarge('Edge inset', 'flat inset'), ['edgeInset']);
     s.boundary = cut;
     return null;
   });

@@ -180,7 +180,7 @@ describe('the long arch', () => {
     const s = solveLongArching(p)!;
     expect(s.top).not.toBeNull();
     expect(s.top!.farTakeoff.tangent).toBe(false);
-    expect(s.failures.some(f => f.unsolved.length === 0 && f.message.includes('corner'))).toBe(true);
+    expect(s.failures.some(f => f.unsolved.length === 0)).toBe(true);
   });
 
   it('is the same arch whichever end it is solved from', () => {

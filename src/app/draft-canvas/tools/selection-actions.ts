@@ -9,7 +9,7 @@ import { reflectAcross, rotateAbout, transformShape, translateShape } from './sh
 import { ShapeBounds, shapeBounds, unionBounds } from './shape-hit-test';
 import { Matrix2D } from '../../helpers/math/pathMath';
 import { Pt } from '../../models/types';
-import { layerLocked } from '../../docs/conditions';
+import { layerLocked } from '../../docs/messages';
 
 /**
  * The actions that act on the selection as a whole — the edit verbs, and the Bench tab's transforms,

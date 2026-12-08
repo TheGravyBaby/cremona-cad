@@ -33,6 +33,7 @@ import {
 } from '../long-arching-panel/long-arching-panel';
 import { neckHalfWidthAt, defineNeckInPlan, renderNeck, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { buildScrollFrontViewStrokes, solveScrollWidths } from '../scroll-widths-panel/scroll-widths-panel';
+import { drawFirst, fillEveryField, needsAboveZero, needsZeroOrMore, outOfRange, tooSmall } from '../../../../docs/messages';
 
 export type StringSetupHighlightKey =
   'length' | 'angle' | 'bodyStop' | 'bridgeHeight' | 'bridgeWidth' | 'nutThickness' | 'fbLength' | 'fbThickness' | 'fbNutRadius' | 'fbEndRadius' | 'soundPost' | 'soundPostDiameter';
@@ -353,16 +354,16 @@ export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null
   let s: StringSetupSolve = { neck, bridgeFoot: null, bridge: null, bridgeTop: null, nutTop: null, fingerboardEnd: null, soundPost: null, failures: [] };
   let { neckTop, root } = neck;
   if (!neckTop || !root) {
-    s.failures.push(buildMiss('String setup: the neck has to solve first; everything here stands on it.', ['bridge', 'nut', 'fingerboard', 'soundPost']));
+    s.failures.push(buildMiss(drawFirst('String setup', 'neck'), ['bridge', 'nut', 'fingerboard', 'soundPost']));
     return s;
   }
   let normal = vecAtAngle(p.neck.angle * TURN.degree);
 
   solveSection(s.failures, 'Bridge', ['bridge'], () => {
-    if (![ss.bodyStop, ss.bridgeHeight, ss.bridgeWidth].every(Number.isFinite)) return buildMiss('Bridge: the stop, height and width need values.', ['bridge']);
-    if (!(ss.bodyStop > 0 && ss.bodyStop < p.body.height)) return buildMiss(`Bridge: the stop has to land on the body, between 0 and ${p.body.height} mm.`, ['bridge']);
-    if (!(ss.bridgeHeight > 0)) return buildMiss('Bridge: the height needs a value above 0.', ['bridge']);
-    if (!(ss.bridgeWidth > 0)) return buildMiss('Bridge: the width needs a value above 0.', ['bridge']);
+    if (![ss.bodyStop, ss.bridgeHeight, ss.bridgeWidth].every(Number.isFinite)) return buildMiss(fillEveryField('Bridge'), ['bridge']);
+    if (!(ss.bodyStop > 0 && ss.bodyStop < p.body.height)) return buildMiss(outOfRange('Bridge', 'stop', 0, p.body.height, 'mm'), ['bridge']);
+    if (!(ss.bridgeHeight > 0)) return buildMiss(needsAboveZero('Bridge', 'height'), ['bridge']);
+    if (!(ss.bridgeWidth > 0)) return buildMiss(needsAboveZero('Bridge', 'width'), ['bridge']);
     let a = solveLongArching(p)!;
     let y = p.body.height - ss.bodyStop;
     let blank = familyStandards(p.body.height).bridge;
@@ -375,10 +376,10 @@ export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null
 
   solveSection(s.failures, 'Soundpost', ['soundPost'], () => {
     let anchor = calcSoundPostAnchor(p, s);
-    if (!anchor) return buildMiss('Soundpost: the bridge has to solve first; the post is set from its treble foot.', ['soundPost']);
+    if (!anchor) return buildMiss(drawFirst('Soundpost', 'bridge'), ['soundPost']);
     let offset = ss.soundPostOffset;
-    if (![offset?.x, offset?.y, ss.soundPostDiameter].every(Number.isFinite)) return buildMiss('Soundpost: the offset and the diameter need values.', ['soundPost']);
-    if (!(ss.soundPostDiameter > 0)) return buildMiss('Soundpost: the diameter needs a value above 0.', ['soundPost']);
+    if (![offset?.x, offset?.y, ss.soundPostDiameter].every(Number.isFinite)) return buildMiss(fillEveryField('Soundpost'), ['soundPost']);
+    if (!(ss.soundPostDiameter > 0)) return buildMiss(needsAboveZero('Soundpost', 'post diameter'), ['soundPost']);
     s.soundPost = new Circle(anchor.x + offset.x, anchor.y + offset.y, ss.soundPostDiameter / 2);
     return null;
   });
@@ -387,9 +388,9 @@ export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null
   // spans the half width at both ends spans it everywhere between
   solveSection(s.failures, 'Fingerboard', ['fingerboard'], () => {
     let typed = [ss.fingerboardLength, ss.fingerboardThickness, ss.fingerboardNutRadius, ss.fingerboardEndRadius];
-    if (!typed.every(Number.isFinite)) return buildMiss('Fingerboard: the length, thickness and both radii need values.', ['fingerboard']);
-    if (!(ss.fingerboardLength > 0)) return buildMiss('Fingerboard: the length needs a value above 0.', ['fingerboard']);
-    if (ss.fingerboardThickness < 0) return buildMiss('Fingerboard: the thickness can\'t be negative.', ['fingerboard']);
+    if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField('Fingerboard'), ['fingerboard']);
+    if (!(ss.fingerboardLength > 0)) return buildMiss(needsAboveZero('Fingerboard', 'length'), ['fingerboard']);
+    if (ss.fingerboardThickness < 0) return buildMiss(needsZeroOrMore('Fingerboard', 'thickness'), ['fingerboard']);
     let end = s.fingerboardEnd = pointAtDistanceToward(neckTop, root, ss.fingerboardLength);
     let ends: [string, number, Pt][] = [
       ['nut', ss.fingerboardNutRadius, neckTop],
@@ -398,7 +399,7 @@ export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null
     for (let [name, r, at] of ends) {
       let half = neckHalfWidthAt(p, neck, at.y);
       if (r <= half) {
-        return buildMiss(`Fingerboard: the radius at the ${name} has to span the board's half width there, ${half.toFixed(1)} mm.`, ['fingerboard'],
+        return buildMiss(tooSmall('Fingerboard', `${name} radius`, half), ['fingerboard'],
           [stepAlong(at, normal, ss.fingerboardThickness)]);
       }
     }
@@ -409,12 +410,12 @@ export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null
   // crown at the nut stands whenever the radius spans the board's half width there, a board too
   // round to pass as one or not
   solveSection(s.failures, 'Nut', ['nut'], () => {
-    if (!Number.isFinite(ss.nutThickness) || !(ss.nutThickness > 0)) return buildMiss('Nut: the thickness needs a value above 0.', ['nut']);
+    if (!Number.isFinite(ss.nutThickness) || !(ss.nutThickness > 0)) return buildMiss(needsAboveZero('Nut', 'nut thickness'), ['nut']);
     s.nutTop = stepAlong(neckTop, normal, ss.nutThickness);
     if (!s.fingerboardEnd || !(ss.fingerboardNutRadius > neckHalfWidthAt(p, neck, neckTop.y))) return null;
     let crownAtNut = ss.fingerboardThickness + fingerboardCrownAt(p, s, neckTop.y);
     if (ss.nutThickness < crownAtNut) {
-      return buildMiss(`Nut: it stands below the fingerboard's crown, which is ${crownAtNut.toFixed(1)} mm off the neck at the nut.`, [],
+      return buildMiss(tooSmall('Nut', 'nut thickness', crownAtNut), [],
         [stepAlong(neckTop, normal, crownAtNut)]);
     }
     return null;

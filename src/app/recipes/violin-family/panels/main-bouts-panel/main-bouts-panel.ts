@@ -4,7 +4,7 @@ import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import { angleFromCenter, flipArcAboutY, lineCircleIntersection, offsetArcRadius, pointOnCircle, spanArcAboutY, TURN } from '../../../../helpers/math/simpleGeometry';
 import { renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderMirroredArc, renderMirroredArcFancy, renderRect, renderSegment, renderSolveFailures } from '../../../../helpers/renderFuncs';
 import { buildBlankMiss, buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
-import { violNeckJoinExceeded } from '../../../../docs/conditions';
+import { tooFarFromZero, tooLarge, tooSmall, violNeckTooWide } from '../../../../docs/messages';
 import { Arc, arcFromCircle, Pt, Rectangle } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
@@ -79,7 +79,7 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
     reportFailures(m.failures, 'Main Bouts');
     // the neck's reach is reported rather than refused: five fields feed it and any of them is a
     // legitimate thing to have just changed, so which to pull back is the maker's call
-    if (m.violJoin && m.violJoin.headroom < 0) violNeckJoinExceeded(-m.violJoin.headroom);
+    if (m.violJoin && m.violJoin.headroom < 0) violNeckTooWide(-m.violJoin.headroom);
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -241,18 +241,17 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
   let boutMiss = (
     bigKey: 'U0' | 'L0',
     smallKey: 'U1' | 'L1',
-    boutName: string,
+    section: string,
     big: Arc,
     small: Arc,
     edgeX: number,
     bottom: number,
     top: number,
   ): MainBoutFailure => {
-    let atLeast = big.x === 0 ? ` (at least ${edgeX.toFixed(1)}mm)` : '';
     return {
       message: small.r >= big.r
-        ? `${bigKey}/${smallKey}: ${smallKey} has to be smaller than ${bigKey} to turn out to the ${boutName} width.`
-        : `${bigKey}/${smallKey}: ${bigKey} can't reach the ${boutName} width. Enlarge ${bigKey}${atLeast}, or narrow the ${boutName}.`,
+        ? tooLarge(section, `${smallKey} vesica radius`, big.r)
+        : tooSmall(section, `${bigKey} join radius`, big.x === 0 ? edgeX : undefined),
       unsolved: [bigKey, smallKey],
       circles: [big],
       segments: [[new Pt(edgeX, bottom), new Pt(edgeX, top)]],
@@ -263,7 +262,7 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
     let missing = buildBlankMiss('Lower bout', ['L0', 'L1', 'L2'], [inset, LBW, b.L0R, b.L1R, b.L2R, b.LJoinY]);
     if (missing) return missing;
     let join = calcBoutJoin(LBWI / 2, b.L1R, b.L2R, b.LJoinY, b.LJoinY >= 0);
-    if (!join) return buildMiss(`L1/L2: the join can't sit ${Math.abs(b.LJoinY).toFixed(1)}mm off the lower bout's widest point. Bring it closer.`, ['L0', 'L1', 'L2']);
+    if (!join) return buildMiss(tooFarFromZero('Lower bout', 'join height'), ['L0', 'L1', 'L2']);
     let L0 = new Arc(0, inset + b.L0R, b.L0R);
     // with the join level, the second circle meets the outer edge where theta = 0
     // thus its x position MUST be R away from the edge
@@ -277,7 +276,7 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
       { x: L0.x, y: L0.y, r: Math.abs(L0.r - L1.r) },
     );
     if (!L1Ys.length)
-      return boutMiss('L0', 'L1', 'lower bout', L0, L1, LBWI / 2, 0, LBW);
+      return boutMiss('L0', 'L1', 'Lower bout', L0, L1, LBWI / 2, 0, LBW);
     L1.y = L1Ys[1].y;
 
     let lowerIntersect = circleCircleIntersections(L0, L1);
@@ -299,7 +298,7 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
     let missing = buildBlankMiss('Upper bout', ['U0', 'U1', 'U2'], [inset, p.body.height, b.UBW, b.U0R, b.U1R, b.U2R, b.UJoinY, ...viol]);
     if (missing) return missing;
     let join = calcBoutJoin(UBWI / 2, b.U1R, b.U2R, b.UJoinY, b.UJoinY <= 0);
-    if (!join) return buildMiss(`U1/U2: the join can't sit ${Math.abs(b.UJoinY).toFixed(1)}mm off the upper bout's widest point. Bring it closer.`, ['U0', 'U1', 'U2']);
+    if (!join) return buildMiss(tooFarFromZero('Upper bout', 'join height'), ['U0', 'U1', 'U2']);
     let U1: Arc;
     if (b.useViolNeck && b.viol) {
       let v = b.viol;
@@ -328,7 +327,7 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
         { x: U0.x, y: U0.y, r: Math.abs(U0.r - b.U1R) },
       );
       if (!U1Ys.length)
-        return boutMiss('U0', 'U1', 'upper bout', U0, new Arc(U1x, 0, b.U1R), UBWI / 2, p.body.height - b.UBW, p.body.height);
+        return boutMiss('U0', 'U1', 'Upper bout', U0, new Arc(U1x, 0, b.U1R), UBWI / 2, p.body.height - b.UBW, p.body.height);
 
       U1 = new Arc(U1x, U1Ys[0].y, b.U1R);
       let U1U0Int = circleCircleIntersections(U1, U0)[0];
@@ -348,7 +347,7 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
         { x: U0.x, y: U0.y, r: Math.abs(U0.r - U1.r) },
       );
       if (!U1Ys.length)
-        return boutMiss('U0', 'U1', 'upper bout', U0, U1, UBWI / 2, p.body.height - b.UBW, p.body.height);
+        return boutMiss('U0', 'U1', 'Upper bout', U0, U1, UBWI / 2, p.body.height - b.UBW, p.body.height);
       U1.y = U1Ys[0].y;
 
       let upperIntersect = circleCircleIntersections(U0, U1);

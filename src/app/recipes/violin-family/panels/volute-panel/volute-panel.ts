@@ -30,6 +30,7 @@ import {
 import { calcSideScrollBounds, defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
 import { calcDuckTailRoundTop } from '../scroll-widths-panel/scroll-widths-panel';
 import { calcNeckTaper } from '../neck-panel/neck-panel';
+import { fourPointRadii, needsAboveZero, needsValue, outOfRange, spiralCannotDraw } from '../../../../docs/messages';
 
 export type VoluteHighlightKey = number | 'S0' | 'S1' | 'S2';
 
@@ -516,9 +517,7 @@ export const BACK_KEYS: ScrollKey[] = ['S0', 'S1', 'S2', 'S3', 'nape', 'backStra
 // a part of the back or front that isn't a radius, or doesn't sweep on from where the last ended by
 // up to a full turn; a run stops there, everything after it unsolved
 export const buildBadArcMiss = (section: string, key: ScrollKey, r: number, unsolved: ScrollKey[]): ScrollFailure => ({
-  message: !(r > 0)
-    ? `${section}: ${key} needs a radius.`
-    : `${section}: ${key} has to sweep on from where the last part ended, by up to a full turn.`,
+  message: !(r > 0) ? needsAboveZero(section, `${key} radius`) : outOfRange(section, `${key} sweep`, 0, 360, '°'),
   unsolved, circles: [], segments: [],
 });
 
@@ -531,19 +530,19 @@ export function solveVolute(p: ViolinFamilyParams): ScrollSolve | null {
   let s: ScrollSolve = { eye: null, spiral: null, S0: null, S1: null, S2: null, S3: null, nape: null, F0: null, F1: null, failures: [] };
 
   solveSection(s.failures, 'Volute', ALL_SCROLL_KEYS, () => {
-    if (!(v.eye.r > 0)) return buildMiss('Volute: the eye needs a radius.', ALL_SCROLL_KEYS);
+    if (!(v.eye.r > 0)) return buildMiss(needsAboveZero('Volute', 'eye radius'), ALL_SCROLL_KEYS);
     let arcs = solveSpiral(v);
     if (!arcs.length) return buildMiss(
-      v.style === 'fourPoint' ? 'Volute: the four point needs every radius set, each at least the one inside it.'
-      : v.style === 'archimedean' ? 'Volute: the Archimedean needs a pitch.'
-      : v.style === 'kelly' ? "Volute: Kelly's needs a seed length."
-      : `Volute: ${VOLUTE_STYLE_LABELS[v.style]} can't be drawn from this eye.`, ALL_SCROLL_KEYS);
+      v.style === 'fourPoint' ? fourPointRadii()
+      : v.style === 'archimedean' ? needsAboveZero('Volute', 'pitch')
+      : v.style === 'kelly' ? needsAboveZero('Volute', 'seed')
+      : spiralCannotDraw(VOLUTE_STYLE_LABELS[v.style]), ALL_SCROLL_KEYS);
     let x = v.eye.x;
     if (v.fitToNeck) {
       let front = Math.max(...arcs.flatMap(a => arcReach(a, 0)).map(pt => pt.x));
       x = Math.round(-front * 100) / 100;
     }
-    if (!Number.isFinite(x) || !Number.isFinite(v.eye.y)) return buildMiss('Volute: the eye needs a position.', ALL_SCROLL_KEYS);
+    if (!Number.isFinite(x) || !Number.isFinite(v.eye.y)) return buildMiss(needsValue('Volute', 'eye position'), ALL_SCROLL_KEYS);
     s.eye = new Circle(x, v.eye.y, v.eye.r);
     s.spiral = arcs.map(a => new Arc(a.x + x, a.y + v.eye.y, a.r, a.start, a.end));
     return null;

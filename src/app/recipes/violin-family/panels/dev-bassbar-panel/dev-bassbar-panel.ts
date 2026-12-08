@@ -22,6 +22,7 @@ import { Matrix2D, pathFromPolyline, transformPath } from '../../../../helpers/m
 import { innerSurfaceZAt, solvedThicknessField } from '../dev-graduation-panel/dev-graduation-panel';
 import { solvedCrossArching } from '../cross-arching-panel/cross-arching-panel';
 import { Pt } from '../../../../models/types';
+import { barNeedsEnds, barOffTop, barTooShallow, needsAboveZero, outOfRange } from '../../../../docs/messages';
 
 // The bass bar, tried out on localhost only, once the top is graduated: where it sits in plan, and
 // its underside, carved through points given as depths of wood below the inside of the top. Panel
@@ -218,10 +219,11 @@ export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | nu
   let across = vecAtAngle(bb.angle * TURN.degree + TURN.quarter);
   let midpoint = { x: bb.xOffset, y: p.body.height / 2 };
 
-  solveSection(b.failures, 'Bass bar', ['bar'], () => {
-    let blank = buildBlankMiss('Bass bar', ['bar'], [bb.length, bb.width, bb.xOffset, bb.angle]);
+  solveSection(b.failures, 'Bass bar position', ['bar'], () => {
+    let blank = buildBlankMiss('Bass bar position', ['bar'], [bb.length, bb.width, bb.xOffset, bb.angle]);
     if (blank) return blank;
-    if (!(bb.length > 0 && bb.width > 0)) return buildMiss('Bass bar: the length and width need values above 0.', ['bar']);
+    if (!(bb.length > 0)) return buildMiss(needsAboveZero('Bass bar position', 'length'), ['bar']);
+    if (!(bb.width > 0)) return buildMiss(needsAboveZero('Bass bar position', 'width'), ['bar']);
 
     let leftMid = stepAlong(midpoint, across, bb.width / 2);
     let rightMid = stepAlong(midpoint, across, -bb.width / 2);
@@ -240,14 +242,14 @@ export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | nu
   solveSection(b.failures, 'Bass bar shape', ['shape'], () => {
     let blank = buildBlankMiss('Bass bar shape', ['shape'], bb.points.flatMap(pt => [pt.t, pt.h]));
     if (blank) return blank;
-    if (bb.points.some(pt => pt.t < 0 || pt.t > 100)) return buildMiss('Bass bar: a point\'s position runs from 0 to 100 %.', ['shape']);
+    if (bb.points.some(pt => pt.t < 0 || pt.t > 100)) return buildMiss(outOfRange('Bass bar shape', "a point's position", 0, 100, '%'), ['shape']);
 
     let raw = bb.points
       .flatMap((pt, source) => pt.mirror ? [{ t: pt.t, h: pt.h, source }, { t: 100 - pt.t, h: pt.h, source }] : [{ t: pt.t, h: pt.h, source }])
       .sort((a, c) => a.t - c.t);
     let knots = raw.filter((k, i) => i === 0 || k.t - raw[i - 1].t > KNOT_EPS);
     if (!knots.length || knots[0].t > KNOT_EPS || knots[knots.length - 1].t < 100 - KNOT_EPS) {
-      return buildMiss('Bass bar: the underside needs a point at each end, at 0 and 100 %.', ['shape']);
+      return buildMiss(barNeedsEnds(), ['shape']);
     }
     // a top with no readings has no inside to carve against yet
     let surface = solvedCrossArching(p)?.top;
@@ -263,7 +265,7 @@ export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | nu
       if (topZ === null) offTop.push(plan);
       else b.knots.push({ bottom: new Pt(topZ - k.h, s), topZ, plan, source: k.source });
     }
-    if (offTop.length || !surface) return buildMiss('Bass bar: a point falls off the inside of the top.', ['shape'], offTop);
+    if (offTop.length || !surface) return buildMiss(barOffTop(), ['shape'], offTop);
 
     let bottomZAt = makeMonotoneSpline(b.knots.map(k => k.bottom.y), b.knots.map(k => k.bottom.x));
     let n = Math.max(1, Math.ceil(bb.length / step));
@@ -277,7 +279,7 @@ export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | nu
       ...left.filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerLeft, along, q.y)),
       ...right.filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerRight, along, q.y)),
     ];
-    if (through.length) return buildMiss('Bass bar: the underside comes up through the top at the marks; deepen the points near them.', ['shape'], through);
+    if (through.length) return buildMiss(barTooShallow(), ['shape'], through);
     return null;
   });
 

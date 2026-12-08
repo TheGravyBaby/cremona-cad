@@ -38,10 +38,10 @@ describe('solveFourCircles', () => {
 
   it('refuses a centre circle too small to reach both bouts', () => {
     expect(() => solveFourCircles({ ...p, bodyLength: 355, upperR: 30, lowerR: 30, centerR: 5 }))
-      .toThrow(/cannot reach/);
+      .toThrow(/centre radius is too small/);
   });
 
   it('refuses bouts that leave no room for a waist', () => {
-    expect(() => solveFourCircles({ ...p, upperR: 200, lowerR: 200 })).toThrow(/waist/);
+    expect(() => solveFourCircles({ ...p, upperR: 200, lowerR: 200 })).toThrow(/too large for the body length/);
   });
 });

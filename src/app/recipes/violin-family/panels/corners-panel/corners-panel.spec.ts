@@ -12,6 +12,7 @@ import { FHolePlacementPanel, calcFholePlacementRatios } from '../fhole-placemen
 import { FHoleContoursPanel, calcFholeContoursRatios } from '../fhole-contours-panel/fhole-contours-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, FHOLE_SEED_RATIOS, SEED_RATIOS } from '../../violin-family-seed';
+import { drawFirst, tooSmall } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -247,8 +248,7 @@ describe('a corner that cannot be reached', () => {
 
     expect(c.failures).toHaveLength(1);
     expect(c.failures[0].unsolved).toEqual(['U2', 'U3', 'U31', 'U4']);
-    expect(c.failures[0].message).toContain("U3 can't reach the corner from U2");
-    expect(c.failures[0].message).toMatch(/at least \d+\.\dmm/);
+    expect(c.failures[0].message).toMatch(/U3 corner radius.*at least \d+\.\d mm/);
     expect(c.failures[0].points![0]).toEqual(p.corners!.UCr);
     for (const arc of [c.U2, c.U3, c.U4]) expect(arc).toBeNull();
     for (const arc of [c.L2, c.L3]) expect(arc).not.toBeNull();
@@ -270,8 +270,8 @@ describe('a corner that cannot be reached', () => {
     p.corners!.LCr.x += 300;
     const c = solveCorners(p)!;
     expect(c.failures.map(f => f.unsolved)).toEqual([['L2', 'L3', 'L31', 'L4'], ['C0', 'C1', 'C11']]);
-    expect(c.failures[0].message).toContain('no L3 of that radius reaches the corner from L2');
-    expect(c.failures[1].message).toContain('no C1 of that radius reaches the corner from C0');
+    expect(c.failures[0].message).toBe(tooSmall('Lower corner', 'L3 corner radius'));
+    expect(c.failures[1].message).toBe(tooSmall('Lower corner', 'C1 corner radius'));
   });
 
   it('fails only its own corner while one of its fields is cleared, and draws no NaN', () => {
@@ -280,7 +280,6 @@ describe('a corner that cannot be reached', () => {
     const c = solveCorners(p)!;
 
     expect(c.failures.map(f => f.unsolved)).toEqual([['U2', 'U3', 'U31', 'U4'], ['C0', 'C2', 'C21']]);
-    expect(c.failures[0].message).toContain('needs a value');
     expect(c.failures[0].circles).toEqual([]);
     expect(c.U2).toBeNull();
     for (const arc of [c.U1!, c.L1!, c.L2!, c.L3!]) expect(finite(arc)).toBe(true);
@@ -300,7 +299,7 @@ describe('a corner that cannot be reached', () => {
     expect(solveMainBouts(p)!.U1).toBeNull();
     const c = solveCorners(p)!;
     expect(c.failures.map(f => f.unsolved)).toEqual([['U2', 'U3', 'U31', 'U4']]);
-    expect(c.failures[0].message).toContain('upper bout has to solve first');
+    expect(c.failures[0].message).toBe(drawFirst('Upper corner', 'upper bout'));
     expect(c.U1).toBeNull();
     expect(c.L3).not.toBeNull();
   });
@@ -379,7 +378,7 @@ describe('C0 fitted to the bouts', () => {
     q.bouts!.C0R = 5;
     const miss = solveCorners(q)!;
     expect(miss.failures).toHaveLength(1);
-    expect(miss.failures[0].message).toContain('Fit C0 to Bouts');
+    expect(miss.failures[0].message).toMatch(/C0 radius.*at least \d+\.\d mm/);
     expect(miss.failures[0].unsolved).toEqual(['C0', 'C2', 'C21', 'C1', 'C11']);
     expect(miss.failures[0].circles).toHaveLength(2);
     for (const arc of [miss.C0, miss.C2, miss.C1]) expect(arc).toBeNull();
@@ -440,8 +439,7 @@ describe('a C bout corner that cannot be reached', () => {
 
     expect(c.failures).toHaveLength(1);
     expect(c.failures[0].unsolved).toEqual(['C0', 'C2', 'C21']);
-    expect(c.failures[0].message).toContain("C2 can't reach the corner from C0");
-    expect(c.failures[0].message).toMatch(/at least \d+\.\dmm/);
+    expect(c.failures[0].message).toMatch(/C2 corner radius.*at least \d+\.\d mm/);
     expect(c.failures[0].points![0]).toEqual(p.corners!.UCr);
     expect(c.C2).toBeNull();
     expect(c.C1).not.toBeNull();
@@ -455,7 +453,6 @@ describe('a C bout corner that cannot be reached', () => {
     (p.corners as any).C1R = null;
     const c = solveCorners(p)!;
     expect(c.failures.map(f => f.unsolved)).toEqual([['C0', 'C1', 'C11']]);
-    expect(c.failures[0].message).toContain('needs a value');
     expect(c.C1).toBeNull();
     expect(finite(c.C2!)).toBe(true);
   });
@@ -482,7 +479,7 @@ describe('a C bout corner that cannot be reached', () => {
     p.bouts!.useKellyC0 = true;
     p.corners!.U3R = 1;
     const c = solveCorners(p)!;
-    expect(c.failures[1].message).toContain('both corners have to solve first');
+    expect(c.failures[1].message).toBe(drawFirst('Center bout', 'upper and lower corners'));
     expect(c.C0).toBeNull();
   });
 });

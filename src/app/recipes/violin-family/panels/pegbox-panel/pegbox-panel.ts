@@ -8,7 +8,7 @@ import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import { arcsBounds } from '../../../../helpers/math/vibeMath';
 import { arcPathData, combinePathStrings, pathFromLine } from '../../../../helpers/math/pathMath';
 import { renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderPath, renderSegment, renderSegmentHalo, renderSheetMarks, renderSolveFailures } from '../../../../helpers/renderFuncs';
-import { reportFailures, solveSection } from '../../../../helpers/validators';
+import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
 import { nearestFraction } from '../../../../helpers/nearestFraction';
 import { Arc, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
@@ -28,6 +28,7 @@ import {
 } from '../../violin-family-solves';
 import { buildBadArcMiss, buildVoluteMeasures, isLongArc, renderScrollNeck, renderVolute, calcScrollExtent, solveVolute } from '../volute-panel/volute-panel';
 import { calcNeckTaper } from '../neck-panel/neck-panel';
+import { needsValue, needsZeroOrMore, tooFarFromZero, tooLarge, tooSmall } from '../../../../docs/messages';
 
 export type PegboxHighlightKey = 'S3' | 'nape' | 'napeAngle' | 'F0' | 'F1' | 'backStraight' | 'flat' | 'frontStraight' | 'upperThickness';
 export type ScrollLine = 'napeLine' | 'backStraight' | 'flat' | 'frontStraight';
@@ -173,8 +174,8 @@ export function calcSideScrollBounds(p: ViolinFamilyParams, s: ScrollSolve) {
 }
 
 // a cleared field is null, which passes `>= 0`, so it is asked for first
-function buildBadLengthMiss(section: string, key: ScrollKey, unsolved: ScrollKey[]): ScrollFailure {
-  return { message: `${section}: ${key} needs a length, or 0.`, unsolved, circles: [], segments: [] };
+function buildBadLengthMiss(section: string, field: string, unsolved: ScrollKey[]): ScrollFailure {
+  return buildMiss(needsZeroOrMore(section, field), unsolved);
 }
 
 function calcSweepBackTo(a: number, end: number): number {
@@ -195,7 +196,7 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
 
   if (s.S2) solveSection(s.failures, 'Back', ['S3', 'nape', 'backStraight'], () => {
     let S2 = s.S2!;
-    if (!Number.isFinite(v.backStraight) || v.backStraight < 0) return buildBadLengthMiss('Back', 'backStraight', ['S3', 'nape', 'backStraight']);
+    if (!Number.isFinite(v.backStraight) || v.backStraight < 0) return buildBadLengthMiss('Back', 'straight', ['S3', 'nape', 'backStraight']);
     let foot = stepAlong(pointOnCircle(S2, S2.end), vecAtAngle(S2.end + TURN.quarter), v.backStraight);
 
     // S3 turns back clockwise, so as a counterclockwise sweep it runs from the duck tail to the foot
@@ -203,13 +204,13 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
     if (!(v.S3R > 0)) return buildBadArcMiss('Back', 'S3', v.S3R, ['S3', 'nape']);
     // negative lifts the duck tail above the nut; only a missing number is refused
     if (!Number.isFinite(v.hang))
-      return { message: 'Back: the hang below the nut needs a length.', unsolved: ['S3', 'nape'], circles: [], segments: [] };
+      return buildMiss(needsValue('Back', 'hang'), ['S3', 'nape']);
     let S3 = placeCircleOnPointAtAngle(v.S3R, foot, S3end);
     // the duck tail comes down to its hang below the nut's lower edge: of the two angles on the
     // circle at that height, the one the shortest sweep to S3's foot reaches first
     let level = (-v.hang - S3.y) / S3.r;
     if (Math.abs(level) > 1)
-      return { message: 'Back: S3 never comes down to the hang below the nut. Enlarge S3, lower it with the straight, or shorten the hang.', unsolved: ['S3', 'nape'], circles: [S3], segments: [] };
+      return { ...buildMiss(tooSmall('Back', 'S3 radius'), ['S3', 'nape']), circles: [S3] };
     let below = Math.asin(level);
     s.S3 = new Arc(S3.x, S3.y, S3.r, S3end - Math.min(calcSweepBackTo(below, S3end), calcSweepBackTo(TURN.half - below, S3end)), S3end);
 
@@ -217,7 +218,7 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
     if (!(v.napeR > 0)) return buildBadArcMiss('Back', 'nape', v.napeR, ['nape']);
 
     if (!Number.isFinite(v.napeAngle))
-      return { message: 'Back: the nape needs an angle, or 0.', unsolved: ['nape'], circles: [], segments: [] };
+      return buildMiss(needsValue('Back', 'nape angle'), ['nape']);
 
     // a line leaves the duck tail at the nape angle off square, rising toward the neck's back,
     // and the nape fillets the corner it makes there. Its centre is a radius below the line and a
@@ -228,12 +229,12 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
     let offset = -p.neck!.upperThickness - v.napeR * Math.hypot(1, taper);
     let closing = dir.x - taper * dir.y;
     if (!(closing > 1e-9))
-      return { message: `Back: a nape angle of ${v.napeAngle}° never reaches the neck's back. Bring it nearer square.`, unsolved: ['nape'], circles: [], segments: [] };
+      return buildMiss(tooFarFromZero('Back', 'nape angle'), ['nape']);
     let run = (taper * inset.y + offset - inset.x) / closing;
     let center = new Pt(inset.x + dir.x * run, inset.y + dir.y * run);
     if (run < 0)
       return {
-        message: `Back: the duck tail sits too far forward for a nape of ${v.napeR}mm to fit before the neck's back. Shrink the nape, move the duck tail back with S3 or the straight, or ease the nape angle.`,
+        message: tooLarge('Back', 'nape radius'),
         unsolved: ['nape'],
         circles: [{ x: center.x, y: center.y, r: v.napeR }],
         segments: [[duckTail, new Pt(duckTail.x + dir.x * run, duckTail.y + dir.y * run)]],
@@ -251,7 +252,7 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
     let F0 = placeCircleOnPointAtAngle(v.F0R, top, 0);
     s.F0 = new Arc(F0.x, F0.y, F0.r, 0, F0End);
 
-    if (!Number.isFinite(v.frontStraight) || v.frontStraight < 0) return buildBadLengthMiss('Front', 'frontStraight', ['F1', 'frontStraight']);
+    if (!Number.isFinite(v.frontStraight) || v.frontStraight < 0) return buildBadLengthMiss('Front', 'straight', ['F1', 'frontStraight']);
     let foot = stepAlong(pointOnCircle(s.F0, s.F0.end), vecAtAngle(s.F0.end + TURN.quarter), v.frontStraight);
 
     // F1 curves back clockwise until it first crosses a drawn arc of the spiral
@@ -268,7 +269,7 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
     }
     if (sweep === Infinity)
       return {
-        message: "Front: F1 never meets the spiral. Enlarge F1, or aim the straight in under the volute with F0's end.",
+        message: tooSmall('Front', 'F1 radius'),
         unsolved: ['F1'], circles: [F1], segments: [],
       };
     s.F1 = new Arc(F1.x, F1.y, F1.r, F1end - sweep, F1end);

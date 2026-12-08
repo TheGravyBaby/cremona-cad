@@ -59,6 +59,7 @@ import {
   defineScrollViewPath, ScrollStation, solveScrollWidths, STACK,
 } from '../scroll-widths-panel/scroll-widths-panel';
 import { buildBlockLayout, MOULD_EXPORT_STEP, solveMould } from '../mould-panel/mould-panel';
+import { drawFirst } from '../../../../docs/messages';
 
 // The export panel: every sheet the drawing leaves the app on. Each is built once, by `exportSheet`,
 // from the earlier panels' solvers, and the preview, the SVG, the PDF and the DXF are all written
@@ -172,7 +173,7 @@ export class ExportPanel extends PanelComponentBase {
 
   // nothing is edited here, so an edit settling has nothing to say
   reportSolveFailures(): void {
-    if (!solvedRibArcs(this.params)) reportFailures([buildMiss('Export: the rib outline doesn\'t close yet. Fix the bouts and corners first.', [])], 'Export');
+    if (!solvedRibArcs(this.params)) reportFailures([buildMiss(drawFirst('Export', 'bouts and corners'), [])], 'Export');
   }
 
   show(type: ExportType | ExportDocument): void {

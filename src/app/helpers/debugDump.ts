@@ -1,5 +1,4 @@
-import { info } from '../shared/message-emitter';
-import { clipboardUnavailable } from '../docs/conditions';
+import { clipboardUnavailable, copiedToClipboard } from '../docs/messages';
 
 // The debug channel — the `/` button on the recipe toolbar.
 //
@@ -32,7 +31,7 @@ export function isLocalHost(): boolean {
 export function copyToClipboard(label: string, text: string): void {
   console.log(`[${label}]`, text);
   navigator.clipboard?.writeText(text).then(
-    () => info(`${label} copied to clipboard (${text.length} chars). Also logged to the console.`, 'Debug', 4000),
+    () => copiedToClipboard(label, text.length),
     () => clipboardUnavailable(label),
   );
 }

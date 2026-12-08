@@ -12,6 +12,7 @@ import {
   renderSolveFailures,
 } from '../../../../helpers/renderFuncs';
 import { buildBlankMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { tooLarge, tooSmall } from '../../../../docs/messages';
 import { Arc, Circle, Line, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
@@ -367,8 +368,7 @@ function calcStemEdgeSegment(pt: Pt, stemAngle: number, stemHalf: number): [Pt, 
 }
 
 function buildShoulderMiss(
-  section: string,
-  key: 'U1' | 'L1',
+  rise: string,
   shoulderR: number,
   eye: Circle,
   shoulderY: number,
@@ -377,9 +377,7 @@ function buildShoulderMiss(
   unsolved: FholeArcKey[],
 ): FholeFailure {
   return {
-    message: up * (shoulderY - eye.y) > 0
-      ? `${section}: ${key} can't touch the eye and still reach the rise. Reduce Rise, or enlarge ${key}.`
-      : `${section}: the rise is too small for ${key} to touch the eye. Increase Rise.`,
+    message: up * (shoulderY - eye.y) > 0 ? tooLarge('F-hole Placement', rise) : tooSmall('F-hole Placement', rise),
     unsolved,
     circles: [new Circle(eye.x, eye.y + up * Math.abs(shoulderR - eye.r), shoulderR)],
     segments: [[new Pt(eye.x - shoulderR, bound), new Pt(eye.x + shoulderR, bound)]],
@@ -395,16 +393,12 @@ function buildStemMiss(
   stemKey: 'S1' | 'S2' | 'S3' | 'S4',
   edge: Line,
   edgeSegment: [Pt, Pt],
-  edgeName: string,
   side: 1 | -1,
-  shrink: string,
 ): FholeFailure {
   let normal = lineNormal(edge);
   let clearance = side * (reach.x * normal.x + (reach.y - edge.y) * normal.y) - reach.r;
   return {
-    message: clearance < 0
-      ? `${section}: ${reachKey} crosses the ${edgeName} stem edge before it can turn onto it. ${shrink}, or widen the stem.`
-      : `${section}: ${stemKey} can't bridge from ${reachKey} to the ${edgeName} stem edge. Enlarge the stem Arc Radius.`,
+    message: clearance < 0 ? tooLarge(section, `${reachKey} radius`) : tooSmall(section, 'stem arc radius'),
     unsolved: [reachKey, stemKey],
     circles: [reach],
     segments: [edgeSegment],
@@ -444,7 +438,7 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     let upperBound = f.UEye.y + f.UEye.r + f.URise;
     let upperShoulder = solveShoulder(f.UEye, k.U1R, k.U1End * deg, k.U2R, upperSplit, upperBound, 1, 1);
     if (!upperShoulder)
-      return buildShoulderMiss('Upper arm', 'U1', k.U1R, f.UEye, upperBound - k.U1R, upperBound, 1, ['U1', 'U2', 'U21', 'S2']);
+      return buildShoulderMiss('upper rise', k.U1R, f.UEye, upperBound - k.U1R, upperBound, 1, ['U1', 'U2', 'U21', 'S2']);
     s.U1 = upperShoulder;
 
     // now continue from the shoulder, we will call this the arm
@@ -463,8 +457,8 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     let S2 = solveTangentCircleAndLine(outerStemLine, upperStemReach, k.stemArcR, true, 1, f.stem.center);
     if (!S2)
       return upperSplit
-        ? buildStemMiss('Upper arm', 'U21', upperStemReach, 'S2', outerStemLine, outerStemSegment, 'outer', 1, 'Shrink U1, U2 or U21')
-        : buildStemMiss('Upper arm', 'U2', upperStemReach, 'S2', outerStemLine, outerStemSegment, 'outer', 1, 'Shrink U1 or U2');
+        ? buildStemMiss('Upper arm', 'U21', upperStemReach, 'S2', outerStemLine, outerStemSegment, 1)
+        : buildStemMiss('Upper arm', 'U2', upperStemReach, 'S2', outerStemLine, outerStemSegment, 1);
 
     let S2StemIntersect = lineCircleIntersectionWithTolerance(outerStemLine, S2); // we are just kissing the line, sometimes we miss due to floating points
     let S2StemEndAngle = angleFromCenter(S2, S2StemIntersect[0]);
@@ -488,7 +482,7 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
 
     let S1 = solveTangentCircleAndLine(innerStemLine, cutCircle, k.stemArcR, true, 1, f.stem.center);
     if (!S1)
-      return buildStemMiss('Upper wing', 'U3', cutCircle, 'S1', innerStemLine, innerStemSegment, 'inner', 1, 'Shrink U3 or move its tip with Wing and Slope');
+      return buildStemMiss('Upper wing', 'U3', cutCircle, 'S1', innerStemLine, innerStemSegment, 1);
 
     let S1U3Pt = circleCircleIntersections(S1, cutCircle);
     let S1StemIntersect = lineCircleIntersectionWithTolerance(innerStemLine, S1);
@@ -508,7 +502,7 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     let lowerBound = f.LEye.y - f.LEye.r - f.LRise;
     let lowerShoulder = solveShoulder(f.LEye, k.L1R, k.L1End * deg, k.L2R, lowerSplit, lowerBound, -1, -1);
     if (!lowerShoulder)
-      return buildShoulderMiss('Lower arm', 'L1', k.L1R, f.LEye, lowerBound + k.L1R, lowerBound, -1, ['L1', 'L2', 'L21', 'S3']);
+      return buildShoulderMiss('lower rise', k.L1R, f.LEye, lowerBound + k.L1R, lowerBound, -1, ['L1', 'L2', 'L21', 'S3']);
     s.L1 = lowerShoulder;
 
     let lowerArm = inscribeCircleWithinCircle(lowerShoulder, k.L2R, lowerShoulder.end);
@@ -525,8 +519,8 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     let S3 = solveTangentCircleAndLine(innerStemLine, lowerStemReach, k.stemArcR, true, -1, f.stem.center);
     if (!S3)
       return lowerSplit
-        ? buildStemMiss('Lower arm', 'L21', lowerStemReach, 'S3', innerStemLine, innerStemSegment, 'inner', -1, 'Shrink L1, L2 or L21')
-        : buildStemMiss('Lower arm', 'L2', lowerStemReach, 'S3', innerStemLine, innerStemSegment, 'inner', -1, 'Shrink L1 or L2');
+        ? buildStemMiss('Lower arm', 'L21', lowerStemReach, 'S3', innerStemLine, innerStemSegment, -1)
+        : buildStemMiss('Lower arm', 'L2', lowerStemReach, 'S3', innerStemLine, innerStemSegment, -1);
 
     let S3StemIntersect = lineCircleIntersectionWithTolerance(innerStemLine, S3);
     let S3StemEndAngle = angleFromCenter(S3, S3StemIntersect[0]);
@@ -549,7 +543,7 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
 
     let S4 = solveTangentCircleAndLine(outerStemLine, cutCircle, k.stemArcR, true, -1, f.stem.center);
     if (!S4)
-      return buildStemMiss('Lower wing', 'L3', cutCircle, 'S4', outerStemLine, outerStemSegment, 'outer', -1, 'Shrink L3 or move its tip with Wing and Slope');
+      return buildStemMiss('Lower wing', 'L3', cutCircle, 'S4', outerStemLine, outerStemSegment, -1);
 
     let S4L3Pt = circleCircleIntersections(S4, cutCircle);
     let S4StemIntersect = lineCircleIntersectionWithTolerance(outerStemLine, S4);

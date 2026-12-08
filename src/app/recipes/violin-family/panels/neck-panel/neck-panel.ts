@@ -26,6 +26,7 @@ import {
 } from '../long-arching-panel/long-arching-panel';
 import { defineSideScrollPath } from '../pegbox-panel/pegbox-panel';
 import { ScrollView, buildScrollBackViewStrokes, buildScrollFrontViewStrokes, solveScrollWidths } from '../scroll-widths-panel/scroll-widths-panel';
+import { drawFirst, fillEveryField, needsAboveZero, needsZeroOrMore, outOfRange, tooFarFrom, tooLarge } from '../../../../docs/messages';
 
 // The neck set in the side elevation, and its widths in plan. Everything hangs off the top plate's
 // edge at the neck end, so the rib taper carries through: the fingerboard plane stands off that edge
@@ -350,15 +351,16 @@ export function solveNeck(p: ViolinFamilyParams): NeckSolve | null {
   let a = solveLongArching(p)!;
 
   solveSection(s.failures, 'Neck', ['neck', 'heel'], () => {
-    if (!a.ribs) return buildMiss('Neck: the ribs have to solve first; it stands on the top plate.', ['neck', 'heel']);
+    if (!a.ribs) return buildMiss(drawFirst('Neck', 'ribs'), ['neck', 'heel']);
     let typed = [nk.length, nk.angle, nk.upperThickness, nk.lowerThickness, nk.topWidth, nk.rootWidth, nk.mortiseDepth, nk.overstand];
-    if (!typed.every(Number.isFinite)) return buildMiss('Neck: every neck field needs a value.', ['neck', 'heel']);
-    if (![nk.length, nk.upperThickness, nk.lowerThickness, nk.topWidth, nk.rootWidth].every(v => v > 0))
-      return buildMiss('Neck: the length, thicknesses and widths need values above 0.', ['neck', 'heel']);
-    if (nk.mortiseDepth < 0 || nk.overstand < 0) return buildMiss('Neck: the mortise and overstand can\'t be negative.', ['neck', 'heel']);
-    if (!(nk.angle > -90 && nk.angle < 90)) return buildMiss('Neck: the projection has to lie between -90° and 90°.', ['neck', 'heel']);
+    if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField('Neck'), ['neck', 'heel']);
+    let flat = ([[nk.length, 'length'], [nk.upperThickness, 'upper thickness'], [nk.lowerThickness, 'lower thickness'], [nk.topWidth, 'upper width'], [nk.rootWidth, 'lower width']] as const).find(([v]) => !(v > 0));
+    if (flat) return buildMiss(needsAboveZero('Neck', flat[1]), ['neck', 'heel']);
+    if (nk.mortiseDepth < 0) return buildMiss(needsZeroOrMore('Neck', 'mortise depth'), ['neck', 'heel']);
+    if (nk.overstand < 0) return buildMiss(needsZeroOrMore('Neck', 'overstand'), ['neck', 'heel']);
+    if (!(nk.angle > -90 && nk.angle < 90)) return buildMiss(outOfRange('Neck', 'neck angle', -90, 90, '°'), ['neck', 'heel']);
     let buttonHeight = p.plateContour!.button.height;
-    if (!Number.isFinite(buttonHeight) || buttonHeight < 0) return buildMiss('Neck: the button height needs a value of 0 or more.', ['neck', 'heel']);
+    if (!Number.isFinite(buttonHeight) || buttonHeight < 0) return buildMiss(needsZeroOrMore('Neck', 'button height'), ['neck', 'heel']);
 
     let angle = nk.angle * TURN.degree;
     let h = p.body.height;
@@ -391,22 +393,22 @@ export function solveNeck(p: ViolinFamilyParams): NeckSolve | null {
     // the heel: a cove, so a back past the tip or a cleared radius leaves the back straight down to
     // the root, and says so
     if (!Number.isFinite(nk.heelRadius) || nk.heelRadius <= 0) {
-      s.failures.push(buildMiss('Heel: the heel radius needs a value above 0.', ['heel']));
+      s.failures.push(buildMiss(needsAboveZero('Heel', 'heel radius'), ['heel']));
       return null;
     }
     if (!(calcTipDepthBehindBack(backHeel, backNut, tip) > 0)) {
-      s.failures.push(buildMiss('Heel: the neck\'s back runs out past the button tip, so no cove can reach it. Thin the neck at the heel.', ['heel']));
+      s.failures.push(buildMiss(tooLarge('Heel', 'lower thickness'), ['heel']));
       return null;
     }
     if (!(nk.heelAngle > -90 && nk.heelAngle < 90)) {
-      s.failures.push(buildMiss('Heel: the heel angle has to lie between -90° and 90°.', ['heel']));
+      s.failures.push(buildMiss(outOfRange('Heel', 'heel angle', -90, 90, '°'), ['heel']));
       return null;
     }
     let foot = vecAtAngle(nk.heelAngle * TURN.degree);
     let corner = intersectLines(lineFromTwoPoints(backNut, backHeel), lineFromTwoPoints(tip, addVec(tip, foot)));
     let alongBack = corner ? dot(subVec(corner, s.backRoot), subVec(backNut, s.backRoot)) / dist(s.backRoot, backNut) ** 2 : NaN;
     if (!corner || dot(subVec(corner, tip), foot) <= 0 || !(alongBack > 0 && alongBack < 1)) {
-      s.failures.push(buildMiss('Heel: at this heel angle the foot never meets the neck\'s back between the root and the nut. Bring the angle nearer the neck projection.', ['heel']));
+      s.failures.push(buildMiss(tooFarFrom('Heel', 'heel angle', 'neck angle', nk.angle, '°'), ['heel']));
       return null;
     }
     s.heelCorner = new Pt(corner.x, corner.y);

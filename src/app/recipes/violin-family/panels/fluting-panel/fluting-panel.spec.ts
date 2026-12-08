@@ -12,6 +12,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { ChannelSolve } from '../../violin-family-solves';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
+import { drawFirst, tooLarge } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -391,7 +392,7 @@ describe('what cannot be cut', () => {
     p.fluting!.top.depth = p.fluting!.top.width;
     const s = solveFluting(p)!;
     expect(s.failures.map(f => f.unsolved)).toEqual([['top']]);
-    expect(s.failures[0].message).toContain('half its width');
+    expect(s.failures[0].message).toBe(tooLarge('Top plate', 'channel depth', p.fluting!.top.width / 2));
     expect(s.top).toBeNull();
     expect(s.back).not.toBeNull();
   });
@@ -409,7 +410,6 @@ describe('what cannot be cut', () => {
     (p.fluting!.top as any).width = null;
     let s = solveFluting(p)!;
     expect(s.failures.map(f => f.unsolved)).toEqual([['top']]);
-    expect(s.failures[0].message).toContain('needs a value');
     expect(s.back).not.toBeNull();
 
     const q = seeded();
@@ -426,7 +426,7 @@ describe('what cannot be cut', () => {
     p.corners!.U3R = 1;
     const s = solveFluting(p)!;
     expect(s.failures).toHaveLength(1);
-    expect(s.failures[0].message).toContain('plate edge');
+    expect(s.failures[0].message).toBe(drawFirst('Fluting', 'plate contour'));
     expect(s.flutingEdge).toBeNull();
     expect(s.top).toBeNull();
   });

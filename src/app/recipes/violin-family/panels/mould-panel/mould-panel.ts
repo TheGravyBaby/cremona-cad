@@ -22,6 +22,7 @@ import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { defineChannelPath } from '../fluting-panel/fluting-panel';
 import { definePurflingPath } from '../plate-contour-panel/plate-contour-panel';
+import { drawFirst, fillEveryField, leftOut, needsAboveZero, needsZeroOrMore, tooLarge } from '../../../../docs/messages';
 
 // The inside mould the ribs are bent round: the rib outline with the blocks cut out of it, and the
 // clamp box's windows behind them. Panel and render, then the solve and the blocks' cutting layout.
@@ -166,7 +167,7 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
   let s: MouldSolve = { blocks: null, ribOutline: null, outline: null, notchOutline: null, reliefs: [], clampBox: [], alignmentHoles: [], failures: [] };
   let rib = solvedRibArcs(p);
   if (!rib) {
-    s.failures.push(buildMiss('Mould: the rib outline doesn\'t close yet. Fix the bouts and corners first.', [...BLOCK_KEYS, 'clampBox']));
+    s.failures.push(buildMiss(drawFirst('Mould', 'bouts and corners'), [...BLOCK_KEYS, 'clampBox']));
     return s;
   }
   let ribOutline = s.ribOutline = definePurflingPath(p, rib, 0)!;
@@ -175,17 +176,18 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
   let inset = p.body.overhang + p.body.rib;
 
   solveSection(s.failures, 'Mould', BLOCK_KEYS, () => {
-    let typed: [MouldKey, number[]][] = [
-      ['neckBlock', [mo.neckBlock.width, mo.neckBlock.height]],
-      ['upperCornerBlock', [mo.upperCornerBlock.width, mo.upperCornerBlock.height, mo.upperCornerBlock.pad.x, mo.upperCornerBlock.pad.y]],
-      ['lowerCornerBlock', [mo.lowerCornerBlock.width, mo.lowerCornerBlock.height, mo.lowerCornerBlock.pad.x, mo.lowerCornerBlock.pad.y]],
-      ['endBlock', [mo.endBlock.width, mo.endBlock.height]],
+    let typed: [MouldKey, string, number[]][] = [
+      ['neckBlock', 'Neck block', [mo.neckBlock.width, mo.neckBlock.height]],
+      ['upperCornerBlock', 'Upper corner blocks', [mo.upperCornerBlock.width, mo.upperCornerBlock.height, mo.upperCornerBlock.pad.x, mo.upperCornerBlock.pad.y]],
+      ['lowerCornerBlock', 'Lower corner blocks', [mo.lowerCornerBlock.width, mo.lowerCornerBlock.height, mo.lowerCornerBlock.pad.x, mo.lowerCornerBlock.pad.y]],
+      ['endBlock', 'End block', [mo.endBlock.width, mo.endBlock.height]],
     ];
-    for (let [key, values] of typed) {
-      if (!values.every(Number.isFinite)) return buildMiss('Mould: every block field needs a value.', [key]);
-      if (!(values[0] > 0 && values[1] > 0)) return buildMiss('Mould: every block needs a width and a height above 0.', [key]);
+    for (let [key, section, values] of typed) {
+      if (!values.every(Number.isFinite)) return buildMiss(fillEveryField(section), [key]);
+      if (!(values[0] > 0)) return buildMiss(needsAboveZero(section, 'width'), [key]);
+      if (!(values[1] > 0)) return buildMiss(needsAboveZero(section, 'height'), [key]);
     }
-    if (!(mo.bitDiameter >= 0)) return buildMiss('Mould: the bit diameter needs a value, 0 or more.', BLOCK_KEYS);
+    if (!(mo.bitDiameter >= 0)) return buildMiss(needsZeroOrMore('Mould', 'bit diameter'), BLOCK_KEYS);
 
     // a viol neck's block hangs from the neck's join rather than the outline's end
     let top = p.bouts!.useViolNeck ? pointOnCircle(rib.V0!, rib.V0!.start).y : p.body.height - inset;
@@ -276,16 +278,16 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
     else uncut.push('end slot');
 
     if (!uncut.length) return null;
-    return buildMiss(`Clamp box: the mould has no room for the ${uncut.join(' or the ')}, left uncut.`, []);
+    return buildMiss(leftOut('Clamp box', uncut.join(' or the '), uncut.length > 1 || uncut[0].endsWith('holes')), []);
   });
 
   if (mo.clampBox === 'windows' && s.blocks) solveSection(s.failures, 'Clamp box', ['clampBox'], () => {
     let b = s.blocks!;
-    if (!rib.U2 || !rib.L2) return buildMiss('Clamp box: the bouts have to turn into their corners for the windows to follow them.', ['clampBox']);
+    if (!rib.U2 || !rib.L2) return buildMiss(drawFirst('Clamp box', 'upper and lower corners'), ['clampBox']);
     let clampOffset = mo.windowInset;
-    if (!(clampOffset > 0)) return buildMiss('Clamp box: the window inset needs a value above 0.', ['clampBox']);
+    if (!(clampOffset > 0)) return buildMiss(needsAboveZero('Clamp box', 'window inset'), ['clampBox']);
     if ([rib.U1, rib.U2, rib.L1, rib.L2].some(arc => arc.r <= clampOffset))
-      return buildMiss("Clamp box: the walls are thicker than the bouts are round, so no window can follow them, and it's left uncut.", []);
+      return buildMiss(tooLarge('Clamp box', 'window inset'), []);
 
     // three closed windows rather than free chords: flanks ride the inset bout arcs, and
     // the horizontal faces sit a fixed web back from every block face, so blocks always
@@ -427,7 +429,7 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
     else uncut.push('lower');
 
     if (!uncut.length) return null;
-    return buildMiss(`Clamp box: the ${uncut.join(' and ')} ${uncut.length > 1 ? 'windows have' : 'window has'} no room between the blocks and the walls, and ${uncut.length > 1 ? 'are' : 'is'} left uncut.`, []);
+    return buildMiss(leftOut('Clamp box', `${uncut.join(' and ')} ${uncut.length > 1 ? 'windows' : 'window'}`, uncut.length > 1), []);
   });
 
   // each hole half its block's height behind the neck or the end block: midway through
@@ -435,13 +437,13 @@ export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
   // put whichever is cut. It keeps half a bit of wood to the block and to the cutout behind it
   if (mo.alignmentHoles && s.blocks) solveSection(s.failures, 'Alignment holes', ['alignmentHoles'], () => {
     let b = s.blocks!;
-    if (!(mo.bitDiameter > 0)) return buildMiss('Alignment holes: the bit plunges them, so the bit diameter has to be above 0.', ['alignmentHoles']);
+    if (!(mo.bitDiameter > 0)) return buildMiss(needsAboveZero('Alignment holes', 'bit diameter'), ['alignmentHoles']);
     let neckY = calcRectMinY(b.neck);
     let endY = calcRectMaxY(b.end);
     let neckInset = 0.5 * mo.neckBlock.height;
     let endInset = 0.5 * mo.endBlock.height;
     if (Math.min(neckInset, endInset, neckY - neckWallY - neckInset, endWallY - endY - endInset) < mo.bitDiameter)
-      return buildMiss('Alignment holes: the wall behind the neck or the end block is too thin to hold one, and they are left uncut.', ['alignmentHoles']);
+      return buildMiss(leftOut('Alignment holes', 'alignment holes', true), ['alignmentHoles']);
     s.alignmentHoles = [new Circle(0, neckY - neckInset, mo.bitDiameter / 2), new Circle(0, endY + endInset, mo.bitDiameter / 2)];
     return null;
   });

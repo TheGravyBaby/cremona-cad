@@ -1,4 +1,4 @@
-import { storageFull } from '../docs/conditions';
+import { storageFull } from '../docs/messages';
 
 // per-tab copy of the in-progress design (recipe, open panel, view toggles, toolbox shapes) — sessionStorage,
 // so each tab is its own workspace but closing it discards the work. saving to disk is the only durable copy.

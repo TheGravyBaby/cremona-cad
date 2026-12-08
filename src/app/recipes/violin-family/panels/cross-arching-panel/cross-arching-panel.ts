@@ -55,6 +55,7 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import {
   BACK_ARCH_INK, calcSideViewOffsetX, CHANNEL_INK, longArchHeightAt, renderBodySideProfile, ribHeightAt, solveLongArching, TOP_ARCH_INK,
 } from '../long-arching-panel/long-arching-panel';
+import { drawFirst, fillEveryField, needsValue, outOfRange, pointOnJoint, stationsOverlap, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The crown across the plate, and the surface the whole arching comes to. The maker authors only
 // the crown; where it stops, the run-out into the channel, is solved the way the long arch's ends
@@ -996,33 +997,34 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: Plat
     let channel = f[plate];
     let outline = plate === 'top' ? pc.top : pc.back;
     let outlinePieces = plate === 'top' ? pc.topPieces : pc.backPieces;
-    if (!channel || !outline || !outlinePieces || !f.flutingEdgePieces) return buildMiss(`${label}: the fluting channel has to solve first.`, [plate]);
-    if (!(pa.thickness > 0 && pa.long.height > 0)) return buildMiss(`${label}: the long arch has to solve first.`, [plate]);
+    if (!channel || !outline || !outlinePieces || !f.flutingEdgePieces) return buildMiss(drawFirst(label, 'fluting'), [plate]);
+    if (!(pa.thickness > 0 && pa.long.height > 0)) return buildMiss(drawFirst(label, 'long arch'), [plate]);
 
     let shapes: CrossShapeParams[] = [cross, ...cross.stations];
     let zFloor = calcCrownFloor(pa.thickness, pa.long.height);
     for (let shape of shapes) {
       // a cleared field reads as 0 against a range, so it is asked for first
       let typed = [shape.d, shape.pct, shape.peak, ...shape.points.flatMap(pt => [pt.x, pt.z])];
-      if (!typed.every(Number.isFinite)) return buildMiss(`${label}: every crown field needs a value.`, [plate]);
+      if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField(label), [plate]);
       if (cross.type === 'cycloid') {
-        if (!(shape.d >= 0 && shape.d <= 100)) return buildMiss(`${label}: the cycloid factor has to sit between 0 and 100.`, [plate]);
+        if (!(shape.d >= 0 && shape.d <= 100)) return buildMiss(outOfRange(label, 'curtate', 0, 100, '%'), [plate]);
         if (!(shape.pct >= 5 && shape.pct <= calcCycloidPctMax(pa.thickness, pa.long.height)))
-          return buildMiss(`${label}: the cycloid's percent has to sit between 5 and ${calcCycloidPctMax(pa.thickness, pa.long.height)}; past that its ends dip deeper than the plate is thick.`, [plate]);
+          return buildMiss(outOfRange(label, 'percent', 5, calcCycloidPctMax(pa.thickness, pa.long.height), '%'), [plate]);
       }
       if (cross.type === 'spline') {
-        if (!(shape.peak >= 30 && shape.peak <= 70)) return buildMiss(`${label}: the crown has to sit between 30% and 70% of the width.`, [plate]);
+        if (!(shape.peak >= 30 && shape.peak <= 70)) return buildMiss(outOfRange(label, 'peak', 30, 70, '%'), [plate]);
         for (let pt of shape.points) {
-          if (!(pt.x >= 0 && pt.x <= 100) || Math.abs(pt.x - 50) < 1) return buildMiss(`${label}: every point has to sit between 0% and 100% of the width, and at least 1% off the joint.`, [plate]);
-          if (!(pt.z <= 100)) return buildMiss(`${label}: a point stands above the crown. 100% is its ceiling.`, [plate]);
-          if (!(pt.z >= zFloor)) return buildMiss(`${label}: a point dips deeper than the plate is thick.`, [plate]);
+          if (!(pt.x >= 0 && pt.x <= 100)) return buildMiss(outOfRange(label, "a point's position", 0, 100, '%'), [plate]);
+          if (Math.abs(pt.x - 50) < 1) return buildMiss(pointOnJoint(label), [plate]);
+          if (!(pt.z <= 100)) return buildMiss(tooLarge(label, "a point's height", 100, '%'), [plate]);
+          if (!(pt.z >= zFloor)) return buildMiss(tooSmall(label, "a point's height", zFloor, '%'), [plate]);
         }
       }
     }
     for (let [i, st] of cross.stations.entries()) {
-      if (!Number.isFinite(st.y)) return buildMiss(`${label}: every station needs a position.`, [plate]);
-      if (!(st.y >= STATION_MARGIN_MM && st.y <= p.body.height - STATION_MARGIN_MM)) return buildMiss(`${label}: a station sits outside the body.`, [plate]);
-      if (cross.stations.some((other, j) => j !== i && Math.abs(other.y - st.y) <= STATION_MERGE_EPS_MM)) return buildMiss(`${label}: two stations sit on top of each other at ${st.y}mm.`, [plate]);
+      if (!Number.isFinite(st.y)) return buildMiss(needsValue(label, "every station's position"), [plate]);
+      if (!(st.y >= STATION_MARGIN_MM && st.y <= p.body.height - STATION_MARGIN_MM)) return buildMiss(outOfRange(label, "a station's position", STATION_MARGIN_MM, p.body.height - STATION_MARGIN_MM, 'mm'), [plate]);
+      if (cross.stations.some((other, j) => j !== i && Math.abs(other.y - st.y) <= STATION_MERGE_EPS_MM)) return buildMiss(stationsOverlap(label, st.y), [plate]);
     }
 
     let g = p.fluting![plate];

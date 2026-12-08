@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { solveBody, calcBodyRatios } from './base-measurements-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
+import { needsValue, tooSmall } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -29,7 +30,7 @@ describe('the body', () => {
     p.body.overhang = 0.5;
     const body = solveBody(p);
     expect(body.failures.map(f => f.unsolved)).toEqual([['overhang']]);
-    expect(body.failures[0].message).toContain('at least 1mm');
+    expect(body.failures[0].message).toBe(tooSmall('Body', 'overhang', 1));
     expect(body.outer).toBeNull();
     expect(p.body.overhang).toBe(0.5);
   });
@@ -38,7 +39,7 @@ describe('the body', () => {
     const p = blank();
     (p.body as any).height = null;
     const body = solveBody(p);
-    expect(body.failures[0].message).toBe('Height needs a value.');
+    expect(body.failures[0].message).toBe(needsValue('Body', 'height'));
     expect(body.ribBox).toBeNull();
   });
 

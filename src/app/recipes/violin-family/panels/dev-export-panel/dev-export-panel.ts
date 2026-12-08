@@ -24,6 +24,7 @@ import { calcNeckPurflingRadius, definePurflingPath, solvedPlateContour } from '
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { error } from '../../../../shared/message-emitter';
+import { bitCantFollow, drawFirst, drawingOffBoard, emptyLayer, eyeOverLip, fenceCoversProfile, holeForOtherBit, needsAboveZero, needsZeroOrMore, nestedShapes, noFeeds, noInlayLayer, noMarks, openLines, outOfRange, tooLarge, tooSmall, tooThinBy, wrongBit } from '../../../../docs/messages';
 import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
@@ -84,7 +85,7 @@ export class DevExportPanel extends PanelComponentBase {
   }
 
   reportSolveFailures(): void {
-    if (this.toolpaths?.failures.length) error(this.toolpaths.failures.join(' '), 'Dev export');
+    if (this.toolpaths?.failures.length) error(this.toolpaths.failures.join('\n'), 'Dev export');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -389,19 +390,19 @@ export function mouldToolpaths(s: MouldSolve, bitDiameter: number, g: StockSetti
     `XY0 = SHEET LOWER LEFT, sheet ${g.stock.width} x ${g.stock.length}`,
     `Stock ${g.stock.thickness} mm, ${g.wood} wood`,
   ]);
-  if (!s.outline) return fail(out, 'The mould has to solve first.');
-  if (!(bitDiameter > 0)) return fail(out, 'The bit diameter has to be above 0.');
+  if (!s.outline) return fail(out, drawFirst('Export', 'mould'));
+  if (!(bitDiameter > 0)) return fail(out, needsAboveZero('Bit', 'bit diameter'));
   let r = bitDiameter / 2;
   // a hole the bit's own size is a plunge: a loop of no length, taken down pass by pass
   s.alignmentHoles.forEach((hole, i) => {
     let centre = new Pt(hole.x, hole.y);
     if (Math.abs(hole.r - r) < 1e-6) out.paths.push({ name: `Alignment hole ${i + 1}`, loop: [centre, centre], tabs: [] });
-    else fail(out, `Alignment hole ${i + 1} is drawn for another bit.`);
+    else fail(out, holeForOtherBit(i + 1));
   });
   s.clampBox.forEach((window, i) => {
     let d = offsetPath(window, -r);
     if (!d) {
-      fail(out, `Window ${i + 1} is too narrow for the bit.`);
+      fail(out, tooLarge(`Window ${i + 1}`, 'bit diameter'));
       return;
     }
     let loop = climbingLoop(d, 'inside');
@@ -410,7 +411,7 @@ export function mouldToolpaths(s: MouldSolve, bitDiameter: number, g: StockSetti
     out.paths.push(withTabs(`Window ${i + 1}`, loop, tabbed ? evenStations(tabs.window, 0) : [], machine.tabWidth, out.failures));
   });
   let d = offsetPath(s.notchOutline ?? s.outline, r);
-  if (!d) return fail(out, 'The outline would not offset for the bit.');
+  if (!d) return fail(out, bitCantFollow('outline'));
   out.paths.push(withTabs('Outline', climbingLoop(d, 'outside', ring => withDogBones(ring, s.reliefs, r)), evenStations(tabs.outline, 0.5), machine.tabWidth, out.failures));
   out.tabTop = bed + machine.tabHeight;
   out.notes.push(`${s.alignmentHoles.length ? 'Alignment holes, windows' : 'Windows'} then the outline, through the sheet by ${machine.overcut}; ${tabs.outline} tabs on the outline and ${tabs.window} per window long enough to hold them, ${machine.tabHeight} high`);
@@ -460,10 +461,10 @@ function withDogBones(ring: Pt[], reliefs: MouldRelief[], r: number): Pt[] {
 export function archingToolpaths(p: ViolinFamilyParams, surface: PlateSurface, bit: Bit, g: PlateSettings, fine = false, grid = fine ? SURFACE.grid : PREVIEW_GRID): Toolpaths {
   let thickness = p.arching![g.plate].thickness;
   let out = plateToolpaths(p, surface, g, g.stage === 'rough' ? 'arching roughing' : 'arching finishing', bit);
-  if (g.stage === 'rough' && bit.shape !== 'flat') fail(out, 'Roughing takes a flat bit.');
-  if (g.stage === 'finish' && bit.shape !== 'ball') fail(out, 'Finishing takes a ball bit.');
+  if (g.stage === 'rough' && bit.shape !== 'flat') fail(out, wrongBit('roughing', 'flat'));
+  if (g.stage === 'finish' && bit.shape !== 'ball') fail(out, wrongBit('finishing', 'ball'));
   if (out.failures.length) return out;
-  let { seamX, roof } = blankRoof(g, out);
+  let roof = calcBlankRoof(g, out);
   return surfacing(out, {
     area: carvedArea(surface),
     roof,
@@ -473,7 +474,6 @@ export function archingToolpaths(p: ViolinFamilyParams, surface: PlateSurface, b
       let row = rowAt(surface, y);
       return x => thickness + (surfaceZAt(surface, x, y, row) ?? 0);
     },
-    proud: (x, z, roofZ) => `The blank is too thin: ${Math.abs(x - seamX).toFixed(0)} mm off the seam the surface stands ${z.toFixed(1)} mm and the blank ${roofZ.toFixed(1)} mm.`,
   }, bit, g.stage, fine, grid);
 }
 
@@ -491,9 +491,9 @@ function plateToolpaths(p: ViolinFamilyParams, surface: PlateSurface, g: PlateSe
     `Blank ${g.stock.thickness} mm at the seam, ${g.stock.edge} mm at the edges, ${g.wood} wood`,
     `${g.plate === 'top' ? 'Top' : 'Back'} plate, ${stage}; edge thickness Z${thickness.toFixed(3)}`,
   ]);
-  if (!(bit.diameter > 0)) fail(out, 'The bit diameter has to be above 0.');
-  if (!(g.stock.edge > 0 && g.stock.edge <= g.stock.thickness)) fail(out, 'The blank\'s edge has to be between 0 and its seam thickness.');
-  if (!(g.seam > 0 && g.seam < g.stock.width)) fail(out, 'The seam has to lie within the blank\'s width.');
+  if (!(bit.diameter > 0)) fail(out, needsAboveZero('Bit', 'bit diameter'));
+  if (!(g.stock.edge > 0 && g.stock.edge <= g.stock.thickness)) fail(out, outOfRange('Blank', 'thickness at the edges', 0, g.stock.thickness, 'mm'));
+  if (!(g.seam > 0 && g.seam < g.stock.width)) fail(out, outOfRange('Blank', 'seam from left', 0, g.stock.width, 'mm'));
   // the plate's centre line on the seam, the plate centred along the blank
   let area = carvedArea(surface);
   placeInSheet(out, area, g, { x: g.seam, y: g.stock.length / 2 - (area.minY + area.maxY) / 2 }, g.fence);
@@ -507,10 +507,10 @@ function carvedArea(surface: PlateSurface): Bounds {
 }
 
 // the blank's roof, from the seam out to each long edge: the two halves need not be the same width
-function blankRoof(g: PlateSettings, tp: Toolpaths): { seamX: number; roof: (x: number) => number } {
+function calcBlankRoof(g: PlateSettings, tp: Toolpaths): (x: number) => number {
   let seamX = tp.stockOrigin.x + g.seam - tp.sheetOffset.x;
   let fall = g.stock.thickness - g.stock.edge;
-  return { seamX, roof: x => g.stock.thickness - (fall * Math.abs(x - seamX)) / (x < seamX ? g.seam : g.stock.width - g.seam) };
+  return x => g.stock.thickness - (fall * Math.abs(x - seamX)) / (x < seamX ? g.seam : g.stock.width - g.seam);
 }
 
 // a line inside the plate's outline: the outline itself brought in while its corner cutoffs and
@@ -553,17 +553,17 @@ export function cradleToolpaths(p: ViolinFamilyParams, surface: PlateSurface, pc
     `Slab ${g.stock.thickness} mm, ${g.wood} wood`,
     `${g.plate === 'top' ? 'Top' : 'Back'} plate cradle, ${g.stage}; lip Z${land.toFixed(3)}, ${cradle.lip} wide, pocket ${cradle.clearance} clear of the outline`,
   ]);
-  if (!(bit.diameter > 0)) fail(out, 'The bit diameter has to be above 0.');
-  if (bit.shape !== 'flat') fail(out, 'The cradle takes a flat bit.');
-  if (land - bed < archHeight + cradle.crownClearance) fail(out, `The slab is too thin: face down the crown hangs ${archHeight.toFixed(1)} mm below the lip, and the slab leaves ${(land - bed - archHeight).toFixed(1)} mm under it.`);
+  if (!(bit.diameter > 0)) fail(out, needsAboveZero('Bit', 'bit diameter'));
+  if (bit.shape !== 'flat') fail(out, wrongBit('the cradle', 'flat'));
+  if (land - bed < archHeight + cradle.crownClearance) fail(out, tooThinBy('Slab', 'slab', archHeight + cradle.crownClearance - (land - bed)));
   let outline = pc[g.plate];
-  if (!outline) return fail(out, 'The outline has to solve first.');
+  if (!outline) return fail(out, drawFirst('Export', 'plate contour'));
   // the arch over the lip: nothing may stand above the land plane there
   for (let f of [1, 0.75, 0.5]) {
     let edge = insideOutline(outline, cradle.lip * f);
-    if (!edge) return fail(out, 'The lip is too wide: its inner edge does not close.');
+    if (!edge) return fail(out, tooLarge('Cradle', 'lip'));
     let proud = samplePathToPolyline(edge, 2).map(pt => surfaceZAt(surface, pt.x, pt.y) ?? 0).reduce((a, b) => Math.max(a, b), 0);
-    if (proud > 0.01) fail(out, `The lip reaches under the arch: ${(cradle.lip * f).toFixed(1)} mm in, the surface stands ${proud.toFixed(2)} mm above the land.`);
+    if (proud > 0.01) fail(out, tooLarge('Cradle', 'lip'));
   }
   centreInSheet(out, boundsOf(surface.outline, cradle.clearance), g);
   if (out.failures.length) return out;
@@ -575,14 +575,14 @@ export function cradleToolpaths(p: ViolinFamilyParams, surface: PlateSurface, pc
     for (let i = 0; i < n; i++) {
       let at = n > 1 ? inner + ((outer - inner) * i) / (n - 1) : outer;
       let d = insideOutline(outline, -at);
-      if (!d) return fail(out, 'The pocket would not offset for the bit.');
+      if (!d) return fail(out, bitCantFollow('pocket'));
       out.paths.push({ name: `Pocket ${i + 1}`, loop: climbingLoop(d, 'inside'), tabs: [] });
     }
     out.notes.push(`Pocket in ${n} loops from the lip's edge out to the wall, down to the lip`);
     return out;
   }
   let d = insideOutline(outline, cradle.lip - r);
-  if (!d) return fail(out, 'The lip\'s edge would not offset for the bit.');
+  if (!d) return fail(out, bitCantFollow('lip'));
   out.paths.push(withTabs('Hole', climbingLoop(d, 'inside'), evenStations(cradle.tabs, 0.5), machine.tabWidth, out.failures));
   out.floorZ = bed - machine.overcut;
   out.tabTop = bed + machine.tabHeight;
@@ -603,7 +603,6 @@ interface SurfaceJob {
   roughFloor: number;
   // one row's heights at a time: the field's row solve is kept while y holds
   rowZ: (y: number) => (x: number) => number;
-  proud: (x: number, z: number, roof: number) => string;
 }
 
 function surfacing(out: Toolpaths, job: SurfaceJob, bit: Bit, stage: Stage, fine: boolean, grid: number): Toolpaths {
@@ -620,7 +619,7 @@ function surfacing(out: Toolpaths, job: SurfaceJob, bit: Bit, stage: Stage, fine
     if (z < floorZ) floorZ = z;
   }
   out.floorZ = floorZ;
-  if (proud.by > 0.01) fail(out, job.proud(proud.x, proud.z, roof(proud.x)));
+  if (proud.by > 0.01) fail(out, tooThinBy('Blank', 'blank', proud.by));
 
   // the raster: lines evenly across the area, both edges included, sampled at the grid's rows
   let stepover = stage === 'rough' ? SURFACE.roughStepover * bit.diameter : 2 * Math.sqrt(2 * r * SURFACE.scallop - SURFACE.scallop ** 2);
@@ -641,7 +640,7 @@ function surfacing(out: Toolpaths, job: SurfaceJob, bit: Bit, stage: Stage, fine
   out.raster = { xs: lineXs, yMin, yMax, levels };
   out.notes.push(`${lineXs.length} lines along the length ${stepover.toFixed(2)} apart, ${SURFACE.skirt} past the outline; ${stage === 'rough' ? `${levels.length} terraces leaving ${SURFACE.leave}` : `one pass, a ${SURFACE.scallop} scallop`}`);
   if (!fine || out.failures.length) return out;
-  if (stage === 'rough' && !bit.feeds) return fail(out, 'No feeds for this bit.');
+  if (stage === 'rough' && !bit.feeds) return fail(out, noFeeds());
 
   let tip = (x: number) => tipHeights(t, r, x, bit.shape === 'ball');
   if (stage === 'rough') {
@@ -674,13 +673,13 @@ export function purflingToolpaths(p: ViolinFamilyParams, surface: PlateSurface, 
   let out = plateToolpaths(p, surface, g, 'purfling channel', bit);
   let pc = p.plateContour!;
   let width = pc.purflingChannelDepth;
-  if (bit.shape !== 'flat') fail(out, 'The purfling channel takes a flat bit.');
-  if (bit.diameter > width + 0.05) fail(out, `The bit is wider than the channel: ${width} mm.`);
-  if (!(g.purflingDepth > 0)) fail(out, 'The strip height has to be above 0.');
-  if (!bit.feeds) fail(out, 'No feeds for this bit.');
+  if (bit.shape !== 'flat') fail(out, wrongBit('the purfling channel', 'flat'));
+  if (bit.diameter > width + 0.05) fail(out, tooLarge('Bit', 'bit diameter', width));
+  if (!(g.purflingDepth > 0)) fail(out, needsAboveZero('Blank', 'strip height'));
+  if (!bit.feeds) fail(out, noFeeds());
   if (out.failures.length) return out;
   let rib = solvedRibArcs(p);
-  if (!rib) return fail(out, 'The rib outline doesn\'t close yet. Fix the bouts and corners first.');
+  if (!rib) return fail(out, drawFirst('Export', 'bouts and corners'));
   let thickness = p.arching![g.plate].thickness;
   let inset = p.body.overhang + p.body.rib;
   let r = bit.diameter / 2;
@@ -695,7 +694,7 @@ export function purflingToolpaths(p: ViolinFamilyParams, surface: PlateSurface, 
   out.notes.push(`Channel ${width} wide in ${across} pass${across === 1 ? '' : 'es'} across, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${g.purflingDepth} under the edge`);
   for (let [i, off] of offsets.entries()) {
     let d = definePurflingPath(p, rib, inset - pc.purflingOffset + off, calcNeckPurflingRadius(p, rib));
-    if (!d) return fail(out, 'The purfling line would not offset for this pass: the corners no longer meet.');
+    if (!d) return fail(out, bitCantFollow('purfling'));
     let ring = samplePathToPolyline(d, fine ? 0.25 : 1);
     if (signedPolygonArea(ring) < 0) ring.reverse();
     let loop = [...ring, ring[0]];
@@ -730,7 +729,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     `Top plate f-holes, ${fh.stage}; plate ${fh.thickness} mm at the f-holes`,
   ]);
   out.caution = GRADUATED_PLATE;
-  if (!(bit.diameter > 0)) fail(out, 'The bit diameter has to be above 0.');
+  if (!(bit.diameter > 0)) fail(out, needsAboveZero('Bit', 'bit diameter'));
   centreInSheet(out, boundsOf(seat.outline, cradle.clearance), g);
   let zAt = (pt: Pt) => lipZ + edge + (surfaceZAt(surface, pt.x, pt.y) ?? 0);
   let step = fine ? 0.1 : 0.5;
@@ -742,19 +741,19 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
   };
   if (fh.stage === 'eyes') {
     let r = bit.diameter / 2;
-    if (bit.shape !== 'flat') fail(out, 'The eyes take a flat bit.');
-    if (!bit.feeds) fail(out, 'No feeds for this bit.');
-    if (!(fh.thickness > 0)) fail(out, 'The plate\'s thickness at the f-holes has to be above 0.');
+    if (bit.shape !== 'flat') fail(out, wrongBit('the eyes', 'flat'));
+    if (!bit.feeds) fail(out, noFeeds());
+    if (!(fh.thickness > 0)) fail(out, needsAboveZero('Dev Graduation', 'f-hole thickness'));
     for (let [name, eye] of eyes) {
-      if (eye.r - FHOLE.allowance - r < 0.05) fail(out, `The bit is too wide for the ${name.toLowerCase()}: ${(2 * (eye.r - FHOLE.allowance)).toFixed(1)} mm inside the knife allowance.`);
+      if (eye.r - FHOLE.allowance - r < 0.05) fail(out, tooLarge('Bit', 'bit diameter', 2 * (eye.r - FHOLE.allowance)));
     }
     let outline = pc[g.plate];
     let holeD = outline && insideOutline(outline, cradle.lip);
-    if (!holeD) fail(out, 'The cradle\'s hole has to solve first.');
+    if (!holeD) fail(out, drawFirst('F-holes', 'cradle'));
     else {
       let hole = samplePathToPolyline(holeD, 1), idx = buildPolylineIndex(hole);
       for (let [name, eye] of eyes) {
-        if (!pointInPolygon(eye, hole) || distPointToPolylineIndexed(eye, idx) < eye.r) fail(out, `The ${name.toLowerCase()} is over the cradle's lip, not its hole.`);
+        if (!pointInPolygon(eye, hole) || distPointToPolylineIndexed(eye, idx) < eye.r) fail(out, eyeOverLip(name.toLowerCase()));
       }
     }
     if (out.failures.length) return out;
@@ -782,8 +781,8 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     }
     return out;
   }
-  if (bit.shape !== 'v') fail(out, 'The scribe takes a V bit.');
-  if (!(fh.scribeDepth > 0)) fail(out, 'The scribe depth has to be above 0.');
+  if (bit.shape !== 'v') fail(out, wrongBit('the scribe', 'V'));
+  if (!(fh.scribeDepth > 0)) fail(out, needsAboveZero('F-holes', 'scribe depth'));
   if (out.failures.length) return out;
   out.passes = 1;
   out.floorZ = Infinity;
@@ -791,7 +790,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     let d = defineFholePath(p, s, flip);
     let ring = d ? flattenPath(d, step)[0] ?? [] : [];
     if (ring.length > 1 && dist(ring[0], ring[ring.length - 1]) < 1e-6) ring.pop();
-    if (ring.length < 3) return fail(out, 'The f-hole outline has to solve whole first.');
+    if (ring.length < 3) return fail(out, drawFirst('F-holes', 'f-hole contours'));
     if (signedPolygonArea(ring) < 0) ring.reverse();
     add(`Scribe ${side}`, [...ring, ring[0]].map(pt => new Pt3D(pt.x, pt.y, zAt(pt) - fh.scribeDepth)));
   }
@@ -817,13 +816,13 @@ function roundsTo(depth: number, stepDown: number): number[] {
 // the plate. The blank's seam still stands above the land, so the safe height is kept off it
 export function contourToolpaths(p: ViolinFamilyParams, surface: PlateSurface, pc: PlateContourSolve, bit: Bit, g: PlateSettings, tabs = PLATE_TABS, machine = MACHINE): Toolpaths {
   let out = plateToolpaths(p, surface, g, 'contour', bit);
-  if (bit.shape !== 'flat') fail(out, 'The contour takes a flat bit.');
+  if (bit.shape !== 'flat') fail(out, wrongBit('the contour', 'flat'));
   if (out.failures.length) return out;
   let outline = pc[g.plate];
-  if (!outline) return fail(out, 'The outline has to solve first.');
+  if (!outline) return fail(out, drawFirst('Export', 'plate contour'));
   let thickness = p.arching![g.plate].thickness;
   let d = offsetPath(outline, bit.diameter / 2);
-  if (!d) return fail(out, 'The outline would not offset for the bit.');
+  if (!d) return fail(out, bitCantFollow('outline'));
   let loop = climbingLoop(d, 'outside');
   let stations = boutStations(p, loop);
   out.paths.push(withTabs('Outline', loop, stations, tabs.width, out.failures));
@@ -1003,22 +1002,22 @@ export function scrollToolpaths(p: ViolinFamilyParams, n: NeckSolve, s: ScrollSo
     `Blank ${top} mm across the cheeks, ${g.wood} wood`,
   ]);
   if (!left) out.caution = 'EXPECTS THE FIRST SIDE CUT: the blank rolled over onto the stem\'s other side.';
-  if (!(bit.diameter > 0)) fail(out, 'The bit diameter has to be above 0.');
-  if (bit.shape !== 'flat') fail(out, 'The side profile takes a flat bit.');
-  if (!(g.faceInset >= 0)) fail(out, 'The face inset has to be 0 or more.');
+  if (!(bit.diameter > 0)) fail(out, needsAboveZero('Bit', 'bit diameter'));
+  if (bit.shape !== 'flat') fail(out, wrongBit('the side profile', 'flat'));
+  if (!(g.faceInset >= 0)) fail(out, needsZeroOrMore('Blank', 'face inset'));
   let clear = 2 * r + spec.fenceClearance;
-  if (!(g.endMargin >= clear)) fail(out, `The heel margin has to clear the crossbar: at least ${clear.toFixed(1)} mm with this bit.`);
-  if (fx - depth < SHEET_MARGIN) fail(out, `No room left of the stem for the blank: the stem has to stand at least ${depth + SHEET_MARGIN} mm in.`);
-  if (fx + ft + depth > g.harness.width - SHEET_MARGIN) fail(out, `No room right of the stem for the blank: the harness has to be at least ${Math.ceil(fx + ft + depth + SHEET_MARGIN)} mm wide.`);
-  if (fy + length > g.harness.length - SHEET_MARGIN) fail(out, `The blank runs off the harness: it has to be at least ${Math.ceil(fy + length + SHEET_MARGIN)} mm long.`);
+  if (!(g.endMargin >= clear)) fail(out, tooSmall('Blank', 'heel margin', clear));
+  if (fx - depth < SHEET_MARGIN) fail(out, tooSmall('Harness', 'stem X', depth + SHEET_MARGIN));
+  if (fx + ft + depth > g.harness.width - SHEET_MARGIN) fail(out, tooSmall('Harness', 'width', Math.ceil(fx + ft + depth + SHEET_MARGIN)));
+  if (fy + length > g.harness.length - SHEET_MARGIN) fail(out, tooSmall('Harness', 'length', Math.ceil(fy + length + SHEET_MARGIN)));
   if (out.failures.length) return out;
 
   let o = sideOutline(p, n, s);
   let b = boundsOf(samplePathToPolyline(o.d, 1), 0);
-  if (b.maxX > g.faceInset + 1e-6) fail(out, `The scroll's chin stands ${b.maxX.toFixed(1)} mm proud of the fingerboard plane, past the blank's face: inset the face by at least that.`);
-  if (b.minX < g.faceInset - depth + SHEET_MARGIN) fail(out, `The blank is too shallow: the profile reaches ${(-b.minX).toFixed(0)} mm behind the fingerboard plane, so it needs ${Math.ceil(g.faceInset - b.minX + SHEET_MARGIN)} mm back from the face.`);
+  if (b.maxX > g.faceInset + 1e-6) fail(out, tooSmall('Blank', 'face inset', b.maxX));
+  if (b.minX < g.faceInset - depth + SHEET_MARGIN) fail(out, tooSmall('Blank', 'depth', Math.ceil(g.faceInset - b.minX + SHEET_MARGIN)));
   let height = b.maxY - b.minY;
-  if (height + g.endMargin > length - SHEET_MARGIN) fail(out, `The blank is too short: the profile is ${height.toFixed(0)} mm long, so it needs ${Math.ceil(height + g.endMargin + SHEET_MARGIN)} mm.`);
+  if (height + g.endMargin > length - SHEET_MARGIN) fail(out, tooSmall('Blank', 'length', Math.ceil(height + g.endMargin + SHEET_MARGIN)));
   // the stem ends under the head: once the outline has left the face up the front, wherever it
   // comes back within the bit's reach of the face is the chin, which the bit has to get round
   let hug = g.faceInset - 2 * r - spec.fenceClearance;
@@ -1030,7 +1029,7 @@ export function scrollToolpaths(p: ViolinFamilyParams, n: NeckSolve, s: ScrollSo
   while (i < walk.length && walk[i].x > hug) chin.push(walk[i++]);
   if (chin.length) {
     let under = Math.min(...chin.map(pt => pt.y)) - b.minY + g.endMargin - r - spec.fenceClearance;
-    if (reach > under) fail(out, `The stem reaches the scroll's chin: it has to end under ${Math.floor(under)} mm from the crossbar.`);
+    if (reach > under) fail(out, tooLarge('Harness', 'stem reach', Math.floor(under)));
   }
   if (out.failures.length) return out;
 
@@ -1042,13 +1041,13 @@ export function scrollToolpaths(p: ViolinFamilyParams, n: NeckSolve, s: ScrollSo
     stations = stations.map(flipPointAboutY);
   }
   let od = offsetPath(d, r);
-  if (!od) return fail(out, 'The side profile would not offset for the bit.');
+  if (!od) return fail(out, bitCantFollow('side profile'));
   let ring = samplePathToPolyline(od, fine ? 0.25 : 1);
   if (signedPolygonArea(ring) < 0) ring.reverse();
   let limit = g.faceInset - r - spec.fenceClearance;
   let stemTop = b.minY - g.endMargin + reach + r + spec.fenceClearance;
   let runs = runsClearOf(ring, pt => (left ? pt.x : -pt.x) > limit && pt.y < stemTop).filter(run => polylineCumulativeLengths(run)[run.length - 1] > bit.diameter);
-  if (!runs.length) return fail(out, 'Nothing of the profile is clear of the fence.');
+  if (!runs.length) return fail(out, fenceCoversProfile());
   runs.forEach((run, i) => {
     let cum = polylineCumulativeLengths(run);
     let at: number[] = [];
@@ -1104,8 +1103,8 @@ export function fingerboardToolpaths(
   let r = bit.diameter / 2;
 
   if (g.stage === 'rough' || g.stage === 'finish') {
-    if (g.stage === 'rough' && bit.shape !== 'flat') fail(out, 'Roughing takes a flat bit.');
-    if (g.stage === 'finish' && bit.shape !== 'ball') fail(out, 'Finishing takes a ball bit.');
+    if (g.stage === 'rough' && bit.shape !== 'flat') fail(out, wrongBit('roughing', 'flat'));
+    if (g.stage === 'finish' && bit.shape !== 'ball') fail(out, wrongBit('finishing', 'ball'));
     if (out.failures.length) return out;
     return surfacing(out, {
       area,
@@ -1113,21 +1112,20 @@ export function fingerboardToolpaths(
       top,
       roughFloor: edge - Math.max(ss.scoopBass, ss.scoopTreble) + SURFACE.leave,
       rowZ: y => x => zAt(x, y),
-      proud: (_, z) => `The blank is too thin: the crown stands ${z.toFixed(1)} mm and the blank ${top.toFixed(1)} mm.`,
     }, bit, g.stage, fine, grid);
   }
 
-  if (bit.shape !== 'flat') fail(out, g.stage === 'marks' ? 'The position marks take a flat bit.' : 'The contour takes a flat bit.');
+  if (bit.shape !== 'flat') fail(out, wrongBit(g.stage === 'marks' ? 'the position marks' : 'the contour', 'flat'));
   out.caution = SURFACED_BOARD;
 
   if (g.stage === 'marks') {
-    if (!bit.feeds) fail(out, 'No feeds for this bit.');
-    if (!(g.markDepth > 0)) fail(out, 'The inlay depth has to be above 0.');
+    if (!bit.feeds) fail(out, noFeeds());
+    if (!(g.markDepth > 0)) fail(out, needsAboveZero('Position marks', 'inlay depth'));
     let dots = marks.flatMap(mark => mark.faceDots.map(dot => ({ dot, semitone: mark.semitone })));
     let lines = marks.flatMap(mark => mark.lines.map(line => ({ line, semitone: mark.semitone })));
-    if (!dots.length && !lines.length) fail(out, 'No position marks to cut: the Dev Fingerboard panel sets them.');
+    if (!dots.length && !lines.length) fail(out, noMarks());
     for (let { dot, semitone } of dots) {
-      if (dot.r < r) fail(out, `The bit is too wide for the ${(2 * dot.r).toFixed(1)} mm dot at semitone ${semitone}.`);
+      if (dot.r < r) fail(out, tooLarge('Bit', 'bit diameter', 2 * dot.r));
     }
     if (out.failures.length) return out;
     let step = fine ? 0.1 : 0.5;
@@ -1169,7 +1167,7 @@ export function fingerboardToolpaths(
 
   if (out.failures.length) return out;
   let d = offsetPath(board, r);
-  if (!d) return fail(out, 'The outline would not offset for the bit.');
+  if (!d) return fail(out, bitCantFollow('outline'));
   out.paths.push(withTabs('Outline', climbingLoop(d, 'outside'), evenStations(FINGERBOARD.tabs, 0.5), PLATE_TABS.width, out.failures));
   out.cutTopZ = Math.max(zAt(0, b.maxY), zAt(0, b.minY));
   out.floorZ = -machine.overcut;
@@ -1184,7 +1182,7 @@ export function fingerboardToolpaths(
 // walked back and forth so the bit stays in the cut. Returns the passes across, or 0 with the
 // reason on `out`
 function followRuns(out: Toolpaths, d: string, cut: { width: number; depth: number }, name: string, bit: Bit, step: number, zAt: (pt: Pt) => number): number {
-  let reason = !(cut.width > 0) ? 'The channel\'s width has to be above 0.' : bit.diameter > cut.width + 0.05 ? `The bit is wider than the channel: ${cut.width} mm.` : null;
+  let reason = !(cut.width > 0) ? needsAboveZero('Cut', 'width') : bit.diameter > cut.width + 0.05 ? tooLarge('Bit', 'bit diameter', cut.width) : null;
   let span = Math.max(0, cut.width - bit.diameter);
   let across = span < 0.05 ? 1 : Math.ceil(span / (0.6 * bit.diameter)) + 1;
   let rounds = roundsTo(cut.depth, bit.feeds!.stepDown);
@@ -1193,7 +1191,7 @@ function followRuns(out: Toolpaths, d: string, cut: { width: number; depth: numb
     let off = across > 1 ? -span / 2 + (span * i) / (across - 1) : 0;
     let side = Math.abs(off) < 1e-9 ? d : offsetPath(d, off);
     if (side) sides.push(side);
-    else reason = 'A line would not offset for the channel\'s width: a bend is tighter than the channel, or the line is too rough.';
+    else reason = tooLarge('Cut', 'width');
   }
   if (reason) {
     fail(out, reason);
@@ -1222,10 +1220,10 @@ function boardToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, g: Fingerboa
     `Blank ${top} mm, ${g.wood} wood`,
     `Fingerboard, ${stage}; edge Z${edge.toFixed(3)}, nut end up`,
   ]);
-  if (!(bit.diameter > 0)) fail(out, 'The bit diameter has to be above 0.');
+  if (!(bit.diameter > 0)) fail(out, needsAboveZero('Bit', 'bit diameter'));
   let board = defineFingerboardFace(p, s);
   if (!board || s.failures.some(f => f.unsolved.includes('fingerboard')) || solveScoop(p, s).failures.length) {
-    fail(out, 'The board and its scoop have to solve first.');
+    fail(out, drawFirst('Export', 'fingerboard and scoop'));
     return { out, board: null, area: null };
   }
   let b = pathsBounds([board]);
@@ -1246,12 +1244,12 @@ function boardToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, g: Fingerboa
 export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: FaceJob | null, bit: Bit, g: FingerboardSettings, fine = false): Toolpaths {
   let { out, board, area } = boardToolpaths(p, s, g, job ? `inlay layer ${job.name}, ${job.cut.kind}` : 'inlay layer', bit);
   if (!board || !area) return out;
-  if (!job) return fail(out, 'No inlay layer: the Dev Fingerboard panel adds one.');
+  if (!job) return fail(out, noInlayLayer());
   let { cut } = job;
-  if (bit.shape !== 'flat') fail(out, 'An inlay layer takes a flat bit.');
-  if (!bit.feeds) fail(out, 'No feeds for this bit.');
-  if (!(cut.depth > 0)) fail(out, 'The cut\'s depth has to be above 0.');
-  if (!job.lines.length) fail(out, 'Nothing is drawn on this layer.');
+  if (bit.shape !== 'flat') fail(out, wrongBit('an inlay layer', 'flat'));
+  if (!bit.feeds) fail(out, noFeeds());
+  if (!(cut.depth > 0)) fail(out, needsAboveZero('Cut', 'depth'));
+  if (!job.lines.length) fail(out, emptyLayer());
   if (out.failures.length) return out;
   out.caution = SURFACED_BOARD;
   let r = bit.diameter / 2;
@@ -1265,7 +1263,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
   }
   let runs = flattenPath(joined, step, true).filter(run => run.length > 1);
   if (runs.some(run => run.some(pt => pt.x < area!.minX || pt.x > area!.maxX || pt.y < area!.minY || pt.y > area!.maxY))) {
-    return fail(out, `The drawing runs off the carved area, ${SURFACE.skirt} mm past the board.`);
+    return fail(out, drawingOffBoard(SURFACE.skirt));
   }
   let add = (name: string, pts: Pt3D[]) => {
     out.surfaces.push({ name, pts: simplifyPolyline3D(pts, SURFACE.chordTolerance) });
@@ -1284,7 +1282,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
   }
 
   let open = runs.filter(run => dist(run[0], run[run.length - 1]) >= 1e-3).length;
-  if (open) return fail(out, `${open} line${open === 1 ? ' is' : 's are'} not a closed shape: join the ends, or cut the layer as Follow.`);
+  if (open) return fail(out, openLines(open));
   let rings = runs.map(run => run.slice(0, -1));
 
   if (cut.kind === 'outline') {
@@ -1293,7 +1291,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
       let inside = insideOutline(pathFromPolyline(ring, true), r);
       let loop = inside ? flattenPath(inside, step)[0] ?? [] : [];
       if (loop.length > 1 && dist(loop[0], loop[loop.length - 1]) < 1e-6) loop.pop();
-      if (loop.length < 3) return fail(out, 'The bit is too wide for a shape on this layer.');
+      if (loop.length < 3) return fail(out, tooLarge('Bit', 'bit diameter'));
       if (signedPolygonArea(loop) > 0) loop.reverse();
       let pts: Pt3D[] = [];
       for (let depth of rounds) for (let pt of [...loop, loop[0]]) pts.push(new Pt3D(pt.x, pt.y, zAt(pt) - depth));
@@ -1305,7 +1303,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
   }
 
   if (rings.some((ring, i) => rings.some((other, j) => i !== j && pointInPolygon(ring[0], other)))) {
-    return fail(out, 'A shape lies inside another: a pocket cannot leave an island standing yet. Cut the inner shape on a layer of its own.');
+    return fail(out, nestedShapes());
   }
   out.passes = 0;
   for (let [k, ring] of rings.entries()) {
@@ -1319,7 +1317,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
       if (signedPolygonArea(loop) > 0) loop.reverse();
       loops.unshift([...loop, loop[0]]);
     }
-    if (!loops.length) return fail(out, 'The bit is too wide for a shape on this layer.');
+    if (!loops.length) return fail(out, tooLarge('Bit', 'bit diameter'));
     let rim = ring.map(zAt);
     let high = Math.max(...rim, ...loops.flatMap(loop => loop.map(zAt))), floor = Math.min(...rim) - cut.depth;
     let rounds = roundsTo(high - floor, bit.feeds!.stepDown);

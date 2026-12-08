@@ -42,7 +42,7 @@ a sleeping machine, not the test: don't rerun in a loop or raise the test's limi
 | `src/app/recipe-base/` | Panel flow, undo/redo, file load/save, toolbox sync. |
 | `src/app/icons/` | Every button glyph, one entry each in `icons.ts`. A template draws one with `<svg icon="name" width height>`; a doc page with `:name:`. No inline `<svg>` on a button. |
 | `src/app/theme/` | All colour and stroke. `palettes.ts` holds every constant; `theme.service.ts` the code. No file outside this folder holds a hex. |
-| `src/app/docs/` | Every word the app says to the user: `field-help.ts` (ⓘ), `tooltips.ts` (`docTip="id"`), `conditions.ts`, and the info booth (`info-booth/`). Every booth page, release notes included, is one Markdown file in `pages/` (listed in `pages/index.ts`, where the wiki's categories and their order live), rendered by `reader/`. There is no `CHANGELOG.md`; a release is `pages/history/vX.md`. |
+| `src/app/docs/` | Every word the app says to the user: `field-help.ts` (ⓘ), `tooltips.ts` (`docTip="id"`), `messages.ts` (every failure and popup, with the rules for how one reads), and the info booth (`info-booth/`). Every booth page, release notes included, is one Markdown file in `pages/` (listed in `pages/index.ts`, where the wiki's categories and their order live), rendered by `reader/`. There is no `CHANGELOG.md`; a release is `pages/history/vX.md`. |
 | `src/app/settings/` | The user's preferences: `SettingsService` (one typed object, signals, `localStorage`) and the top bar's settings menu. A new setting is a key on `AppSettings`, a line in `readSettings`, a row in the menu. |
 
 ## Where logic belongs
@@ -98,7 +98,7 @@ its main part.
 Local helper lambdas don't belong in a panel; callbacks passed inline to `map` and the like are fine.
 Before writing a function, check `helpers/`: if it would only wrap one, call the helper directly, and
 if one nearly fits, give it an option. Failures come from `buildMiss` and `buildBlankMiss` in
-`validators.ts`; a panel's own builder only holds wording.
+`validators.ts`, their wording from `docs/messages.ts`; a panel writes no message text of its own.
 
 In a `render*`, write the calls out as plain if/else, not an array of parts in a loop. A render that
 only picks a colour or trace-or-fancy isn't a function: name the ink, resolve

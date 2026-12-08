@@ -12,6 +12,7 @@ import { isInsideCrossings, outlineCrossingsAtY, outlineDistanceAt, OutlinePiece
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import { renderCrosshair, renderFilledPath, renderPath, renderPointHalo, renderSolveFailures } from '../../../../helpers/renderFuncs';
 import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { cBoutTakeoffsOverlap, drawFirst, fillEveryField, needsAboveZero, needsZeroOrMore, takeoffOutOfRange, takeoffTooFarBelowZero, tooFarBelowZero, tooFarFrom, tooLarge, tooSmall } from '../../../../docs/messages';
 import { Arc, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
@@ -314,21 +315,19 @@ function calcTakeoffCuts(edge: ChannelRuns, t: TakeoffParams): { cuts: TakeoffCu
   let lowerLength = edge.lower.reduce((sum, r) => sum + calcRunArcLength(r), 0);
   let cLength = edge.c.reduce((sum, r) => sum + calcRunArcLength(r), 0);
   let upperLength = edge.upper.reduce((sum, r) => sum + calcRunArcLength(r), 0);
-  let onward = 'runs on past the tip of its corner. Bring it back toward 0';
-  let back = 'runs back past the whole bout. Bring it in';
   let misses = [
-    ...(lowerPos <= RUN_JOINT_MM ? [`the lower bout takeoff ${back}`] : lowerPos > lowerLength + RUN_JOINT_MM ? [`the lower bout takeoff ${onward}`] : []),
-    ...(lowerCPos < -RUN_JOINT_MM ? [`the lower C bout takeoff ${onward}`] : []),
-    ...(upperCPos > cLength + RUN_JOINT_MM ? [`the upper C bout takeoff ${onward}`] : []),
-    ...(upperCPos - lowerCPos <= RUN_JOINT_MM ? ['the two C bout takeoffs run past each other along the C bout. Bring them in'] : []),
-    ...(upperPos >= upperLength - RUN_JOINT_MM ? [`the upper bout takeoff ${back}`] : upperPos < -RUN_JOINT_MM ? [`the upper bout takeoff ${onward}`] : []),
+    ...(lowerPos <= RUN_JOINT_MM ? [tooLarge('Fluting', 'lower bout takeoff')] : lowerPos > lowerLength + RUN_JOINT_MM ? [tooFarBelowZero('Fluting', 'lower bout takeoff')] : []),
+    ...(lowerCPos < -RUN_JOINT_MM ? [tooFarBelowZero('Fluting', 'lower C bout takeoff')] : []),
+    ...(upperCPos > cLength + RUN_JOINT_MM ? [tooFarBelowZero('Fluting', 'upper C bout takeoff')] : []),
+    ...(upperCPos - lowerCPos <= RUN_JOINT_MM ? [cBoutTakeoffsOverlap()] : []),
+    ...(upperPos >= upperLength - RUN_JOINT_MM ? [tooLarge('Fluting', 'upper bout takeoff')] : upperPos < -RUN_JOINT_MM ? [tooFarBelowZero('Fluting', 'upper bout takeoff')] : []),
   ];
   if (misses.length) return { cuts: null, misses };
   let lowerBout = calcRunCut(edge.lower, lowerPos, false);
   let lowerCBout = calcRunCut(edge.c, lowerCPos, true);
   let upperCBout = calcRunCut(edge.c, upperCPos, false);
   let upperBout = calcRunCut(edge.upper, upperPos, true);
-  if (!lowerBout || !lowerCBout || !upperCBout || !upperBout) return { cuts: null, misses: ['a takeoff lands off the fluting edge. Bring the takeoffs back toward 0'] };
+  if (!lowerBout || !lowerCBout || !upperCBout || !upperBout) return { cuts: null, misses: [takeoffOutOfRange()] };
   return { cuts: { lowerBout, lowerCBout, upperCBout, upperBout }, misses };
 }
 
@@ -460,21 +459,21 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
 
   let rib = solvedRibArcs(p);
   if (!rib || !solvedPlateContour(p)!.top) {
-    s.failures.push({ message: 'Fluting: the plate edge has to solve first.', unsolved: ['top', 'back'], circles: [], segments: [] });
+    s.failures.push(buildMiss(drawFirst('Fluting', 'plate contour'), ['top', 'back']));
     return s;
   }
   if (!(Number.isFinite(f.flutingEdge) && f.flutingEdge >= 0)) {
-    s.failures.push({ message: 'Fluting: the fluting edge needs a value of 0 or more.', unsolved: ['top', 'back'], circles: [], segments: [] });
+    s.failures.push(buildMiss(needsZeroOrMore('Fluting', 'fluting edge'), ['top', 'back']));
     return s;
   }
   // a viol neck's channel follows the purfling's arc across it, so the purfling has to stand first
   let neckR = p.bouts.useViolNeck ? calcNeckPurflingRadius(p, rib) : null;
   if (neckR !== null && !solvedPlateContour(p)!.purfling) {
-    s.failures.push({ message: 'Fluting: the purfling has to solve first; the channel follows its arc across the neck.', unsolved: ['top', 'back'], circles: [], segments: [] });
+    s.failures.push(buildMiss(drawFirst('Fluting', 'purfling'), ['top', 'back']));
     return s;
   }
   if (!Object.values(f.takeoff).every(t => Number.isFinite(t))) {
-    s.failures.push({ message: 'Fluting: each takeoff needs a value.', unsolved: ['top', 'back'], circles: [], segments: [] });
+    s.failures.push(buildMiss(fillEveryField('Fluting'), ['top', 'back']));
     return s;
   }
   let flutingEdge = defineFlutingEdgePath(p, rib, f.flutingEdge, neckR);
@@ -482,11 +481,11 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
   s.flutingEdgePieces = flutingEdge?.pieces ?? null;
   let edgeRuns = solveFlutingEdgeRuns(p, rib);
   if (!edgeRuns) {
-    s.failures.push({ message: 'Fluting: the fluting edge is too far in for the corners to stand. Bring it out.', unsolved: ['top', 'back'], circles: [], segments: [] });
+    s.failures.push(buildMiss(tooLarge('Fluting', 'fluting edge'), ['top', 'back']));
     return s;
   }
   let { cuts, misses } = calcTakeoffCuts(edgeRuns, f.takeoff);
-  for (let m of misses) s.failures.push({ message: `Fluting: ${m}.`, unsolved: ['top', 'back'], circles: [], segments: [] });
+  for (let m of misses) s.failures.push(buildMiss(m, ['top', 'back']));
   if (!cuts) return s;
   // the plates usually take the same channels, and an edge is the same cut on either
   let paths = new Map<string, ReturnType<typeof defineChannelPath>>();
@@ -495,11 +494,13 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
     solveSection(s.failures, label, [plate], () => {
       let channel = f[plate];
       let typed = [channel.width, channel.depth, ...(channel.useCBoutGouge ? [channel.cBoutWidth] : [])];
-      if (!typed.every(Number.isFinite)) return buildMiss(`${label}: every channel field needs a value.`, [plate]);
+      if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField(label), [plate]);
+      if (!(channel.width > 0)) return buildMiss(needsAboveZero(label, 'channel width'), [plate]);
+      if (!(channel.depth > 0)) return buildMiss(needsAboveZero(label, 'channel depth'), [plate]);
       let w = calcChannelHalfWidth(channel.width, channel.depth);
-      if (w <= 0) return buildMiss(`${label}: no gouge cuts this channel. Its depth has to be above 0 and under half its width.`, [plate]);
+      if (w <= 0) return buildMiss(tooLarge(label, 'channel depth', channel.width / 2), [plate]);
       let wC = calcChannelHalfWidth(channel.useCBoutGouge ? channel.cBoutWidth : channel.width, channel.depth);
-      if (wC <= 0) return buildMiss(`${label}: no gouge cuts the C bout channel this deep. Its width has to be over twice the depth.`, [plate]);
+      if (wC <= 0) return buildMiss(tooSmall(label, 'C bout width', 2 * channel.depth), [plate]);
 
       let edge = f.flutingEdge;
       let edges = [
@@ -509,9 +510,9 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
       ];
       let forward = Object.values(f.takeoff).some(t => t < 0);
       if (edges.some(e => !e.joined) && forward)
-        return buildMiss(`${label}: the channel can't turn back out of a corner from this far in. Bring the takeoffs back toward 0.`, [plate]);
+        return buildMiss(takeoffTooFarBelowZero(label), [plate]);
       if (edges.some(e => !e.joined))
-        return buildMiss(`${label}: the channel round the C bout can't be joined to the one round the bouts at these corners. Bring the two gouges closer, or open the corners.`, [plate]);
+        return buildMiss(channel.useCBoutGouge ? tooFarFrom(label, 'C bout width', 'channel width', channel.width) : tooLarge(label, 'channel width'), [plate]);
       // an edge leaving a corner from beyond the fluting edge has run across the corner, so far in that the gouge can't follow
       let across = flutingEdge && edges.some(e => e.takeoffs.some(q =>
         !isInsideCrossings(q.x, outlineCrossingsAtY(flutingEdge!.pieces, q.y)) && outlineDistanceAt(flutingEdge!.pieces, q) > 1e-6));
@@ -519,9 +520,9 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
       let [outerArcs, centerArcs, innerArcs] = edges.map(e => e.pieces?.arcs ?? []);
       let folded = [[outerArcs, centerArcs], [centerArcs, innerArcs], [outerArcs, innerArcs]].some(([a, b]) => a.some(x => b.some(y => isArcCrossing(x, y))));
       if (edges.some(e => e.crossed) || across || folded)
-        return buildMiss(`${label}: the channel runs so far into a corner that this gouge can't follow it, and the channel folds over itself. Bring the takeoffs back toward 0, or narrow the gouge.`, [plate]);
+        return buildMiss(forward ? takeoffTooFarBelowZero(label) : tooLarge(label, 'channel width'), [plate]);
       if (edges.some(e => !e.path))
-        return buildMiss(`${label}: the channel doesn't close into one loop at this width; it has eaten the neck. Narrow the gouge, bring the fluting edge in, or raise the neck's purfling radius.`, [plate]);
+        return buildMiss(tooLarge(label, 'channel width'), [plate]);
       let [outer, center, inner] = edges.map(e => e.path!);
       s[plate] = {
         outer, center, inner, centerPieces: edges[1].pieces!, sweep: calcChannelSweep(2 * w, channel.depth), cBoutSweep: calcChannelSweep(2 * wC, channel.depth),

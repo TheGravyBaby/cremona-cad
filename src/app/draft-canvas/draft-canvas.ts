@@ -41,7 +41,7 @@ import { LayerControlsComponent } from './layer-controls/layer-controls';
 import { EditMenuComponent } from './edit-menu/edit-menu';
 import { ToolPaletteComponent } from './tool-palette/tool-palette';
 import { TooltipDirective } from '../docs/tooltips';
-import { imageAlreadyPlaced, imageLinkFailed, imageResized } from '../docs/conditions';
+import { imageAlreadyPlaced, imageLinkFailed, imageResized } from '../docs/messages';
 import { IconDirective } from '../icons/icon.directive';
 
 type SvgGroup = d3.Selection<SVGGElement, unknown, null, undefined>;

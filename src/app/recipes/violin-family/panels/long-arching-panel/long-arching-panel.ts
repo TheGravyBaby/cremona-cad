@@ -23,6 +23,7 @@ import { familyStandards } from '../../violin-family-seed';
 import { renderFluting, solvedFluting } from '../fluting-panel/fluting-panel';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
+import { archKink, drawFirst, fillEveryField, needsAboveZero, outOfRange, ribHeightsTooFarApart, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The arch along the body. The channel is cut first, at the gouge's own section; the arch is then
 // run from its peak down into the channel's inner flank and stops where it meets it tangentially,
@@ -519,9 +520,10 @@ export function solveLongArching(p: ViolinFamilyParams, f?: FlutingSolve): LongA
   f ??= solvedFluting(p)
 
   solveSection(s.failures, 'Ribs', ['ribs'], () => {
-    if (!(a.ribHeightLower > 0 && a.ribHeightUpper > 0)) return buildMiss('Ribs: both rib heights need a value above 0.', ['ribs']);
+    if (!(a.ribHeightLower > 0)) return buildMiss(needsAboveZero('Ribs', 'lower rib height'), ['ribs']);
+    if (!(a.ribHeightUpper > 0)) return buildMiss(needsAboveZero('Ribs', 'upper rib height'), ['ribs']);
     s.ribs = solveRibTaper(p);
-    if (!s.ribs) return buildMiss(`Ribs: the ribs can taper by at most ${calcMaxRibTaper(p).toFixed(1)}mm over a body this long. Past that the rib line runs longer than the instrument itself.`, ['ribs']);
+    if (!s.ribs) return buildMiss(ribHeightsTooFarApart(calcMaxRibTaper(p)), ['ribs']);
     return null;
   });
 
@@ -530,24 +532,24 @@ export function solveLongArching(p: ViolinFamilyParams, f?: FlutingSolve): LongA
     let pa = a[plate];
     let arch = pa.long;
     solveSection(s.failures, label, [plate], () => {
-      if (!f[plate]) return buildMiss(`${label}: the fluting channel has to solve first.`, [plate]);
-      if (!(pa.thickness > 0)) return buildMiss(`${label}: the thickness needs a value above 0.`, [plate]);
-      if (!(arch.height > 0)) return buildMiss(`${label}: the arch height needs a value above 0.`, [plate]);
+      if (!f[plate]) return buildMiss(drawFirst(label, 'fluting'), [plate]);
+      if (!(pa.thickness > 0)) return buildMiss(needsAboveZero(label, 'thickness'), [plate]);
+      if (!(arch.height > 0)) return buildMiss(needsAboveZero(label, 'arch height'), [plate]);
       if (arch.type === 'spline') {
         // a cleared field reads as 0 against a range, so it is asked for first
-        if (![arch.peak, ...arch.points.flatMap(pt => [pt.t, pt.z])].every(Number.isFinite)) return buildMiss(`${label}: every point needs a position and a height.`, [plate]);
-        if (!(arch.peak >= 5 && arch.peak <= 95)) return buildMiss(`${label}: the peak has to sit between 5% and 95% of the length.`, [plate]);
+        if (![arch.peak, ...arch.points.flatMap(pt => [pt.t, pt.z])].every(Number.isFinite)) return buildMiss(fillEveryField(label), [plate]);
+        if (!(arch.peak >= 5 && arch.peak <= 95)) return buildMiss(outOfRange(label, 'peak', 5, 95, '%'), [plate]);
         for (let pt of arch.points) {
-          if (!(pt.t >= 1 && pt.t <= 99)) return buildMiss(`${label}: every point has to sit between 1% and 99% of the length.`, [plate]);
-          if (!(pt.z <= arch.height)) return buildMiss(`${label}: a point stands above the peak. The arch height is its ceiling.`, [plate]);
-          if (!(pt.z >= -pa.thickness)) return buildMiss(`${label}: a point dips deeper than the plate is thick.`, [plate]);
+          if (!(pt.t >= 1 && pt.t <= 99)) return buildMiss(outOfRange(label, "a point's position", 1, 99, '%'), [plate]);
+          if (!(pt.z <= arch.height)) return buildMiss(tooLarge(label, "a point's height", arch.height), [plate]);
+          if (!(pt.z >= -pa.thickness)) return buildMiss(tooSmall(label, "a point's height", -pa.thickness), [plate]);
         }
       }
       let solved = solveLongArch(p, calcLongArchCurve(arch), p.fluting![plate]);
-      if (!solved) return buildMiss(`${label}: the arch can't meet its channel. Lower the arch, or widen the gouge.`, [plate]);
+      if (!solved) return buildMiss(tooLarge(label, 'arch height'), [plate]);
       s[plate] = solved;
       for (let [end, where] of [[solved.takeoff, 'lower'], [solved.farTakeoff, 'upper']] as const) {
-        if (!end.tangent) s.failures.push(buildMiss(`${label}: the arch meets the channel at a corner at the ${where} end. Ease the point nearest that end.`, []));
+        if (!end.tangent) s.failures.push(buildMiss(archKink(label, where), []));
       }
       return null;
     });

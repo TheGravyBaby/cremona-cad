@@ -26,6 +26,7 @@ import { calcNeckTaper, calcScrollOnNeck, neckHalfWidthAt, renderNeckViews, solv
 import { defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
 import { calcPegboxCavity, pegboxWidthAt } from '../scroll-widths-panel/scroll-widths-panel';
 import { defineFingerboardInPlan, fingerboardRadiusAt, solveStringSetup } from '../string-setup-panel/string-setup-panel';
+import { blockOffRibs, drawFirst, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // A plate as shell elements for finite element analysis, tried out on localhost only, once the
 // plates are graduated: the wood each part is cut from, the mesh drawn over the plate in the
@@ -254,7 +255,7 @@ export class DevFemPanel extends PanelComponentBase implements OnInit {
     let built = this.violin ?? this.assembly ?? this.s;
     if (!built || built.failures.length) return;
     if (!(this.modes > 0)) {
-      reportFailures([buildMiss('Modes: the number of modes needs a value above 0.', ['mesh'])], 'Dev FEM');
+      reportFailures([buildMiss(needsAboveZero('CalculiX deck', 'modes'), ['mesh'])], 'Dev FEM');
       return;
     }
     let name = this.fileName.trim() || 'violin-family';
@@ -399,7 +400,8 @@ function pushWoodFailure(failures: FemFailure[], woods: Wood[]): void {
     let values = woods.flatMap(w => [w.density, w.stiffness]);
     let blank = buildBlankMiss('Wood', ['wood'], values);
     if (blank) return blank;
-    if (values.some(v => !(v > 0))) return buildMiss('Wood: the density and stiffness need values above 0.', ['wood']);
+    if (woods.some(w => !(w.density > 0))) return buildMiss(needsAboveZero('Wood', 'density'), ['wood']);
+    if (woods.some(w => !(w.stiffness > 0))) return buildMiss(needsAboveZero('Wood', 'stiffness'), ['wood']);
     return null;
   });
 }
@@ -419,7 +421,7 @@ function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: G
   solveSection(s.failures, 'Bass bar', ['bar'], () => {
     if (!bb) return null;
     if (!b?.lowerLeft || !b.lowerRight || !b.upperLeft || !b.upperRight || b.knots.length < 2 || b.failures.length) {
-      return buildMiss('Bass bar: the bar has to solve before it can be meshed; the top is meshed without it.', ['bar']);
+      return buildMiss(leftOutOfMesh('Bass bar', 'bass bar'), ['bar']);
     }
     foot = [
       new Pt((b.lowerLeft.x + b.lowerRight.x) / 2, (b.lowerLeft.y + b.lowerRight.y) / 2),
@@ -432,16 +434,16 @@ function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: G
     let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
     if (blank) return blank;
     let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
-    if (step < finest) return buildMiss(`Mesh: an element size under ${finest} mm is finer than a plate's modes need.`, ['mesh']);
+    if (step < finest) return buildMiss(tooSmall('Mesh', 'element size', finest), ['mesh']);
     let surface = solvedCrossArching(p)?.[plate];
     let field = solvedThicknessField(p, plate);
-    if (!surface || !field) return buildMiss(`Mesh: the ${plate} has no thickness readings yet; graduate it first.`, ['mesh']);
+    if (!surface || !field) return buildMiss(graduateFirst(plate), ['mesh']);
     let holes = plate === 'top' ? solvedGraduation(p)?.holes ?? [] : [];
     // the back is turned over, so the post's corners run round it the other way and still pair off with the top's
     let side = plate === 'back' ? -1 : 1;
     let hexagon = post ? Array.from({ length: 6 }, (_, k) => new Pt(side * (post.x + post.r * POST_HEXAGON * Math.cos(k * TURN.full / 6)), post.y + post.r * POST_HEXAGON * Math.sin(k * TURN.full / 6))) : null;
     let glued = garland ? buildGluedPlateMesh(surface.outline, holes, foot ? [foot] : [], step, step * HOLE_STEP_SHARE, garland, plate === 'back', hexagon) : null;
-    if (garland && !glued) return buildMiss('Mesh: the garland\'s linings and blocks don\'t close into one glued ground under the plate.', ['mesh']);
+    if (garland && !glued) return buildMiss(garlandOpen(), ['mesh']);
     let mesh = glued?.mesh ?? buildTriangleMesh(surface.outline, holes, foot ? [foot] : [], step, step * HOLE_STEP_SHARE);
     s.seat = glued?.seat ?? [];
     s.post = glued?.post ?? [];
@@ -482,7 +484,7 @@ function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: G
     if (bb && b && foot && mesh.lineNodes[0]?.length) pushBarWeb(s, mesh.lineNodes[0], foot[0], bb.width, makeMonotoneSpline(b.knots.map(k => k.bottom.y), b.knots.map(k => k.bottom.x)));
 
     if (mesh.lost.length) {
-      let miss = buildMiss('Mesh: the elements don\'t follow the edge at the marks; try a smaller element size.', ['mesh']);
+      let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
       miss.segments = mesh.lost;
       return miss;
     }
@@ -716,15 +718,15 @@ function solveFemGarland(p: ViolinFamilyParams, step: number): GarlandFemSolve {
     let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
     if (blank) return blank;
     let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
-    if (step < finest) return buildMiss(`Mesh: an element size under ${finest} mm is finer than a garland's modes need.`, ['mesh']);
+    if (step < finest) return buildMiss(tooSmall('Mesh', 'element size', finest), ['mesh']);
     let rib = solvedRibArcs(p), g = solvedGraduation(p);
     let ribPath = rib ? definePurflingPath(p, rib, 0) : null;
-    if (!ribPath || !g?.blocks || !g.lining) return buildMiss('Mesh: the blocks and linings have to solve on the graduation panel before the garland is meshed.', ['mesh']);
+    if (!ribPath || !g?.blocks || !g.lining) return buildMiss(drawFirst('Graduation', 'blocks and linings'), ['mesh']);
     let taper = p.arching ? solveRibTaper(p) : null;
-    if (!taper) return buildMiss('Mesh: the rib heights have to solve on the long arching panel before the garland is meshed.', ['mesh']);
+    if (!taper) return buildMiss(drawFirst('Long Arching', 'ribs'), ['mesh']);
     let liningHeight = gr.liningHeight;
     let ribHeight = Math.min(taper.zLower, taper.zUpper);
-    if (!(liningHeight > 0 && 2 * liningHeight < ribHeight)) return buildMiss('Mesh: the linings need a height above 0 and under half the ribs\', on the graduation panel.', ['mesh']);
+    if (!(liningHeight > 0 && 2 * liningHeight < ribHeight)) return buildMiss(outOfRange('Graduation', 'lining height', 0, ribHeight / 2, 'mm'), ['mesh']);
 
     // the rib line counterclockwise from its widest point on the right, which no block reaches
     let read = flattenPath(ribPath, RIB_READ)[0];
@@ -769,7 +771,7 @@ function solveFemGarland(p: ViolinFamilyParams, step: number): GarlandFemSolve {
       let mesh = buildTriangleMesh(edge.flatMap((q, i) => [q, ...added.filter(a => a.after === i).map(a => a.at)]), [], [], step, step, keep);
       let ring = mesh.loopNodes[0];
       if (mesh.lost.length || !ring.length) {
-        let miss = buildMiss('Mesh: a block\'s elements don\'t follow its edge at the marks; try a smaller element size.', ['mesh']);
+        let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
         miss.segments = mesh.lost;
         return miss;
       }
@@ -786,7 +788,7 @@ function solveFemGarland(p: ViolinFamilyParams, step: number): GarlandFemSolve {
       let last = first;
       for (; first >= 0 && glued[last % count]; last++) face.push(ring[(2 * last + 1) % ring.length], ring[(2 * last + 2) % ring.length]);
       if (first < 0 || last - first !== glued.filter(is => is).length) {
-        return buildMiss('Mesh: a block doesn\'t stand against the ribs along one face; resize it on the mould.', ['mesh'], mesh.nodes.slice(0, 1));
+        return buildMiss(blockOffRibs(), ['mesh'], mesh.nodes.slice(0, 1));
       }
       for (let [end, way] of [[2 * first, -1], [2 * last, 1]]) {
         let [rib, halfway, inner] = [0, way, 2 * way].map(k => ring[(end + k + ring.length) % ring.length]);
@@ -1011,14 +1013,14 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
     if (blank) return blank;
     let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
-    if (step < finest) return buildMiss(`Mesh: an element size under ${finest} mm is finer than a neck's modes need.`, ['mesh']);
-    if (!p.neck || !p.scroll || !p.stringSetup) return buildMiss('Mesh: the neck, the scroll and the string setup have to be drafted before the neck is meshed.', ['mesh']);
+    if (step < finest) return buildMiss(tooSmall('Mesh', 'element size', finest), ['mesh']);
+    if (!p.neck || !p.scroll || !p.stringSetup) return buildMiss(drawFirst('Mesh', 'neck, scroll and string setup'), ['mesh']);
     let setup = solveStringSetup(p)!;
     let n = setup.neck;
     let scroll = solveScroll(p);
     let boardEnd = setup.fingerboardEnd;
     if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.S0 || !scroll.nape || !scroll.F1 || !boardEnd || setup.failures.some(f => f.unsolved.includes('fingerboard'))) {
-      return buildMiss('Mesh: the neck with its heel, the scroll and the fingerboard have to solve before the neck is meshed.', ['mesh']);
+      return buildMiss(drawFirst('Mesh', 'neck, scroll and fingerboard'), ['mesh']);
     }
     let ss = p.stringSetup;
     let angle = p.neck.angle * TURN.degree;
@@ -1044,7 +1046,7 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let mesh = buildTriangleMesh(outline, [], [], step, step, [n.neckTop, root, boardFoot]);
     let ring = mesh.loopNodes[0];
     if (mesh.lost.length || !ring.length) {
-      let miss = buildMiss('Mesh: the neck\'s elements don\'t follow its edge at the marks; try a smaller element size.', ['mesh']);
+      let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
       miss.segments = mesh.lost;
       return miss;
     }
@@ -1202,7 +1204,7 @@ function solveFemViolin(p: ViolinFamilyParams, step: number, bar: boolean, post:
   };
   let stands = post && p.neck && p.stringSetup ? solveStringSetup(p)?.soundPost ?? null : null;
   solveSection(s.failures, 'Sound post', ['post'], () => {
-    return post && !stands ? buildMiss('Sound post: the post has to solve on the string setup before it can be meshed; the violin is built without it.', ['post']) : null;
+    return post && !stands ? buildMiss(leftOutOfMesh('Sound post', 'sound post'), ['post']) : null;
   });
   let garland = solvedFemGarland(p, step)!;
   let neck = solvedFemNeck(p, step)!;
