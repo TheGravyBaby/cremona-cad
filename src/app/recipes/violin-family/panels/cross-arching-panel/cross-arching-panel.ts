@@ -1029,7 +1029,7 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: Plat
 
     let g = p.fluting![plate];
     let gouge: SurfaceGouge = {
-      width: g.width, depth: g.depth, cBoutWidth: g.useCBoutGouge ? g.cBoutWidth : g.width,
+      width: g.width, depth: g.depth, cBoutWidth: g.cBoutWidth,
       lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y,
     };
     surface = {

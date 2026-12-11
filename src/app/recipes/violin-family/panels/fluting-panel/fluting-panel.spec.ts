@@ -74,7 +74,6 @@ describe('the fluting solve', () => {
     const g = { ...p.fluting!.top };
     expect(calcChannelHalfWidth(g.width, g.depth)).toBeGreaterThan(0);
     expect(g.cBoutWidth).toBeLessThan(g.width);
-    expect(g.useCBoutGouge).toBe(true);
     expect(p.fluting!.flutingEdge).toBeGreaterThan(0);
     expect(p.fluting!.back).toEqual(g);
 
@@ -171,7 +170,7 @@ describe('the channel', () => {
     expect(Math.hypot(g.width / 2, s.top!.sweep - g.depth)).toBeCloseTo(s.top!.sweep, 9);
 
     const one = seeded();
-    one.fluting!.top.useCBoutGouge = false;
+    one.fluting!.top.cBoutWidth = one.fluting!.top.width;
     const single = solveFluting(one)!.top!;
     expect(single.cBoutSweep).toBe(single.sweep);
     expect(single.innerEdgeOffset_cBout).toBe(single.innerEdgeOffset);
@@ -179,7 +178,7 @@ describe('the channel', () => {
 
   it('narrows through the waist with the second gouge, and nowhere else', () => {
     const one = seeded();
-    one.fluting!.top.useCBoutGouge = false;
+    one.fluting!.top.cBoutWidth = one.fluting!.top.width;
     const single = solveFluting(one)!.top!;
     const C0 = solveCorners(p)!.C0!;
     const waist = (d: string) => Math.min(...points(d).filter(q => Math.abs(q.y - C0.y) < 5).map(q => Math.abs(q.x)));
@@ -397,11 +396,11 @@ describe('what cannot be cut', () => {
     expect(s.back).not.toBeNull();
   });
 
-  it('fails the plate whose C bout channel no gouge cuts this deep, until that channel is turned off', () => {
+  it('fails the plate whose C bout channel no gouge cuts this deep, until it is widened', () => {
     const p = seeded();
     p.fluting!.back.cBoutWidth = p.fluting!.back.depth;
     expect(solveFluting(p)!.failures.map(f => f.unsolved)).toEqual([['back']]);
-    p.fluting!.back.useCBoutGouge = false;
+    p.fluting!.back.cBoutWidth = p.fluting!.back.width;
     expect(solveFluting(p)!.failures).toEqual([]);
   });
 

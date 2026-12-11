@@ -74,7 +74,7 @@ export class DevGraduationPanel extends PanelComponentBase implements OnDestroy 
   solve!: GraduationSolve;
   // the grid a Lay Grid lays on each plate; a layout is an action, not a saved setting
   spacing: Record<GraduationPlate, number> = { top: DEFAULT_SPACING, back: DEFAULT_SPACING };
-  // the plate being worked, the other folded to its summary, and the points picked on it
+  // the plate being worked, the other folded to its title, and the points picked on it
   active: GraduationPlate = 'top';
   selected: number[] = [];
   maps!: Record<GraduationPlate, PlateMap>;
@@ -296,21 +296,6 @@ export class DevGraduationPanel extends PanelComponentBase implements OnDestroy 
     }
   }
 
-  // what the pick holds: one point by number and place, several by count and spread
-  pickNote(): string {
-    let picked = this.picked;
-    if (picked.length === 1) return `Point ${this.selected[0] + 1} · x ${picked[0].x}, y ${picked[0].y} mm`;
-    let t = picked.map(pt => pt.thickness);
-    return `${picked.length} points · ${spread(t)} mm`;
-  }
-
-  // a folded plate's one line: how many points and their spread
-  summary(plate: GraduationPlate): string {
-    let pts = this.gr[plate].points;
-    if (!pts.length) return 'no points';
-    return `${pts.length} pts · ${spread(pts.map(pt => pt.thickness))} mm`;
-  }
-
   fill(thickness: number): string {
     return rampFill(thickness);
   }
@@ -447,11 +432,6 @@ function shade(hex: string, f: number): string {
 const renderDot = (at: Pt, fill: string, ring: string, r = 1.3) => (g: any): void => {
   g.append('circle').attr('data-decoration', '').attr('cx', at.x).attr('cy', at.y).attr('r', r)
     .attr('fill', fill).attr('stroke', ring).attr('stroke-width', 1).attr('vector-effect', 'non-scaling-stroke');
-};
-
-const spread = (values: number[]): string => {
-  let lo = Math.min(...values), hi = Math.max(...values);
-  return lo === hi ? lo.toFixed(1) : `${lo.toFixed(1)}–${hi.toFixed(1)}`;
 };
 
 // the back from outside, laid to the top's left, with the ribs' inner face on it

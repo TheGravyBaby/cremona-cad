@@ -7,7 +7,16 @@
             <span class="field-title">Fluting Edge</span>
             <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="fluting.flutingEdge" (input)="recordEditAndRedraw()" />
         </label>
+        <label class="field-cell">
+            <div class="toggle">
+                <input type="checkbox" [ngModel]="showTakeoffs" (ngModelChange)="setTakeoffs($event)" /><span>Takeoffs</span>
+            </div>
+        </label>
+        <button type="button" class="info-icon" (click)="showFieldHelp('takeoff')" title="More information"
+            aria-label="Information">ⓘ</button>
     </div>
+
+    @if (showTakeoffs) {
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Upper Takeoff</span>
@@ -32,6 +41,7 @@
                 aria-label="Lower C bout takeoff" (focus)="highlightPart('lowerCBout', pal.ink(0))" (blur)="clearHighlight()" [style.borderColor]="pal.ink(0)" />
         </label>
     </div>
+    }
 </section>
 
 <section class="ui-group">
@@ -53,17 +63,10 @@
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <div class="toggle">
-                <input type="checkbox" [(ngModel)]="fluting.top.useCBoutGouge" (change)="recordEditAndRedraw()" /><span>C Bout</span>
-            </div>
-        </label>
-        @if (fluting.top.useCBoutGouge) {
-        <label class="field-cell">
-            <span class="field-title">Width</span>
+            <span class="field-title">C Bout Width</span>
             <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.top.cBoutWidth" (input)="recordEditAndRedraw()"
                 [style.borderColor]="pal.ink(3)" />
         </label>
-        }
         <button type="button" class="info-icon" (click)="showFieldHelp('gougeCBout')" title="More information"
             aria-label="Information">ⓘ</button>
     </div>
@@ -88,17 +91,10 @@
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <div class="toggle">
-                <input type="checkbox" [(ngModel)]="fluting.back.useCBoutGouge" (change)="recordEditAndRedraw()" /><span>C Bout</span>
-            </div>
-        </label>
-        @if (fluting.back.useCBoutGouge) {
-        <label class="field-cell">
-            <span class="field-title">Width</span>
+            <span class="field-title">C Bout Width</span>
             <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.back.cBoutWidth" (input)="recordEditAndRedraw()"
                 [style.borderColor]="pal.ink(0)" />
         </label>
-        }
         <button type="button" class="info-icon" (click)="showFieldHelp('gougeCBout')" title="More information"
             aria-label="Information">ⓘ</button>
     </div>

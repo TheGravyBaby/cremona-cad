@@ -126,10 +126,16 @@ export const FIELD_HELP = {
       "By sliding the station height bar you can adjust which section of the cross arch you view on the canvas.\n\n" +
       "The cross arching on historical instruments rarely follows the same curve pattern all long the body. In order to accurately represent this, CremonaCad allows to you set the cross arching differently at different stations (heights) of the instrument. Click the 'Set Station at' to set unique curves at different heights along the body. CremonaCad will do its best to smoothly join these defined sections.",
   },
+  takeoff: {
+    title: "Channel Takeoffs",
+    text:
+      "In most cases you will not need to alter these values. The fluting channel bypasses the corners by 'taking off' from the the edge, and smoothly joining the channel accross the corner." +
+      "Sometimes, due to the shape of the corner in question, you may wish to take off a little close or a little farther from the corner. You can adjust the takeoff position using these values.",
+  },
   gougeCBout: {
     title: "C-Bout Channel",
     text:
-      "Usually the fluting channel narrows along the center bout.",
+      "The fluting channel narrows through the C bout, where the bouts' gouge is too wide to follow the waist's tighter curve. This is that narrower channel's width; set it equal to the channel width for one gouge all the way round.",
   },
   notches: {
     title: "Notch Toggle",

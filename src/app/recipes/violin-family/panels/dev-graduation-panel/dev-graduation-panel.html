@@ -44,7 +44,6 @@
             {{ scale.hi.toFixed(1) }}
         </span>
         } @else {
-        <span class="graduation-plate__summary">{{ summary(plate) }}</span>
         <svg icon="chevron-down" width="12" height="12" stroke-width="2.4"></svg>
         }
     </div>
@@ -100,7 +99,6 @@
     </div>
 
     @if (picked.length) {
-    <div class="station-note">{{ pickNote() }}</div>
     <div class="input-group basic-row field-row" role="group">
         @if (picked.length === 1) {
         <div class="field-cell field-cell--xy">

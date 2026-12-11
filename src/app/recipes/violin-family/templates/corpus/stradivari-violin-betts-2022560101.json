@@ -86,14 +86,12 @@
       "top": {
         "width": 11,
         "depth": 1,
-        "cBoutWidth": 7.5,
-        "useCBoutGouge": true
+        "cBoutWidth": 7.5
       },
       "back": {
         "width": 11,
         "depth": 1,
-        "cBoutWidth": 7.5,
-        "useCBoutGouge": true
+        "cBoutWidth": 7.5
       }
     },
     "fHoles": {

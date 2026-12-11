@@ -448,7 +448,8 @@
 .graduation-plate__title { cursor: pointer; }
 .graduation-plate__title:focus-visible { outline: 1px solid var(--ui-focus-border); outline-offset: 2px; }
 
-.graduation-plate__summary,
+.graduation-plate__title svg { margin-left: auto; }
+
 .graduation-scale {
   margin-left: auto;
   display: inline-flex;

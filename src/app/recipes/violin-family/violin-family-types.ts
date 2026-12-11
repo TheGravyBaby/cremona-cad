@@ -163,12 +163,11 @@ export interface TakeoffParams {
 
 // a channel is its width, chord to chord where the gouge enters the plate and comes back out, and
 // its depth at the trough; the gouge that cuts it follows from the two. A second, narrower channel
-// may take the waist, where the bouts' gouge can't follow the C bout's curve
+// takes the waist, where the bouts' gouge can't follow the C bout's curve
 export interface ChannelParams {
   width: number;
   depth: number;
   cBoutWidth: number;
-  useCBoutGouge: boolean;
 }
 
 // where the two f-holes sit on the top plate: the eyes first, everything else hung off them. Each

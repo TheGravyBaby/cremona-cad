@@ -274,7 +274,6 @@ function legacyFluting(c: any): FlutingParams {
     width: chord(g.sweepRadius, g.depth),
     depth: g.depth,
     cBoutWidth: chord(g.sweepRadius_cBout ?? g.sweepRadius, g.depth),
-    useCBoutGouge: g.sweepRadius_cBout != null,
   });
   return {
     flutingEdge: c.outerFlutingDepth,

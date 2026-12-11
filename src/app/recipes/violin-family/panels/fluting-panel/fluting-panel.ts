@@ -54,13 +54,27 @@ export class FlutingPanel extends PanelComponentBase<FlutingHighlightKey> {
     p.fluting = {
       flutingEdge: p.body.overhang * 0.5,
       takeoff: { upperBout: 0, upperCBout: 0, lowerBout: 0, lowerCBout: 0 },
-      top: { width, depth, cBoutWidth, useCBoutGouge: true },
-      back: { width, depth, cBoutWidth, useCBoutGouge: true },
+      top: { width, depth, cBoutWidth },
+      back: { width, depth, cBoutWidth },
     };
   }
 
   // what the last draw solved; the template's width readouts and reportSolveFailures() read it
   f!: FlutingSolve;
+
+  // most instruments leave every takeoff at 0, so the fields stay folded away until asked for or set
+  private takeoffsOpen = false;
+
+  protected get showTakeoffs(): boolean {
+    return this.takeoffsOpen || Object.values(this.params.fluting!.takeoff).some(t => t !== 0);
+  }
+
+  protected setTakeoffs(on: boolean): void {
+    this.takeoffsOpen = on;
+    if (on) return;
+    this.params.fluting!.takeoff = { upperBout: 0, upperCBout: 0, lowerBout: 0, lowerCBout: 0 };
+    this.recordEditAndRedraw();
+  }
 
   // the channel's width as a fraction of the body's lower bout width
   protected widthRatio(width: number): string {
@@ -493,13 +507,13 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
     let label = plate === 'top' ? 'Top plate' : 'Back plate';
     solveSection(s.failures, label, [plate], () => {
       let channel = f[plate];
-      let typed = [channel.width, channel.depth, ...(channel.useCBoutGouge ? [channel.cBoutWidth] : [])];
+      let typed = [channel.width, channel.depth, channel.cBoutWidth];
       if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField(label), [plate]);
       if (!(channel.width > 0)) return buildMiss(needsAboveZero(label, 'channel width'), [plate]);
       if (!(channel.depth > 0)) return buildMiss(needsAboveZero(label, 'channel depth'), [plate]);
       let w = calcChannelHalfWidth(channel.width, channel.depth);
       if (w <= 0) return buildMiss(tooLarge(label, 'channel depth', channel.width / 2), [plate]);
-      let wC = calcChannelHalfWidth(channel.useCBoutGouge ? channel.cBoutWidth : channel.width, channel.depth);
+      let wC = calcChannelHalfWidth(channel.cBoutWidth, channel.depth);
       if (wC <= 0) return buildMiss(tooSmall(label, 'C bout width', 2 * channel.depth), [plate]);
 
       let edge = f.flutingEdge;
@@ -512,7 +526,7 @@ export function solveFluting(p: ViolinFamilyParams): FlutingSolve | null {
       if (edges.some(e => !e.joined) && forward)
         return buildMiss(takeoffTooFarBelowZero(label), [plate]);
       if (edges.some(e => !e.joined))
-        return buildMiss(channel.useCBoutGouge ? tooFarFrom(label, 'C bout width', 'channel width', channel.width) : tooLarge(label, 'channel width'), [plate]);
+        return buildMiss(tooFarFrom(label, 'C bout width', 'channel width', channel.width), [plate]);
       // an edge leaving a corner from beyond the fluting edge has run across the corner, so far in that the gouge can't follow
       let across = flutingEdge && edges.some(e => e.takeoffs.some(q =>
         !isInsideCrossings(q.x, outlineCrossingsAtY(flutingEdge!.pieces, q.y)) && outlineDistanceAt(flutingEdge!.pieces, q) > 1e-6));
