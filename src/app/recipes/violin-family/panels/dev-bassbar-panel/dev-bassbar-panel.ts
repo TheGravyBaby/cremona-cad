@@ -183,9 +183,9 @@ export const renderBassBarSideProfile = (
   p: ViolinFamilyParams, a: LongArchingSolve, b: BassBarSolve, pal: PanelPalette, showGuides: boolean, highlight: BassBarHighlight | null,
 ) => (g: any, ui: any): void => {
   let { lowerLeft, upperLeft, lowerRight, upperRight } = b;
-  if (!a.ribs || !b.left || !b.right || !lowerLeft || !upperLeft || !lowerRight || !upperRight) return;
-  let isLeftOuter = Math.abs(lowerLeft.x + upperLeft.x) >= Math.abs(lowerRight.x + upperRight.x);
-  let [f, lower, upper] = isLeftOuter ? [b.left, lowerLeft, upperLeft] : [b.right, lowerRight, upperRight];
+  if (!a.ribs || !lowerLeft || !upperLeft || !lowerRight || !upperRight) return;
+  let [f, lower, upper] = isLeftFaceOuter(b) ? [b.left, lowerLeft, upperLeft] : [b.right, lowerRight, upperRight];
+  if (!f) return;
   let outerZ = a.ribs.zLower + p.arching!.top.thickness;
   // (z, s) along the face to the side view: s runs up the body by the bar's rise per millimetre
   let m: Matrix2D = [1, 0, 0, (upper.y - lower.y) / p.bassBar!.length, outerZ, lower.y];
@@ -208,8 +208,10 @@ export const renderBassBarSideProfile = (
 }
 
 // a later panel reads the bass bar by calling this; it returns and never writes to the params.
-// `step` is the spacing along the bar between surface reads: coarse on screen, fine for export
-export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | null {
+// `step` is the spacing along the bar between surface reads: coarse on screen, fine for export.
+// The screen draws only the face nearer the rib, so the other is read only with `bothFaces`, as a
+// toolpath round the bar wants
+export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false): BassBarSolve | null {
   if (!p.bassBar) return null;
   let bb = p.bassBar;
   let b: BassBarSolve = {
@@ -271,13 +273,14 @@ export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | nu
     let n = Math.max(1, Math.ceil(bb.length / step));
     for (let i = 0; i <= n; i++) b.bottom.push(new Pt(bottomZAt(bb.length * i / n), bb.length * i / n));
 
-    let { left, right } = solvedBassBarContact(p, b, surface, field, step);
-    b.left = buildBassBarFace(left, bottomZAt);
-    b.right = buildBassBarFace(right, bottomZAt);
+    let { left, right } = solvedBassBarContact(p, b, surface, field, step, bothFaces);
+    b.left = left && buildBassBarFace(left, bottomZAt);
+    b.right = right && buildBassBarFace(right, bottomZAt);
 
+    // the top falls away toward the rib, so the outer face is where the underside breaks through first
     let through = [
-      ...left.filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerLeft, along, q.y)),
-      ...right.filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerRight, along, q.y)),
+      ...(left ?? []).filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerLeft, along, q.y)),
+      ...(right ?? []).filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerRight, along, q.y)),
     ];
     if (through.length) return buildMiss(barTooShallow(), ['shape'], through);
     return null;
@@ -286,18 +289,27 @@ export function solveBassBar(p: ViolinFamilyParams, step = 5): BassBarSolve | nu
   return b;
 }
 
-// the inside of the top along the bar's two faces as held on the params, read first if an edit has
-// cleared it or it was last read at another step. A depth edit moves neither face, so it stands
-// through one: each read is slow, a few row solves
-function solvedBassBarContact(p: ViolinFamilyParams, b: BassBarSolve, surface: PlateSurface, field: ThicknessField, step: number): { step: number; left: Pt[]; right: Pt[] } {
+// the face nearer the rib, the one the side view shows: its centre stands further off the joint
+export function isLeftFaceOuter(b: BassBarSolve): boolean {
+  return Math.abs(b.lowerLeft!.x + b.upperLeft!.x) >= Math.abs(b.lowerRight!.x + b.upperRight!.x);
+}
+
+// the inside of the top along the bar's faces as held on the params, read first if an edit has
+// cleared it or it was last read at another step: the outer face always, the other with
+// `bothFaces`. A depth edit moves neither face, so it stands through one: each read is slow, a few
+// row solves
+function solvedBassBarContact(
+  p: ViolinFamilyParams, b: BassBarSolve, surface: PlateSurface, field: ThicknessField, step: number, bothFaces: boolean,
+): { step: number; left: Pt[] | null; right: Pt[] | null } {
   updateSolved(p);
   let held = p.solved!.bassBarContact;
-  if (held.solve === undefined || held.solve.step !== step) {
-    held.solve = {
-      step,
-      left: calcBassBarContact(surface, field, b.lowerLeft!, b.upperLeft!, step),
-      right: calcBassBarContact(surface, field, b.lowerRight!, b.upperRight!, step),
-    };
+  if (held.solve === undefined || held.solve.step !== step) held.solve = { step, left: null, right: null };
+  let isLeftOuter = isLeftFaceOuter(b);
+  if (!held.solve.left && (isLeftOuter || bothFaces)) {
+    held.solve.left = calcBassBarContact(surface, field, b.lowerLeft!, b.upperLeft!, step);
+  }
+  if (!held.solve.right && (!isLeftOuter || bothFaces)) {
+    held.solve.right = calcBassBarContact(surface, field, b.lowerRight!, b.upperRight!, step);
   }
   return held.solve;
 }

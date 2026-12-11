@@ -55,7 +55,7 @@ export interface ViolinFamilySolved {
   thicknessBandsTop: { solve: ThicknessBand[] | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   thicknessBandsBack: { solve: ThicknessBand[] | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   // the inside of the top along the bar's two faces, as (z, s), read `step` apart
-  bassBarContact: { solve: { step: number; left: Pt[]; right: Pt[] } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
+  bassBarContact: { solve: { step: number; left: Pt[] | null; right: Pt[] | null } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   // the mesh as last built and the options it was built with, as text; cleared, it is not built again until asked for
   femMesh: { solve: { options: string; mesh: FemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   // the garland as last built and the element size it was built at; cleared like the plate's mesh
@@ -473,6 +473,7 @@ export interface BassBarSolve {
   upperRight: Pt | null;
   lowerLeft: Pt | null;
   lowerRight: Pt | null;
+  // the face nearer the rib always, once the shape solves; the other only when asked for both
   left: BassBarFace | null;
   right: BassBarFace | null;
   // the underside as (z, s), lower end to upper. It runs straight across the bar, so both faces

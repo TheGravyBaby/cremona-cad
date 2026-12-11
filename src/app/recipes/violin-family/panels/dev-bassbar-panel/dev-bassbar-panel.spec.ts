@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { DevBassBarPanel, solveBassBar } from './dev-bassbar-panel';
+import { DevBassBarPanel, isLeftFaceOuter, solveBassBar } from './dev-bassbar-panel';
 import { DevGraduationPanel, gridPoints } from '../dev-graduation-panel/dev-graduation-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
@@ -64,8 +64,8 @@ describe('the bass bar', () => {
     const p = seeded();
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
     const read = (d: string) => d.slice(2).split(' L ').map(pair => pair.split(' ').map(Number));
-    const coarse = read(solveBassBar(p, 8)!.left!.edge);
-    const fine = read(solveBassBar(p, 1)!.left!.edge);
+    const coarse = read(solveBassBar(p, 8, true)!.left!.edge);
+    const fine = read(solveBassBar(p, 1, true)!.left!.edge);
     expect(fine.length).toBeGreaterThan(coarse.length);
     expect(fine[0][0]).toBeCloseTo(coarse[0][0], 6);
     expect(fine[fine.length - 1][0]).toBeCloseTo(coarse[coarse.length - 1][0], 6);
@@ -75,7 +75,7 @@ describe('the bass bar', () => {
     const p = seeded();
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
     const read = (d: string) => d.slice(2).split(' L ').map(pair => pair.split(' ').map(Number));
-    const b = solveBassBar(p)!;
+    const b = solveBassBar(p, 10, true)!;
     expect(b.failures).toEqual([]);
 
     for (const knot of b.knots) expect(knot.topZ - knot.bottom.x).toBeCloseTo(p.bassBar!.points[knot.source].h, 9);
@@ -102,14 +102,27 @@ describe('the bass bar', () => {
   it('follows the top when it is graduated again, however often it was read before', () => {
     const p = seeded();
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
-    const before = solveBassBar(p)!;
+    const before = solveBassBar(p, 10, true)!;
     p.graduation!.top.points.forEach(pt => pt.thickness = 4);
-    const after = solveBassBar(p)!;
+    const after = solveBassBar(p, 10, true)!;
     after.knots.forEach((knot, i) => {
       expect(knot.topZ).toBeLessThan(before.knots[i].topZ);
       expect(knot.topZ - knot.bottom.x).toBeCloseTo(before.knots[i].topZ - before.knots[i].bottom.x, 9);
     });
     expect(after.left!.edge).not.toBe(before.left!.edge);
+  });
+
+  it('reads only the face nearer the rib unless asked for both', () => {
+    const p = seeded();
+    p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
+    const one = solveBassBar(p)!;
+    const [outer, inner] = isLeftFaceOuter(one) ? [one.left, one.right] : [one.right, one.left];
+    expect(outer).not.toBeNull();
+    expect(inner).toBeNull();
+    const both = solveBassBar(p, 10, true)!;
+    expect(both.left).not.toBeNull();
+    expect(both.right).not.toBeNull();
+    expect((isLeftFaceOuter(both) ? both.left : both.right)!.edge).toBe(outer!.edge);
   });
 
   it('wants a point at each end before it carves the underside', () => {
@@ -126,7 +139,7 @@ describe('the bass bar', () => {
     const p = seeded();
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
     p.bassBar!.points.find(pt => pt.t === 0)!.h = -1;
-    const b = solveBassBar(p)!;
+    const b = solveBassBar(p, 10, true)!;
     expect(b.failures.length).toBe(1);
     expect(b.failures[0].points!.length).toBeGreaterThan(0);
     expect(b.left).not.toBeNull();
