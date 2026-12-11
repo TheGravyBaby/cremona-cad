@@ -1,7 +1,7 @@
 import { Component, Input, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
-import { clamp, cross3, dist, dot, pointInPolygon, pointOnCircle, signedArcSweep, signedPolygonArea, stepAlong3, subVec, subVec3, TURN, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
+import { cross3, dist, dot, lerpVec, pointInPolygon, pointOnCircle, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { makeMonotoneSpline, pointAtPolylineLength, polylineCumulativeLengths, polylineSlice, projectOntoPolyline } from '../../../../helpers/math/vibeMath';
 import { applyMatrix, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { flattenPath, heightFieldNormalAt } from '../../../../helpers/math/pathVibes';
@@ -22,9 +22,9 @@ import { definePurflingPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateCo
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { solvedRibArcs } from '../corners-panel/corners-panel';
 import { calcTopPlatePlacement, placeOnTopPlate, ribHeightAt, solveRibTaper } from '../long-arching-panel/long-arching-panel';
-import { calcNeckTaper, calcScrollOnNeck, neckHalfWidthAt, renderNeckViews, solveNeck } from '../neck-panel/neck-panel';
+import { calcScrollOnNeck, neckHalfWidthAt, renderNeckViews, solveNeck } from '../neck-panel/neck-panel';
 import { defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
-import { calcPegboxCavity, pegboxWidthAt } from '../scroll-widths-panel/scroll-widths-panel';
+import { calcPegboxCavity, calcScrollWidthStations, pegboxBackWidthAt, pegboxWidthAt, ScrollStation } from '../scroll-widths-panel/scroll-widths-panel';
 import { defineFingerboardInPlan, fingerboardRadiusAt, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { blockOffRibs, drawFirst, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
@@ -63,10 +63,17 @@ const RIB_JOINT_TURN = Math.PI / 3;
 // cove is read as
 const SIDE_READ = 0.25;
 const HEEL_CHORDS = 16;
-// nothing drafted says how the neck's back is rounded. Its section is taken as a round whose half
-// width falls away with depth below the fingerboard, to half the neck's at the back, which makes
-// it about 0.85 of the block it is carved from
-const NECK_ROUND = 0.75;
+// nothing drafted says how the neck's back is rounded. It is taken as a half round across the neck's
+// width at the fingerboard, stretched to the depth the side view gives it. Each node of the side
+// view is stood straight across, so the back keeps a hairline this share of the neck's half width:
+// with none at all the elements along it would have none either. Over the button the back is the
+// button's own width instead, closing with its cap to the tip, and the heel's sides run straight
+// down onto it; behind the pegbox, the pegbox's back, closing with the duck tail's round
+const NECK_SPINE_SHARE = 0.05;
+// a curve across the neck is read off at the depths the side's triangles put their nodes, so lines
+// are laid down the neck at these shares of its depth for every station to be read alike: every
+// fifteen degrees round the half round
+const NECK_ROWS = [0.26, 0.5, 0.71, 0.87, 0.97];
 // the sound post is meshed six-sided: a hexagon this much wider than the post has its section's area
 const POST_HEXAGON = Math.sqrt(TURN.full / (3 * Math.sqrt(3)));
 // how far the heel's flat end may stand off the neck block's curved face and still be glued to it,
@@ -972,25 +979,67 @@ export function solvedFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve
   return s;
 }
 
-// half the wood's width at a point of the neck's side view. Below the nut it is the neck's own
-// half width, rounded away with depth below the fingerboard; above it the pegbox's, read by
-// height off its front and never under its throat's; and within the volute's reach of the eye the
-// width at the first turn's bottom throughout, the eyes that stand out past it left off for the
-// little they weigh. The back's own widths are not followed
-export function femNeckHalfWidthAt(p: ViolinFamilyParams, n: NeckSolve, scroll: ScrollSolve, at: Pt): number {
-  let nk = p.neck!, widths = p.scroll!.widths;
-  let angle = nk.angle * TURN.degree;
+// half the wood's width at a point of the neck's side view: the section at the station square to the
+// fingerboard through the point, from its half width at the front to the back's. At the front it is
+// the neck's below the nut, and above it the pegbox's, read by height and never under its throat's.
+// At the back it is the spine's; over the button the button's own half width where the station
+// meets the back's face; and from the duck tail up the pegbox's back, by height. The section is the
+// half round up the neck and along the nape, turning to straight sides up the duck tail's round, so
+// the pegbox's back dives into the neck's round there, and up the heel's cove from the button's tip,
+// so the heel's sides run down onto the button's outline. It is as deep as the point's distance
+// from the side's front and on to its back, the heel's cove and foot and the button's face carried
+// on past the root: the foot runs square to the neck, so a depth taken along the station would jump
+// across it. Within the volute's reach of the eye it is the width at the first turn's bottom
+// throughout, the eyes that stand out past it left off for the little they weigh
+export function femNeckHalfWidthAt(p: ViolinFamilyParams, n: NeckSolve, scroll: ScrollSolve, side: FemNeckSide, at: Pt): number {
+  let widths = p.scroll!.widths;
+  let angle = p.neck!.angle * TURN.degree;
+  let up = vecAtAngle(angle + TURN.quarter);
   let off = subVec(at, n.neckTop!);
-  let x = dot(off, vecAtAngle(angle)), y = dot(off, vecAtAngle(angle + TURN.quarter));
-  if (y <= 0) {
-    let thickness = Math.min(nk.upperThickness - calcNeckTaper(p, n) * y, nk.lowerThickness);
-    let depth = clamp(-x / thickness, 0, 1);
-    return neckHalfWidthAt(p, n, at.y) * Math.sqrt(1 - NECK_ROUND * depth * depth);
-  }
+  let x = dot(off, vecAtAngle(angle)), y = dot(off, up);
   let eye = scroll.eye!;
   let reach = dist(pointOnCircle(scroll.S0!, scroll.S0!.start), eye);
-  if (Math.hypot(x - eye.x, y - eye.y) < reach) return widths.turn1Bottom / 2;
-  return Math.max(pegboxWidthAt(p, scroll, y), widths.throat) / 2;
+  if (y > 0 && Math.hypot(x - eye.x, y - eye.y) < reach) return widths.turn1Bottom / 2;
+
+  let half = y <= 0 ? neckHalfWidthAt(p, n, stepAlong(n.neckTop!, up, y).y) : Math.max(pegboxWidthAt(p, scroll, y), widths.throat) / 2;
+  let back = NECK_SPINE_SHARE * half;
+  // how far the section has turned from the half round to straight sides: the pegbox's, from the
+  // duck tail up its round, and the heel's, from the button's tip up the cove. A viol's back has no
+  // button
+  let straight = 0;
+  let duckTail = side.stations.find(st => st.key === 'duckTail')!;
+  let duckTailRadius = duckTail.width / 2;
+  if (y >= duckTail.at.y - duckTailRadius) {
+    back = Math.max(pegboxBackWidthAt(p, side.stations, y) / 2, back);
+    straight = Math.min((y - duckTail.at.y + duckTailRadius) / duckTailRadius, 1);
+  } else if (side.cap) {
+    // where the station meets the back's face, and where the cove leaves the neck's back, each
+    // from the cap's centre, so the tip is a radius on
+    let cap = side.cap;
+    let onFace = at.y - at.x * Math.tan(angle) - cap.y;
+    let coveStart = pointOnCircle(n.heel!, n.heel!.start);
+    let cove = coveStart.y - coveStart.x * Math.tan(angle) - cap.y;
+    if (onFace <= cap.r) back = Math.min(Math.max(onFace > 0 ? Math.sqrt(cap.r ** 2 - onFace ** 2) : cap.r, back), half);
+    straight = onFace <= cap.r ? 1 : onFace < cove ? (cove - onFace) / (cove - cap.r) : 0;
+  }
+  let depth = projectOntoPolyline(at, side.front, side.frontLengths).dist;
+  let through = depth + projectOntoPolyline(at, side.behind, side.behindLengths).dist;
+  let t = through > 1e-9 ? Math.min(depth / through, 1) : 0;
+  let round = Math.sqrt(Math.max(half ** 2 - (half ** 2 - back ** 2) * t * t, 0));
+  return round + (half + (back - half) * t - round) * straight;
+}
+
+// the neck's side view as its widths are read off it: `front` the neck's front from the root up to
+// the head's front, `behind` its back from the head down the heel and on along the button's face,
+// each open and with its lengths along it, the button's cap where the back has one, and the
+// scroll's width stations
+interface FemNeckSide {
+  front: Pt[];
+  frontLengths: number[];
+  behind: Pt[];
+  behindLengths: number[];
+  cap: Circle | null;
+  stations: ScrollStation[];
 }
 
 // where the wood stands across the neck at a half width: its two faces, the two faces of the
@@ -1033,7 +1082,9 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let backCum = polylineCumulativeLengths(back);
     let meets = projectOntoPolyline(front[front.length - 1], back, backCum).s;
     let onNeck = calcScrollOnNeck(p, n);
-    let head = [...front, ...polylineSlice(back, backCum, meets, backCum[backCum.length - 1]).slice(1)].map(q => applyMatrix(onNeck, q));
+    let headBack = polylineSlice(back, backCum, meets, backCum[backCum.length - 1]).slice(1).map(q => applyMatrix(onNeck, q));
+    let headFront = front.map(q => applyMatrix(onNeck, q));
+    let head = [...headFront, ...headBack];
     let sweep = signedArcSweep(n.heel);
     let heel = Array.from({ length: HEEL_CHORDS + 1 }, (_, k) => pointOnCircle(n.heel!, n.heel!.start + sweep * k / HEEL_CHORDS));
     let rootY = p.body.height - p.body.overhang - p.body.rib;
@@ -1041,9 +1092,23 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let root = new Pt(n.bottomFront.x + (n.neckTop.x - n.bottomFront.x) * rootShare, rootY);
     // a board that stops short of the root still gets a node to end on
     let boardFoot = boardEnd.y > root.y ? boardEnd : root;
-    let outline = [n.neckTop, ...head, ...heel, n.tip, new Pt(0, rootY), root, boardFoot]
+    // the rows run along the neck's straight back from the cove to a step short of the nape, and
+    // the back is stepped off between the same two ends, each kept as a node: rows stepped alike lie
+    // in a strip of near rectangles, which the triangulation keeps however close they lie. Where it
+    // drops one all the same, the neck is meshed without them
+    let up = vecAtAngle(angle + TURN.quarter);
+    let backFrom = heel[0], nape = headBack.at(-1)!;
+    let [fromAt, napeAt] = [backFrom, nape].map(q => dot(subVec(q, n.neckTop!), up));
+    let backTo = lerpVec(backFrom, nape, (napeAt - step - fromAt) / (napeAt - fromAt));
+    let guides = napeAt - fromAt < 3 * step ? [] : NECK_ROWS.map(t => [backFrom, backTo].map(q => {
+      let front = stepAlong(n.neckTop!, up, dot(subVec(q, n.neckTop!), up));
+      return lerpVec(front, q, t);
+    }));
+    let outline = [n.neckTop, ...head, ...(guides.length ? [backTo] : []), ...heel, n.tip, new Pt(0, rootY), root, boardFoot]
       .filter((q, k, all) => dist(q, all[(k + all.length - 1) % all.length]) > 1e-6);
-    let mesh = buildTriangleMesh(outline, [], [], step, step, [n.neckTop, root, boardFoot]);
+    let keep = [n.neckTop, root, boardFoot, ...(guides.length ? [backFrom, backTo] : [])];
+    let mesh = buildTriangleMesh(outline, [], guides, step, step, keep);
+    if (mesh.lost.length && guides.length) mesh = buildTriangleMesh(outline, [], [], step, step, keep);
     let ring = mesh.loopNodes[0];
     if (mesh.lost.length || !ring.length) {
       let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
@@ -1055,8 +1120,18 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     // every side node as a row across the neck: a corner at each half layer, a midside node at the
     // layers' faces alone
     let wall = p.scroll.wall;
+    let sideFront = [root, n.neckTop, ...headFront];
+    let sideBehind = [...headBack, ...heel, n.tip, new Pt(0, rootY - p.body.height)];
+    let side: FemNeckSide = {
+      front: sideFront,
+      frontLengths: polylineCumulativeLengths(sideFront),
+      behind: sideBehind,
+      behindLengths: polylineCumulativeLengths(sideBehind),
+      cap: solvedPlateContour(p)?.button?.cap ?? null,
+      stations: calcScrollWidthStations(p, scroll),
+    };
     let rows = mesh.nodes.map((q, i) => {
-      let across = calcNeckRow(femNeckHalfWidthAt(p, n, scroll, q), wall);
+      let across = calcNeckRow(femNeckHalfWidthAt(p, n, scroll, side, q), wall);
       let row: number[] = [];
       for (let k = 0; k < across.length; k += i < mesh.corners ? 1 : 2) {
         row[k] = s.nodes.length;
@@ -1067,7 +1142,6 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
 
     // the hollow is read in the scroll's own frame
     let cavity = calcPegboxCavity(p, scroll);
-    let up = vecAtAngle(angle + TURN.quarter);
     for (let tri of mesh.triangles) {
       let corners = tri.slice(0, 3), mids = tri.slice(3);
       let [a, b, c] = corners.map(i => mesh.nodes[i]);

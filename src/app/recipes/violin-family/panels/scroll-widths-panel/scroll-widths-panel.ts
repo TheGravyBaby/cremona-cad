@@ -516,6 +516,21 @@ export function pegboxWidthAt(p: ViolinFamilyParams, s: ScrollSolve, y: number):
   return nutWidth + (hipWidth - nutWidth) * (y - nutHeight) / (hipY - nutHeight);
 }
 
+// the pegbox's back seen from behind, its width by height: nothing below the duck tail, then the
+// duck tail's round, its straight up to the foot, where a foot wider than the round steps out to it,
+// and the straight slope from the foot to the poll, or to the crown on a back with no poll. Past
+// that it holds, the volute's widths going by distance along the path, not height. `sts` are
+// calcScrollWidthStations()
+export function pegboxBackWidthAt(p: ViolinFamilyParams, sts: ScrollStation[], y: number): number {
+  let r = calcDuckTailRadius(p);
+  let [duckTail, foot, top] = (['duckTail', 'foot', 'poll'] as const).map(key => sts.find(st => st.key === key) ?? sts.find(st => st.key === 'crown')!);
+  if (y < duckTail.at.y - r) return 0;
+  if (y < duckTail.at.y) return 2 * Math.sqrt(Math.max(r * r - (duckTail.at.y - y) ** 2, 0));
+  if (y < foot.at.y) return duckTail.width;
+  if (y < top.at.y) return foot.width + (top.width - foot.width) * (y - foot.at.y) / (top.at.y - foot.at.y);
+  return top.width;
+}
+
 function calcBackSlopeWidth(path: ScrollPath, at: number, footWidth: number, toWidth: number, startY: number, toY: number): number {
   return toY - startY > 1e-9 ? footWidth + (toWidth - footWidth) * (path.at(at).y - startY) / (toY - startY) : toWidth;
 }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { buildFemDeck, buildGarlandDeck, buildNeckDeck, calcWoodMaterial, DevFemPanel, isFemBuilt, isFemGarlandBuilt, isFemNeckBuilt, isFemViolinBuilt, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemViolin, buildViolinDeck } from './dev-fem-panel';
-import { solveNeck } from '../neck-panel/neck-panel';
+import { calcNeckTaper, neckHalfWidthAt, solveNeck } from '../neck-panel/neck-panel';
 import { TURN } from '../../../../helpers/math/simpleGeometry';
 import { DevBassBarPanel } from '../dev-bassbar-panel/dev-bassbar-panel';
 import { DevGraduationPanel, gridPoints, solveGraduation } from '../dev-graduation-panel/dev-graduation-panel';
@@ -419,6 +419,26 @@ describe('the neck, head and fingerboard as elements', () => {
     q.neck!.upperThickness += 2;
     q.neck!.lowerThickness += 2;
     expect(solvedFemNeck(q, step)!.neckVolume).toBeGreaterThan(s.neckVolume);
+  });
+
+  it('rounds the neck alike all along its straight back, the wood only narrowing as it goes deeper', () => {
+    const nt = n.neckTop!, taper = calcNeckTaper(p, n);
+    const normal = { x: Math.cos(angle), y: Math.sin(angle) }, up = { x: -Math.sin(angle), y: Math.cos(angle) };
+    const heelStart = { x: n.heel!.x + n.heel!.r * Math.cos(n.heel!.start), y: n.heel!.y + n.heel!.r * Math.sin(n.heel!.start) };
+    const heelAt = (heelStart.x - nt.x) * up.x + (heelStart.y - nt.y) * up.y;
+    // the middle half of the straight, clear of the cove and the nape
+    const halves = new Map<string, { t: number; share: number }>();
+    for (const q of [...new Set(s.wedges.flat())].map(i => s.nodes[i])) {
+      const y = (q.z - nt.x) * up.x + (q.y - nt.y) * up.y;
+      if (y < 0.75 * heelAt || y > 0.25 * heelAt) continue;
+      const t = -((q.z - nt.x) * normal.x + (q.y - nt.y) * normal.y) / (p.neck!.upperThickness - taper * y);
+      const share = Math.abs(q.x) / neckHalfWidthAt(p, n, nt.y + up.y * y);
+      const key = `${q.y.toFixed(6)} ${q.z.toFixed(6)}`;
+      if (!halves.has(key) || halves.get(key)!.share < share) halves.set(key, { t, share });
+    }
+    const byDepth = [...halves.values()].sort((a, b) => a.t - b.t);
+    expect(byDepth.length).toBeGreaterThan(20);
+    for (let i = 1; i < byDepth.length; i++) expect(byDepth[i].share).toBeLessThanOrEqual(byDepth[i - 1].share + 1e-3);
   });
 
   it('takes the whole volute as wide as its first turn\'s bottom, the eyes left off', () => {
