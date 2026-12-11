@@ -11,9 +11,13 @@ import { solveStringSetup } from '../panels/string-setup-panel/string-setup-pane
 import { VIOLIN_FAMILY_PANEL_IDS } from '../violin-family-types';
 import { normalizeViolinFamilyRecipe, recipeFormat } from './violin-family-normalizer';
 import amati from './fixtures/0.9.0/amati-violin-brookings-2022560097.json';
+import amati0902 from './fixtures/0.9.0.2/amati-violin-brookings-2022560097.json';
+import { solveFluting } from '../panels/fluting-panel/fluting-panel';
 
 // A file as 0.9.0 wrote it: that release's served Amati. The Ceruti files have their own spec
 const file090 = (): any => JSON.parse(JSON.stringify(amati));
+// A file as 0.9.0.2 wrote it: the Amati that release served, under the version it stamped on a save
+const file0902 = (): any => JSON.parse(JSON.stringify(amati0902));
 
 describe('a 0.9.0 file', () => {
   it('is recognised by its version, and solves at every stage the release changed', () => {
@@ -83,5 +87,32 @@ describe('a 0.9.0 file', () => {
     const file = file090();
     normalizeViolinFamilyRecipe(file);
     expect(file).toEqual(file090());
+  });
+});
+
+describe('a 0.9.0.2 file', () => {
+  it('is recognised by its version, and its channels solve', () => {
+    expect(recipeFormat(amati0902)).toBe('0.9.0.1');
+    const p = normalizeViolinFamilyRecipe(file0902())!.params;
+    expect(solveFluting(p)!.failures.map(f => f.message)).toEqual([]);
+    expect(p.fluting).not.toHaveProperty('cornerGouge');
+  });
+
+  it('takes 0 for every takeoff it has no number for, and keeps the ones it has', () => {
+    const file = file0902();
+    file.params.fluting.takeoff = { upperBout: null, upperCBout: 4 };
+    expect(normalizeViolinFamilyRecipe(file)!.params.fluting!.takeoff).toEqual({ upperBout: 0, upperCBout: 4, lowerBout: 0, lowerCBout: 0 });
+  });
+
+  it('is left alone once it is in this release\'s shape', () => {
+    const once = normalizeViolinFamilyRecipe(file0902())!;
+    once.params.fluting!.takeoff.lowerBout = -2;
+    expect(normalizeViolinFamilyRecipe(JSON.parse(JSON.stringify(once)))).toEqual(JSON.parse(JSON.stringify(once)));
+  });
+
+  it('is not written on by the step', () => {
+    const file = file0902();
+    normalizeViolinFamilyRecipe(file);
+    expect(file).toEqual(file0902());
   });
 });

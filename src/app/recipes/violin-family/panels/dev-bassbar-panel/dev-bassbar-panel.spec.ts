@@ -119,7 +119,7 @@ describe('the bass bar', () => {
     const [outer, inner] = isLeftFaceOuter(one) ? [one.left, one.right] : [one.right, one.left];
     expect(outer).not.toBeNull();
     expect(inner).toBeNull();
-    const both = solveBassBar(p, 10, true)!;
+    const both = solveBassBar(p, 20, true)!;
     expect(both.left).not.toBeNull();
     expect(both.right).not.toBeNull();
     expect((isLeftFaceOuter(both) ? both.left : both.right)!.edge).toBe(outer!.edge);

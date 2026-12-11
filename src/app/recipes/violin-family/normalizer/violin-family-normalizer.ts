@@ -19,7 +19,8 @@ interface RecipeFormat {
 const FORMATS: RecipeFormat[] = [
   { name: 'legacy-ceruti', recognises: isLegacyCeruti, upgrade: fromLegacyCeruti },
   { name: '0.9.0', recognises: file => file?.recipeName === VIOLIN_FAMILY_RECIPE_NAME && compareVersions(String(file.version ?? 0), '0.9.0.1') < 0, upgrade: from090 },
-  { name: '0.9.0.1', recognises: file => file?.recipeName === VIOLIN_FAMILY_RECIPE_NAME, upgrade: file => file },
+  { name: '0.9.0.1', recognises: file => file?.recipeName === VIOLIN_FAMILY_RECIPE_NAME && compareVersions(String(file.version ?? 0), '0.9.0.3') < 0, upgrade: from0901 },
+  { name: '0.9.0.3', recognises: file => file?.recipeName === VIOLIN_FAMILY_RECIPE_NAME, upgrade: file => file },
 ];
 
 export function recipeFormat(file: unknown): string | null {
@@ -68,6 +69,17 @@ function from090(file: any): any {
   let t = file.toolboxState;
   if (t) next.toolboxState = { ...t, layers: t.layers?.map(foldCenterBoutScope), shapes: t.shapes?.map(foldCenterBoutScope) };
   return next;
+}
+
+// 0.9.0.1 to 0.9.0.3. The channel's takeoffs arrived, each 0, where every corner begins, wherever the
+// file has none; the corner gouge went
+function from0901(file: any): any {
+  let f = file.params?.fluting;
+  if (!f) return file;
+  let { cornerGouge, ...kept } = f;
+  let t = f.takeoff;
+  let takeoff = { upperBout: t?.upperBout ?? 0, upperCBout: t?.upperCBout ?? 0, lowerBout: t?.lowerBout ?? 0, lowerCBout: t?.lowerCBout ?? 0 };
+  return { ...file, params: { ...file.params, fluting: { ...kept, takeoff } } };
 }
 
 // an image or layer listed for the Center Bout panel is listed for Main Bouts, where the same
