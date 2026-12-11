@@ -36,14 +36,17 @@ const FLAT_AREA = 1e-4;
 // element edges must follow (a stiffener's foot). The loops and lines are stepped off evenly, the
 // outline and lines at `step` and the holes at `holeStep`; a triangular lattice fills between; a
 // Delaunay triangulation joins the lot, and the triangles off the region are dropped. `keep` names
-// points of the outline that stay nodes however close they stand to a corner or to one another
-export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], step: number, holeStep = step, keep: Pt[] = []): TriangleMesh {
+// points of the outline that stay nodes however close they stand to a corner or to one another.
+// `stepped` are lines too, their nodes taken as given, so lines close beside each other can be
+// stepped off alike
+export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], step: number, holeStep = step, keep: Pt[] = [], stepped: Pt[][] = []): TriangleMesh {
   outer = openLoop(outer);
   holes = holes.map(openLoop);
   let chains: { nodes: Pt[]; closed: boolean }[] = [
     { nodes: stepAlongLoop(outer, step, keep), closed: true },
     ...holes.map(hole => ({ nodes: stepAlongLoop(hole, holeStep), closed: true })),
     ...lines.map(line => ({ nodes: stepAlongLine(line, step), closed: false })),
+    ...stepped.map(line => ({ nodes: line, closed: false })),
   ];
   let pts: Pt[] = chains.flatMap(c => c.nodes);
   let chainStart: number[] = [];
@@ -52,7 +55,7 @@ export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], ste
   let guards = [
     { idx: buildPolylineIndex([...outer, outer[0]]), clear: EDGE_CLEARANCE * step },
     ...holes.map(hole => ({ idx: buildPolylineIndex([...hole, hole[0]]), clear: EDGE_CLEARANCE * holeStep })),
-    ...lines.map(line => ({ idx: buildPolylineIndex(line), clear: EDGE_CLEARANCE * step })),
+    ...[...lines, ...stepped].map(line => ({ idx: buildPolylineIndex(line), clear: EDGE_CLEARANCE * step })),
   ];
   let minX = Math.min(...outer.map(q => q.x)), maxX = Math.max(...outer.map(q => q.x));
   let minY = Math.min(...outer.map(q => q.y)), maxY = Math.max(...outer.map(q => q.y));

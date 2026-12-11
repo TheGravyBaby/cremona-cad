@@ -591,6 +591,21 @@ export function calcScrollPathStretches(p: ViolinFamilyParams, s: ScrollSolve): 
   };
 }
 
+// the path read off at most `step` apart from its start in to the eye, each point with the back's
+// full width there, for what models the head solid to read the volute's turns off. `volute` is the
+// first point at or past the poll, or past the crown on a back with no poll: from there in the
+// widths are the volute's
+export type ScrollPathWidths = { pts: Pt[]; widths: number[]; volute: number };
+
+export function calcScrollPathWidths(p: ViolinFamilyParams, s: ScrollSolve, step: number): ScrollPathWidths {
+  let path = buildScrollPath(p, s);
+  let width = buildPathWidth(p, path);
+  let count = Math.max(1, Math.ceil(path.length / step));
+  let along = Array.from({ length: count + 1 }, (_, k) => path.length * k / count);
+  let from = path.poll ?? path.crown;
+  return { pts: along.map(at => path.at(at)), widths: along.map(width), volute: along.findIndex(at => at >= from - 1e-9) };
+}
+
 // the back unrolled into a strip, the duck tail to the bottom of the second turn: up the strip is
 // distance along the side profile, across it the back's width there, so laid on the carved back it
 // bends back into place and the maker draws round it. Below the path's start it is the duck tail's

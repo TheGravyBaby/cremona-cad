@@ -441,17 +441,23 @@ describe('the neck, head and fingerboard as elements', () => {
     for (let i = 1; i < byDepth.length; i++) expect(byDepth[i].share).toBeLessThanOrEqual(byDepth[i - 1].share + 1e-3);
   });
 
-  it('takes the whole volute as wide as its first turn\'s bottom, the eyes left off', () => {
-    const widest = (params: ViolinFamilyParams): number => {
-      const head = solvedFemNeck(params, step)!.nodes.filter(q => q.y > n.neckTop!.y + p.scroll!.eye.y - p.scroll!.eye.r);
-      return 2 * Math.max(...head.map(q => q.x));
+  it('stands each turn of the volute out to its own width, the eye\'s across the eye and the crown\'s over the top', () => {
+    const up = { x: -Math.sin(angle), y: Math.cos(angle) };
+    const height = (q: { y: number; z: number }): number => (q.z - n.neckTop!.x) * up.x + (q.y - n.neckTop!.y) * up.y;
+    const widest = (params: ViolinFamilyParams): number => 2 * Math.max(...solvedFemNeck(params, step)!.nodes.map(q => q.x));
+    const top = (params: ViolinFamilyParams): number => {
+      const nodes = solvedFemNeck(params, step)!.nodes;
+      const highest = Math.max(...nodes.map(height));
+      return 2 * Math.max(...nodes.filter(q => height(q) > highest - 1e-9).map(q => q.x));
     };
-    expect(widest(p)).toBeCloseTo(p.scroll!.widths.turn1Bottom, 9);
+    expect(widest(p)).toBeCloseTo(p.scroll!.widths.eye, 9);
     const q = seeded();
     q.scroll!.widths.eye += 6;
-    expect(widest(q)).toBeCloseTo(widest(p), 9);
-    q.scroll!.widths.turn1Bottom += 4;
-    expect(widest(q)).toBeCloseTo(widest(p) + 4, 9);
+    expect(widest(q)).toBeCloseTo(widest(p) + 6, 9);
+    const r = seeded();
+    r.scroll!.widths.crown += 4;
+    expect(top(r) - top(p)).toBeGreaterThan(3);
+    expect(top(r) - top(p)).toBeLessThanOrEqual(4 + 1e-9);
   });
 
   it('keeps a built neck through a wood edit, and no longer once the neck, scroll or board moves', () => {
