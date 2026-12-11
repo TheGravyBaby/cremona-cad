@@ -28,7 +28,7 @@ import { solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel
 import { defineChannelLoop } from '../fluting-panel/fluting-panel';
 import { calcBodyLandmarks, loopHalfChordAtY, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
 import { MouldPanel, solveMould } from '../mould-panel/mould-panel';
-import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, tooFarBelowZero, tooLarge } from '../../../../docs/messages';
+import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, pickOffBoundary, pickTooClose, tooFarBelowZero, tooLarge } from '../../../../docs/messages';
 
 // Graduation, tried out on localhost only and carried without promise of support. The readings on
 // `p.graduation` are treated as a surveyor treats spot heights: a thin-plate spline is fitted through
@@ -44,8 +44,8 @@ export const GRADUATION_PLATES = ['top', 'back'] as const;
 export type GraduationPlate = typeof GRADUATION_PLATES[number];
 
 const DEFAULT_SPACING = 40;
-// how near an added point may come to one already placed: the dot and its thickness label
-const POINT_CLEARANCE = 40;
+// how near an added point may come to one already placed
+const POINT_CLEARANCE = 10;
 // how long a spacing waits to be laid as a grid, so a grid isn't laid at each digit typed
 const EDIT_DEBOUNCE_MS = 500;
 // how long the map's solve waits after the last draw that left it unsolved
@@ -107,11 +107,13 @@ export class DevGraduationPanel extends PanelComponentBase implements OnDestroy 
   }
 
   // the linings by size class, the gouge held off them by two rib thicknesses, the f-hole thickness
-  // at the top's edge thickness, and no readings: the user lays or picks their own
+  // at the top's edge thickness, and both plates laid out in zones
   static seed(p: ViolinFamilyParams): void {
     if (p.graduation || !p.plateContour) return;
     let { lining, liningHeight } = familyStandards(p.body.height);
     p.graduation = { lining, liningHeight, edgeInset: 2, blockMargin: 0, fHoleThickness: edgeThicknessOf(p, 'top'), top: { points: [] }, back: { points: [] } };
+    // the zones are placed off the boundary, which solves from the stage just written
+    for (let plate of GRADUATION_PLATES) p.graduation[plate].points = zonePoints(p, plate);
   }
 
   ngOnDestroy(): void {
@@ -122,8 +124,8 @@ export class DevGraduationPanel extends PanelComponentBase implements OnDestroy 
   }
 
   // the next click on the canvas becomes a point, if it lands inside the plate's boundary, and
-  // mirrored, its twin across the joint too; the point is previewed under the pointer, and Escape
-  // or the same button again calls it off
+  // mirrored, its twin across the joint too; a click that can't take one says why and ends the
+  // pick. The point is previewed under the pointer, and Escape or the same button again calls it off
   pickByClick(mirror = false): void {
     if (this.pickTool) {
       this.tools.selectTool(null);
@@ -131,25 +133,32 @@ export class DevGraduationPanel extends PanelComponentBase implements OnDestroy 
     }
     this.pickMirror = mirror;
     let plate = this.active;
-    let valid = (pt: Pt): boolean => {
+    let refusal = (pt: Pt): 'off' | 'close' | null => {
       let ground = this.solve.ground;
       let at = this.toPlate(pt, plate);
       if (mirror && Math.abs(at.x) < POINT_CLEARANCE / 2) at = new Pt(0, at.y);
-      if (!ground || !pointInPolygon(at, ground.loop)) return false;
+      if (!ground || !pointInPolygon(at, ground.loop)) return 'off';
       let pts = this.gr[plate].points;
-      return isPointClear(pts, at) && (at.x === 0 || !mirror || isPointClear(pts, new Pt(-at.x, at.y)));
+      let clear = isPointClear(pts, at) && (at.x === 0 || !mirror || isPointClear(pts, new Pt(-at.x, at.y)));
+      return clear ? null : 'close';
     };
     let joint = mirror ? PLATE_DX[plate](this.params) : null;
-    this.pickTool = new PickPointTool(this.pal.ink(4), joint, valid, pt => {
+    this.pickTool = new PickPointTool(this.pal.ink(4), joint, pt => refusal(pt) === null, pt => {
       let at = this.toPlate(pt, plate);
       let x = round(at.x), y = round(at.y), thickness = edgeThicknessOf(this.params, plate);
       // a mirrored click too near the joint for two points is taken onto it, its own twin
       if (mirror && Math.abs(x) < POINT_CLEARANCE / 2) x = 0;
       let xs = mirror && x !== 0 ? [x, -x] : [x];
-      for (let px of xs) this.points.push({ x: px, y, thickness });
-      this.selected = xs.map((_, i) => this.points.length - xs.length + i);
+      // the plate the pick began on, even if the other has been opened since
+      let pts = this.gr[plate].points;
+      for (let px of xs) pts.push({ x: px, y, thickness });
+      if (plate === this.active) this.selected = xs.map((_, i) => pts.length - xs.length + i);
       this.tools.selectTool(null);
       this.recordEditAndRedraw();
+    }, pt => {
+      if (refusal(pt) === 'off') pickOffBoundary();
+      else pickTooClose(POINT_CLEARANCE);
+      this.tools.selectTool(null);
     }, () => this.tools.selectTool(null));
     this.tools.selectTool(this.pickTool);
   }
@@ -343,7 +352,7 @@ export class DevGraduationPanel extends PanelComponentBase implements OnDestroy 
   }
 }
 
-// one click, unsnapped, handed back as a point; the point marked under the pointer, and across
+// one click, unsnapped, handed back as a point or refused; the point marked under the pointer, and across
 // the joint at `mirrorX` when mirrored, solid where the click would land and dashed where it would not
 class PickPointTool implements DraftTool {
   readonly id = 'graduation-pick';
@@ -357,11 +366,13 @@ class PickPointTool implements DraftTool {
     private mirrorX: number | null,
     private valid: (pt: Pt) => boolean,
     private placed: (pt: Pt) => void,
+    private refused: (pt: Pt) => void,
     private cancelled: () => void,
   ) {}
 
   onPointerDown(pt: Pt): void {
     if (this.valid(pt)) this.placed(pt);
+    else this.refused(pt);
   }
 
   onPointerMove(pt: Pt, host: DraftToolHost): void {
@@ -377,16 +388,16 @@ class PickPointTool implements DraftTool {
     return true;
   }
 
-  renderPreview(_gRoot: any, gUI: any): void {
+  renderPreview(gRoot: any): void {
     let hover = this.hover;
     if (!hover) return;
     let ok = this.valid(hover);
     let marks = this.mirrorX === null ? [hover] : [hover, new Pt(2 * this.mirrorX - hover.x, hover.y)];
     for (let at of marks) {
-      gUI.append('circle').attr('cx', at.x).attr('cy', at.y).attr('r', 4).attr('fill', 'none').attr('stroke', this.ink)
+      gRoot.append('circle').attr('cx', at.x).attr('cy', at.y).attr('r', 4).attr('fill', 'none').attr('stroke', this.ink)
         .attr('stroke-width', 1).attr('stroke-dasharray', ok ? null : '3 3').attr('opacity', ok ? 0.8 : 0.4).attr('vector-effect', 'non-scaling-stroke');
       for (let [dx, dy] of [[1, 0], [0, 1]]) {
-        gUI.append('line').attr('x1', at.x - 2 * dx).attr('y1', at.y - 2 * dy).attr('x2', at.x + 2 * dx).attr('y2', at.y + 2 * dy)
+        gRoot.append('line').attr('x1', at.x - 2 * dx).attr('y1', at.y - 2 * dy).attr('x2', at.x + 2 * dx).attr('y2', at.y + 2 * dy)
           .attr('stroke', this.ink).attr('stroke-width', 1).attr('vector-effect', 'non-scaling-stroke');
       }
     }
@@ -508,7 +519,7 @@ export function calcClearSpot(ground: GraduationGround, points: GraduationPoint[
     }
   }
   spots.sort((a, b) => Math.hypot(a.x, a.y - from.y) - Math.hypot(b.x, b.y - from.y));
-  return spots.find(at => pointInPolygon(at, loop) && isPointClear(points, at)) ?? null;
+  return spots.find(at => isPointClear(points, at) && pointInPolygon(at, loop)) ?? null;
 }
 
 // the zones a luthier graduates by, as the fewest points that draw them: an island on the joint

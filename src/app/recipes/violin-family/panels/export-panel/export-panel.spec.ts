@@ -654,7 +654,7 @@ describe('the fingerboard solid', () => {
 // reached has no page and no row, a figure on a dimension is what its arrows measure, and a height
 // is the solved surface's, not a number retyped.
 
-const heading = { title: 'test-violin', description: 'a test', note: 'at full size' };
+const heading = { title: 'test-violin', description: 'a test', date: '2026-01-01', version: '0.0.0' };
 const schematicPage = (p: ViolinFamilyParams, name: SchematicPageName): SheetPageSpec | undefined => buildSchematicPages(p).find(page => page.name === name)?.spec;
 const pageViews = (spec: SheetPageSpec, scale = 1): SheetView[] =>
   spec.columns.flatMap(column => column.blocks).flatMap(block => 'view' in block ? [typeof block.view === 'function' ? block.view(scale) : block.view] : []);
@@ -907,7 +907,7 @@ describe('the schematic\'s sections', () => {
 });
 
 describe('the scaled drawings', () => {
-  it('print the plan sheets a page each and the rest packed after them, every page the one paper and numbered', () => {
+  it('print the plan sheets a page each and the rest packed after them, every page the one paper', () => {
     const p = holed();
     const snapshot = JSON.stringify(p);
     const pages = buildScaledDrawings(p, heading);
@@ -915,11 +915,10 @@ describe('the scaled drawings', () => {
     expect(pages).toHaveLength(4);
     const papers = new Set(pages.map(page => [page.width, page.height].sort((a, b) => a - b).join('x')));
     expect(papers.size).toBe(1);
-    pages.forEach((page, i) => {
+    pages.forEach(page => {
       const texts = page.texts.map(t => t.text);
-      expect(texts).toContain(`${i + 1} / ${pages.length}`);
       expect(texts).toContain(heading.title);
-      expect(texts).toContain(heading.note);
+      expect(texts).toContain('1:1');
       expect(JSON.stringify(page)).not.toMatch(/NaN|Infinity|undefined/);
     });
     expect(JSON.stringify(p)).toBe(snapshot);
@@ -942,9 +941,9 @@ describe('previewing a document', () => {
     const drawn = recordLayers(emitted[0]);
     expect(drawn.countByTag['text'] ?? 0).toBeGreaterThan(pages.length);
     expect(drawn.paths.join('')).not.toMatch(/NaN|Infinity/);
-    // drawn as any sheet is, in line on the canvas: nothing filled but an arrowhead
+    // drawn as any sheet is, in line on the canvas: nothing filled but an arrowhead or the wordmark's letters
     const filled = drawn.elements.filter(el => el.tag === 'path' && el.attrs['fill'] !== 'none').map(el => pathsBounds([String(el.attrs['d'])]));
-    for (const b of filled) expect(Math.max(b.width, b.height)).toBeLessThan(5);
+    for (const b of filled) expect(Math.min(b.width, b.height)).toBeLessThan(8);
     const boxes = drawn.paths.map(d => pathsBounds([d]));
     for (const page of pages) expect(boxes.some(b => Math.abs(b.width - page.width) < 1 && Math.abs(b.height - page.height) < 1)).toBe(true);
   });

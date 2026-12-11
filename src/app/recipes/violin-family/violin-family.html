@@ -230,6 +230,7 @@
             [flags]="viewFlags"
             [fileName]="d.fileName"
             [description]="d.description ?? ''"
+            [source]="d.source ?? ''"
             (drawn)="draftChange.emit($event)"
             (saveRecipe)="saveToDisk()">
         </app-vf-export-panel>

@@ -486,10 +486,11 @@ export class DraftCanvasComponent implements AfterViewInit, OnDestroy {
     // Candidates are only ever read from resolveToolPoint() and (on-demand, via
     // refreshSnapIndex()) an in-progress endpoint-drag — both no-ops the rest of the time
     // (e.g. while editing a selected shape's properties in Select mode, or typing into the
-    // inline text editor, which also leaves the Text tool "active" without needing snapping)
-    // — so skip the rebuild until something actually needs it. `snapDirty` stays set, so the
-    // next thing that does need it still rebuilds first.
-    if ((this.activeTool || this.dragEndpoint) && !this.editingTextShapeId) this.refreshSnapIndex();
+    // inline text editor, which also leaves the Text tool "active" without needing snapping, or a
+    // tool that disables snapping) — so skip the rebuild until something actually needs it.
+    // `snapDirty` stays set, so the next thing that does need it still rebuilds first.
+    const toolSnaps = !!this.activeTool && !this.activeTool.disableSnapping;
+    if ((toolSnaps || this.dragEndpoint) && !this.editingTextShapeId) this.refreshSnapIndex();
 
     this.activeTool?.renderPreview(overlay.g, overlay.ui, this.pxPerMm);
     if ((this.activeTool || this.isDraggingEndpoint) && this.activeSnap) {

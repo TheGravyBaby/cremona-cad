@@ -65,7 +65,7 @@ export const PAPER_FORMATS: Record<string, PaperFormat> = {
   A0:       { name: 'A0',     width: 841, height: 1189 },
 };
 
-// what a page of the scaled drawings keeps clear of its drawing for the header, the footer and the two
+// what a page of the scaled drawings keeps clear of its drawing for the title block and the two
 // scales: `pageContentSize` is the paper less these, and `helpers/sheetDraft.ts` lays the frame
 // out inside them
 const DRAWING_FRAME_WIDTH = 36;

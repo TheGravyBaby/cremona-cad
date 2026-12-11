@@ -76,10 +76,13 @@ describe('the graduation solve', () => {
     expect(solveGraduation(p)).toBeNull();
   });
 
-  it('seeds no readings on either plate', () => {
-    const s = grad(seeded());
-    expect(s.top.points).toEqual([]);
-    expect(s.back.points).toEqual([]);
+  it('seeds both plates laid out in zones', () => {
+    const p = seeded();
+    const s = grad(p);
+    for (const plate of ['top', 'back'] as const) {
+      expect(s[plate].points.length).toBeGreaterThan(0);
+      expect(s[plate].points).toEqual(zonePoints(p, plate));
+    }
   });
 
   it('makes a closed, mirrored boundary and closed, mirrored linings with nothing to report', () => {

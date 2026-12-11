@@ -12,8 +12,7 @@ import {
 // that nothing a page describes lands off the page.
 
 const box = (w: number, h: number): string => `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z`;
-const heading = { title: 'An instrument', description: 'A description', note: 'A note' };
-const footing = { page: 1, of: 2, name: 'A sheet', credit: 'A credit' };
+const heading = { title: 'An instrument', description: 'A description', source: 'A source', date: '2026-01-01', version: '0.0.0' };
 
 const textBox = (t: SvgTextExport) => calcDrawingBounds({ paths: [], texts: [t] });
 const inside = (b: { minX: number; maxX: number; minY: number; maxY: number }, page: { width: number; height: number }) =>
@@ -124,7 +123,7 @@ describe('a page of the schematic', () => {
   const rows = [{ label: 'Body length', value: '357.5' }, { label: 'Overhang', value: '3' }];
 
   it('is A4 upright, everything on it inside the paper', () => {
-    const page = buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view, h: 200 }, { tables: [rows, rows], w: 60 }] }] }, heading, footing);
+    const page = buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view, h: 200 }, { tables: [rows, rows], w: 60 }] }] }, heading);
     expect([page.width, page.height]).toEqual([210, 297]);
     for (const path of page.paths) expect(inside(pathsBounds([path.d]), page), path.d).toBe(true);
     for (const t of page.texts) expect(inside(textBox(t), page), t.text).toBe(true);
@@ -132,30 +131,40 @@ describe('a page of the schematic', () => {
   });
 
   it('prints every row it is given and nothing for a table with none', () => {
-    const texts = (tables: typeof rows[]) => buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ tables, w: 60 }] }] }, heading, footing).texts.map(t => t.text);
-    const paths = (tables: typeof rows[]) => buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ tables, w: 60 }] }] }, heading, footing).paths.length;
+    const texts = (tables: typeof rows[]) => buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ tables, w: 60 }] }] }, heading).texts.map(t => t.text);
+    const paths = (tables: typeof rows[]) => buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ tables, w: 60 }] }] }, heading).paths.length;
     for (const row of rows) expect(texts([rows])).toEqual(expect.arrayContaining([row.label, row.value]));
     expect(paths([[]])).toBe(paths([]));
     expect(texts([[]])).toEqual(texts([]));
   });
 
-  it('starts the heading, the footing and every block at the left margin', () => {
-    const page = buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view, h: 200 }, { tables: [rows], w: 60 }] }] }, heading, footing);
+  it('starts the title block and every block at the left margin, the description under the wordmark and the title beside it', () => {
+    const page = buildSchematicPage({ columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view, h: 200 }, { tables: [rows], w: 60 }] }] }, heading);
     const left = -SCHEMATIC_AREA.width / 2;
-    const starts = page.texts.filter(t => [heading.title, heading.description, '1 / 2'].includes(t.text)).map(t => [t.anchor, t.x]);
-    expect(starts).toEqual([['start', left], ['start', left], ['start', left]]);
+    const at = (text: string) => page.texts.find(t => t.text === text)!;
+    expect([at(heading.title).anchor, at(heading.description).anchor]).toEqual(['start', 'start']);
+    expect(at(heading.description).x).toBeLessThan(at(heading.title).x);
+    expect(at(heading.description).y).toBeLessThan(at(heading.title).y);
     expect(Math.min(...page.paths.map(path => pathsBounds([path.d]).minX))).toBeCloseTo(left, 6);
+  });
+
+  it('cuts a description too long for its field short, inside the title block', () => {
+    const long = { ...heading, description: 'A long description of an instrument '.repeat(20) };
+    const page = buildSchematicPage({ columns: [] }, long);
+    const shown = page.texts.find(t => t.text.endsWith('...'))!;
+    expect(long.description.startsWith(shown.text.slice(0, -3))).toBe(true);
+    for (const t of page.texts) expect(inside(textBox(t), page), t.text).toBe(true);
   });
 });
 
 describe('a page of the scaled drawings', () => {
-  it('holds the largest drawing each paper takes between its header, its footer and its two scales', () => {
+  it('holds the largest drawing each paper takes between its title block and its two scales', () => {
     for (const paper of Object.values(PAPER_FORMATS)) {
       for (const landscape of [false, true]) {
         const page = landscape ? { width: paper.height, height: paper.width } : { width: paper.width, height: paper.height };
         const area = pageContentSize(paper, landscape);
         const content = { width: area.width, height: area.height, paths: [{ d: `M ${-area.width / 2} 0 L ${area.width / 2} 0 L ${area.width / 2} ${area.height} L ${-area.width / 2} ${area.height} Z` }] };
-        const built = buildDrawingPage(content, page, heading, footing);
+        const built = buildDrawingPage(content, page, heading);
         const drawing = placed(built.paths.find(path => path.transform)!);
         expect(drawing.maxX - drawing.minX).toBeCloseTo(area.width, 3);
         expect(inside(drawing, page), `${paper.name} ${landscape}`).toBe(true);
@@ -170,14 +179,14 @@ describe('a page of the scaled drawings', () => {
   });
 
   it('draws at full size: the drawing is only moved', () => {
-    const built = buildDrawingPage({ width: 200, height: 300, paths: [{ d: box(50, 80), transform: 'translate(10 20)' }] }, { width: 420, height: 594 }, heading, footing);
+    const built = buildDrawingPage({ width: 200, height: 300, paths: [{ d: box(50, 80), transform: 'translate(10 20)' }] }, { width: 420, height: 594 }, heading);
     const m = parseSvgTransform(built.paths.find(path => path.transform)!.transform);
     expect(m.slice(0, 4)).toEqual([1, 0, 0, 1]);
   });
 
   it('numbers its scales from the drawing\'s own origin, down the left edge and along the bottom only', () => {
     const page = { width: 420, height: 594 };
-    const built = buildDrawingPage({ width: 200, height: 300, paths: [{ d: 'M 0 0 L 0 300' }] }, page, heading, footing);
+    const built = buildDrawingPage({ width: 200, height: 300, paths: [{ d: 'M 0 0 L 0 300' }] }, page, heading);
     const origin = placed(built.paths.find(path => path.transform)!);
     const zeros = built.texts.filter(t => t.text === '0');
     expect(zeros).toHaveLength(2);

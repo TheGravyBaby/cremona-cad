@@ -236,11 +236,12 @@ export function parseSvgTransform(transform: string | null | undefined): Matrix2
 }
 
 /**
- * Applies an affine matrix to an absolute SVG path string (M, L, C, Q, A, Z). Arcs are taken as
+ * Applies an affine matrix to an absolute SVG path string (M, L, H, V, C, Q, A, Z). Arcs are taken as
  * circular and the matrix as a similarity — rotation, uniform scale, translation, mirror —
  * which is all this app's renders ever apply: the radius scales with the matrix and a mirror
  * flips the sweep flag. A non-uniform scale would turn the arc into an ellipse and isn't
- * represented; the endpoints still land where they should.
+ * represented; the endpoints still land where they should. H and V come out as L, since a turn
+ * leaves neither level nor plumb.
  */
 export function transformPath(path: string, m: Matrix2D): string {
   const det = m[0] * m[3] - m[1] * m[2];
@@ -251,9 +252,21 @@ export function transformPath(path: string, m: Matrix2D): string {
     return [p.x, p.y];
   };
   const out: string[] = [];
+  let at = { x: 0, y: 0 };
+  let start = at;
   for (const [, cmd, args] of path.matchAll(/([A-DF-Za-df-z])([^A-DF-Za-df-z]*)/g)) {
     const nums = args.trim().split(/[\s,]+/).filter((s: string) => s.length > 0).map(Number);
-    switch (cmd.toUpperCase()) {
+    const upper = cmd.toUpperCase();
+    if (upper === 'H' || upper === 'V') {
+      const ends = nums.map(v => upper === 'H' ? { x: v, y: at.y } : { x: at.x, y: v });
+      if (ends.length) at = ends[ends.length - 1];
+      out.push(`L ${ends.flatMap(e => point(e.x, e.y)).join(' ')}`);
+      continue;
+    }
+    if (upper === 'Z') at = start;
+    else if (nums.length >= 2) at = { x: nums[nums.length - 2], y: nums[nums.length - 1] };
+    if (upper === 'M') start = { x: nums[0], y: nums[1] };
+    switch (upper) {
       case 'M':
       case 'L':
       case 'C':

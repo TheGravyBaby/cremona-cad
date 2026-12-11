@@ -20,7 +20,7 @@ import {
   BLOCK_GAP, buildDrawingPage, buildSchematicPage, fitView, DRAWING_TEXT, formatHeight, formatMm, SCHEMATIC_AREA, SHEET_SCREEN_FONT, SheetBlock, SheetHeading, SheetMark, SheetPageSpec, SheetRow, SheetStroke,
   SheetView,
 } from '../../../../helpers/sheetDraft';
-import { Arc, Circle, Pt, Pt3D, Rectangle } from '../../../../models/types';
+import { APP_VERSION, Arc, Circle, Pt, Pt3D, Rectangle } from '../../../../models/types';
 import { DASH, SHEET, STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import {
@@ -75,7 +75,7 @@ export type ExportReady = ExportType | 'stlTop' | 'stlBack' | 'stlFingerboard';
 // the two PDFs of many pages
 export type ExportDocument = 'schematic' | 'scaledDrawings';
 
-// the sheet's title on a PDF page, one at a time or in the scaled drawings
+// a sheet's name, in the panel's rows and on the scaled drawings' page labels
 const SHEET_LABELS: Record<ExportType, string> = {
   innerContour: 'Inner Contour',
   topPlate: 'Top Plate',
@@ -100,8 +100,6 @@ const EXPORT_TYPES: readonly ExportType[] = ['topPlate', 'backPlate', 'innerCont
 const PLAN_SHEETS: readonly ExportType[] = ['innerContour', 'topPlate', 'backPlate', 'mould', 'blocks'];
 // the scaled drawings' first pages, each a whole outline standing on the centreline, which its page draws
 const PLAN_PAGES = ['topPlate', 'backPlate', 'innerContour', 'mould'] as const;
-const FULL_SIZE_NOTE = 'Full size. Measurements in millimetres';
-const SHEET_CREDIT = 'Made with CremonaCad';
 // the scaled drawings' pages past the plan sheets, in order: a group shares a page with the one before it
 // when the two fit together
 const PDF_GROUPS: ReadonlyArray<{ label: string; types: readonly ExportType[] }> = [
@@ -162,6 +160,7 @@ export class ExportPanel extends PanelComponentBase {
 
   @Input() fileName = '';
   @Input() description = '';
+  @Input() source = '';
   @Output() saveRecipe = new EventEmitter<void>();
 
   // what each sheet can be built from, refreshed before every preview and download: a sheet is
@@ -185,7 +184,7 @@ export class ExportPanel extends PanelComponentBase {
     this.ready = exportReady(this.params);
     let shown = this.preview;
     if (shown === 'schematic' || shown === 'scaledDrawings') {
-      let pages = shown === 'schematic' ? buildSchematic(this.params, this.heading()) : buildScaledDrawings(this.params, this.heading(FULL_SIZE_NOTE));
+      let pages = shown === 'schematic' ? buildSchematic(this.params, this.heading()) : buildScaledDrawings(this.params, this.heading());
       if (pages.length) return renderPages(pages, this.pal);
       shown = 'topPlate';
     }
@@ -203,8 +202,9 @@ export class ExportPanel extends PanelComponentBase {
     return this.fileName?.trim() || 'violin-family';
   }
 
-  private heading(note?: string): SheetHeading {
-    return { title: this.baseName(), description: this.description ?? '', note };
+  // the date is the day it's exported, in the maker's own time zone
+  private heading(): SheetHeading {
+    return { title: this.baseName(), description: this.description ?? '', source: this.source || undefined, date: new Date().toLocaleDateString('en-CA'), version: APP_VERSION };
   }
 
   download(type: ExportType, format: 'svg' | 'pdf' | 'dxf'): void {
@@ -214,7 +214,7 @@ export class ExportPanel extends PanelComponentBase {
     let name = `${this.baseName()}-${type}.${format}`;
     let { width, height } = sheetSize(this.params, type, sheet);
     if (format === 'svg') downloadSvgFile(name, buildMirroredSvg(width, height, sheet.paths, sheet.texts));
-    else if (format === 'pdf') downloadPdf(name, [buildScaledDrawingPage(type, { width, height, ...sheet }, this.heading(FULL_SIZE_NOTE))]);
+    else if (format === 'pdf') downloadPdf(name, [buildScaledDrawingPage(type, { width, height, ...sheet }, this.heading())]);
     else downloadDxfFile(name, combinePathStrings(sheet.paths.map(s => s.d)), sheet.texts.map(t => ({ text: t.text, x: t.x, y: t.y, height: t.fontSize ?? TEMPLATE_LABEL_SIZE, rotationDeg: t.rotationDeg })));
   }
 
@@ -241,7 +241,7 @@ export class ExportPanel extends PanelComponentBase {
   }
 
   downloadScaledDrawings(): void {
-    downloadPdf(`${this.baseName()}-scaled-drawings.pdf`, buildScaledDrawings(this.params, this.heading(FULL_SIZE_NOTE)));
+    downloadPdf(`${this.baseName()}-scaled-drawings.pdf`, buildScaledDrawings(this.params, this.heading()));
   }
 
   downloadSchematic(): void {
@@ -264,7 +264,7 @@ export const renderSheet = (sheet: ExportSheet, pal: PanelPalette, printed = fal
   ...sheet.paths.map(path => {
     let d = path.transform ? transformPath(path.d, parseSvgTransform(path.transform)) : path.d;
     if (!printed) return renderPath(d, pal.neutral, path.laser === 'etch' ? STROKE_WEIGHT.guide : STROKE_WEIGHT.trace);
-    if (path.fill && path.fill !== 'none') return renderFilledPath(d, pal.neutral, 1);
+    if (path.fill && path.fill !== 'none') return renderFilledPath(d, pal.neutral, 1, path.fillRule === 'nonzero' ? 'nonzero' : 'evenodd');
     let ink = path.stroke === SHEET.subject ? pal.ink(INSTRUMENT_INK) : pal.neutral;
     return renderPath(d, ink, path.strokeWidth === SHEET.light ? STROKE_WEIGHT.guide : STROKE_WEIGHT.section, 1, path.dash ? DASH.preview : undefined);
   }),
@@ -524,7 +524,7 @@ function compassSheet(p: ViolinFamilyParams): { box: string; marks: string; cent
 
 function buildScaledDrawingPage(type: ExportType, sheet: { width: number; height: number } & ExportSheet, heading: SheetHeading): PaperPage {
   let centreline = (PLAN_PAGES as readonly ExportType[]).includes(type);
-  return buildDrawingPage({ ...sheet, centreline }, pageSizeFor(sheet.width, sheet.height), heading, { page: 1, of: 1, name: SHEET_LABELS[type], credit: SHEET_CREDIT });
+  return buildDrawingPage({ ...sheet, centreline }, pageSizeFor(sheet.width, sheet.height), heading);
 }
 
 export function buildScaledDrawings(p: ViolinFamilyParams, heading: SheetHeading): PaperPage[] {
@@ -543,7 +543,7 @@ export function buildScaledDrawings(p: ViolinFamilyParams, heading: SheetHeading
     .filter(group => group.pieces.length);
   let paper = paperFor([...plans, ...groups.flatMap(g => g.pieces.map(piece => pathsBounds(piece.paths.map(path => path.d))))]);
   let pages = [...plans, ...paginatePieces(groups, paper)];
-  return pages.map((page, i) => buildDrawingPage(page, pageSizeFor(page.width, page.height, paper), heading, { page: i + 1, of: pages.length, name: page.label, credit: SHEET_CREDIT }));
+  return pages.map(page => buildDrawingPage(page, pageSizeFor(page.width, page.height, paper), heading));
 }
 
 // The schematic: A4 pages to print at home and read at the bench, each view reduced to fit and
@@ -564,6 +564,8 @@ const CROSS_ORDINATE_PITCH = 8;
 const LONG_ARCH_DIVISIONS = 7;
 // what a page keeps under its view for a table of five rows
 const TABLE_ROOM = 34;
+// each column of the body's and the f-holes' table, the two side by side in one ruling
+const BODY_TABLE_WIDTH = 76;
 
 export type SchematicPageName = 'body' | 'arching' | 'fHoles' | 'neck' | 'head';
 
@@ -575,8 +577,7 @@ export function buildSchematicPages(p: ViolinFamilyParams): { name: SchematicPag
 }
 
 export function buildSchematic(p: ViolinFamilyParams, heading: SheetHeading): PaperPage[] {
-  let pages = buildSchematicPages(p);
-  return pages.map((page, i) => buildSchematicPage(page.spec, heading, { page: i + 1, of: pages.length, credit: SHEET_CREDIT }));
+  return buildSchematicPages(p).map(page => buildSchematicPage(page.spec, heading));
 }
 
 // values as a row prints them: a typed one to the hundredth, as it was typed, and a measured one
@@ -687,7 +688,7 @@ function buildBodyPage(p: ViolinFamilyParams): SheetPageSpec | null {
     ['Purfling from edge', formatValues([p.plateContour?.purflingOffset])],
     ['Button, width × height', formatValues([p.plateContour?.button.width, p.plateContour?.button.height], ' × ')],
   ]);
-  return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view, h: SCHEMATIC_AREA.height - TABLE_ROOM }, { tables: [measures, heights], w: 66 }] }] };
+  return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view, h: SCHEMATIC_AREA.height - TABLE_ROOM }, { tables: [measures, heights], w: BODY_TABLE_WIDTH }] }] };
 }
 
 // the step between heights on a view drawn 1 : scale, its figures `pitch` mm apart on the paper or more
@@ -849,7 +850,7 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
     ['Stem width', formatValues([stem.width])],
     ['Between wing points', formatValues([dist(s.UTip, s.LTip)], '', '', 1)],
   ]);
-  return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view: { strokes, marks }, h: SCHEMATIC_AREA.height - TABLE_ROOM }, { tables: [lengths, widths], w: 76 }] }] };
+  return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view: { strokes, marks }, h: SCHEMATIC_AREA.height - TABLE_ROOM }, { tables: [lengths, widths], w: BODY_TABLE_WIDTH }] }] };
 }
 
 // the neck and whatever of the scroll has solved, in the side elevation's frame
@@ -863,8 +864,12 @@ function defineNeckSidePath(p: ViolinFamilyParams, n: NeckSolve, scroll: ScrollS
   ]);
 }
 
-// the neck from the side with what sets it, and beside it the whole instrument small, strung: the
-// string's length along the string and the stop down the body
+// the neck's and the head's table, top right of their pages
+const SIDE_TABLE_WIDTH = 64;
+
+// the neck from the side with what sets it, and beside it its table, then the whole instrument
+// small, strung: the string's length along the string and the stop down the body. The table stands
+// top right, as the head's do
 function buildNeckPage(p: ViolinFamilyParams): SheetPageSpec | null {
   let n = solvedNeck(p);
   if (!n) return null;
@@ -930,16 +935,15 @@ function buildNeckPage(p: ViolinFamilyParams): SheetPageSpec | null {
   return {
     columns: [
       { x: 0, w: 118, blocks: [{ view: { strokes, marks }, h: SCHEMATIC_AREA.height }] },
-      { x: 126, w: SCHEMATIC_AREA.width - 126, blocks: [...beside, { tables: [rows], w: SCHEMATIC_AREA.width - 126 }] },
+      { x: SCHEMATIC_AREA.width - SIDE_TABLE_WIDTH, w: SIDE_TABLE_WIDTH, blocks: [{ tables: [rows], w: SIDE_TABLE_WIDTH }, ...beside] },
     ],
   };
 }
 
-// the tables' width beside the side, and the side's clearance from them
-const HEAD_TABLE_WIDTH = 80;
+// the side's clearance from the table beside it
 const HEAD_TABLE_CLEAR = 4;
 
-// the head from the side on one row, the tables beside it, and the front and back on the row under,
+// the head from the side on one row, its table beside it, and the front and back on the row under,
 // both standing on the nut line. The side carries each turn's width and height through the eye. The
 // front and back draw each width across the view at its level, with its height off the nut line
 // stacked outside the view: the front's to its left, the back's to its right
@@ -982,21 +986,19 @@ function buildHeadPage(p: ViolinFamilyParams): SheetPageSpec | null {
     return { strokes, marks };
   };
 
-  let lengths = buildRows([
+  let rows = buildRows([
     ['Head length, duck tail to crown', formatValues([extent.height - sb.minY], '', '', 1)],
     ['Head depth', formatValues([extent.width], '', '', 1)],
     ['Eye diameter', formatValues([2 * eye.r])],
-  ]);
-  let across = buildRows([
     ['Width across the eyes', formatValues([v.widths.eye])],
     ['Nut width', formatValues([p.neck!.nutWidth])],
     ['Pegbox wall', formatValues([v.wall])],
   ]);
   // the side and the faces at one scale, so the head reads the same size from every side: the
-  // largest, up to full size, at which the side clears the tables and the two rows stand on the page
+  // largest, up to full size, at which the side clears the table and the two rows stand on the page
   // together. The schematic prints no scale, so it needn't be a round one; the ladder's jump from
   // 1:1 to 1:2 would leave a violin's head half the page
-  let tablesX = SCHEMATIC_AREA.width - HEAD_TABLE_WIDTH;
+  let tablesX = SCHEMATIC_AREA.width - SIDE_TABLE_WIDTH;
   let fits = (k: number) => {
     let sideAt = fitView(sideView, Infinity, Infinity, [k]).bounds, facesAt = fitView(facesView, Infinity, Infinity, [k]).bounds;
     return sideAt.maxX - sideAt.minX <= tablesX - HEAD_TABLE_CLEAR && facesAt.maxX - facesAt.minX <= SCHEMATIC_AREA.width
@@ -1015,7 +1017,7 @@ function buildHeadPage(p: ViolinFamilyParams): SheetPageSpec | null {
   return {
     columns: [
       { x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view: sideView, h: SCHEMATIC_AREA.height, scales: [scale] }, { view: facesView, h: SCHEMATIC_AREA.height, scales: [scale] }] },
-      { x: tablesX, w: HEAD_TABLE_WIDTH, blocks: [{ tables: [lengths], w: HEAD_TABLE_WIDTH }, { tables: [across], w: HEAD_TABLE_WIDTH }] },
+      { x: tablesX, w: SIDE_TABLE_WIDTH, blocks: [{ tables: [rows], w: SIDE_TABLE_WIDTH }] },
     ],
   };
 }

@@ -1,14 +1,15 @@
-import { Pt } from '../models/types';
+import LOGO_SVG from '../../../public/CremonaCadLogoInitial.svg';
+import { Circle, Pt } from '../models/types';
 import { SHEET } from '../theme/palettes';
 import { PAPER_FORMATS, PaperPage, SvgPathExport, SvgTextExport } from './fileExporter';
-import { Matrix2D, pathFromLine, pathFromPolygon, pathsBounds, transformPath, translatePath } from './math/pathMath';
+import { Matrix2D, pathFromCircle, pathFromLine, pathFromPolygon, pathsBounds, transformPath, translatePath } from './math/pathMath';
 import { dist } from './math/simpleGeometry';
 
 // The printed sheet's drawing office, knowing nothing of what is drawn. A page is described, not
 // placed: a view is paths the app already has, with a short list of marks in world millimetres,
 // and a table is rows of label and value. This file turns the description into the paths and texts
 // a sheet is made of: it picks each view's scale, expands the marks into arrows, extension lines
-// and text, rules the tables, and frames the page with its header and footer. Annotation is sized
+// and text, rules the tables, and heads the page with its title block. Annotation is sized
 // in millimetres on the paper and never scales with the view. Types, then the marks, the view, the
 // frame, and the two pages: the schematic's and the scaled drawings'.
 
@@ -50,15 +51,16 @@ export type SheetViewSource = SheetView | ((scale: number) => SheetView);
 
 // a page is columns across its drawing area, `x` in from the area's left and `w` wide, each a
 // stack of blocks from the top: a view, drawn as large as fits the column's width and `h` (only
-// at `scales` when given, so views a page sets side by side can share one), or tables side by
-// side, each `w` wide. A table with no rows is left out
+// at `scales` when given, so views a page sets side by side can share one), or a table whose
+// columns of rows stand side by side in one ruling, each `w` wide. A column with no rows is left out
 export interface SheetRow { label: string; value: string }
 export type SheetBlock = { view: SheetViewSource; h: number; scales?: readonly number[] } | { tables: SheetRow[][]; w: number };
 export interface SheetColumn { x: number; w: number; blocks: SheetBlock[] }
 export interface SheetPageSpec { columns: SheetColumn[] }
 
-export interface SheetHeading { title: string; description: string; note?: string }
-export interface SheetFooting { page: number; of: number; name?: string; credit: string }
+// what the title block says of the whole document: the source is where a named instrument was read
+// from, the version the app's that drew it
+export interface SheetHeading { title: string; description: string; source?: string; date: string; version: string }
 
 // paths and texts on the paper, mm, y up
 export interface SheetDrawing { paths: SvgPathExport[]; texts: SvgTextExport[] }
@@ -78,10 +80,10 @@ const EXTENSION = { gap: 0.6, overrun: 1.2 };
 const TEXT_GAP = 0.6;
 const TICK = { minor: 0.8, major: 1.8 };
 
-// a page's margin and its two text heights
-interface SheetFace { margin: number; title: number; text: number }
-const SCHEMATIC_FACE: SheetFace = { margin: 10, title: 4.8, text: 2.8 };
-const DRAWING_FACE: SheetFace = { margin: 8, title: 6, text: 3.5 };
+// a page's margin and its text height
+interface SheetFace { margin: number; text: number }
+const SCHEMATIC_FACE: SheetFace = { margin: 10, text: 2.8 };
+const DRAWING_FACE: SheetFace = { margin: 8, text: 3.5 };
 const SCHEMATIC_PAPER = PAPER_FORMATS['A4'];
 
 // Times-Roman's advance widths in thousandths of an em, for the characters a sheet prints; a
@@ -299,61 +301,128 @@ function moveDrawing(drawing: SheetDrawing, dx: number, dy: number): SheetDrawin
   };
 }
 
-// the header and footer both pages share, in the sheet's frame (centred on x = 0, y up from the
-// page's foot), and where the drawing area between them starts and ends, down from the page's
-// top. Everything starts at the left margin. A line is kept for the description even when there
-// is none, so the area is the same on every page
-function drawFrame(width: number, height: number, face: SheetFace, heading: SheetHeading, footing: SheetFooting, withNote: boolean): { drawing: SheetDrawing; top: number; bottom: number } {
-  let { margin, title, text } = face;
-  let left = margin - width / 2;
-  let drawing: SheetDrawing = { paths: [], texts: [] };
-  let y = margin;
-  drawing.texts.push(noteText(heading.title, new Pt(left, height - (y + title / 2)), title, { anchor: 'start' }));
-  y += title * 1.2;
-  if (heading.description) drawing.texts.push(noteText(heading.description, new Pt(left, height - (y + text * 0.6)), text, { anchor: 'start', italic: true }));
-  y += text * 1.2;
-  if (withNote) {
-    if (heading.note) drawing.texts.push(noteText(heading.note, new Pt(left, height - (y + text * 0.6)), text, { anchor: 'start' }));
-    y += text * 1.2;
-  }
-  y += text * 0.7;
-  drawing.paths.push(noteLine(new Pt(left, height - y), new Pt(width / 2 - margin, height - y)));
+// the wordmark the top bar shows, read from its own file in the file's units, y down: the first
+// group's construction lines, stroked, and the second's mark and letters, filled
+interface Logo { x: number; y: number; w: number; h: number; lines: { d: string; dash?: number[] }[]; fills: string[] }
+function readLogo(svg: string): Logo {
+  let [x, y, w, h] = svg.match(/viewBox="([^"]+)"/)![1].trim().split(/\s+/).map(Number);
+  let [lines, fills] = svg.split('<g').slice(1).map(group => [...group.matchAll(/<(path|circle)\s([^>]*)\/>/g)].map(([, tag, attrs]) => {
+    let attr = (name: string) => attrs.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
+    let d = tag === 'path' ? attr('d')! : pathFromCircle(new Circle(Number(attr('cx')), Number(attr('cy')), Number(attr('r'))));
+    return { d, dash: attr('stroke-dasharray')?.split(/[\s,]+/).map(Number) };
+  }));
+  return { x, y, w, h, lines, fills: fills.map(shape => shape.d) };
+}
+const LOGO = readLogo(LOGO_SVG);
 
-  let x = left;
-  for (let item of [`${footing.page} / ${footing.of}`, footing.name, footing.credit]) {
-    if (!item) continue;
-    drawing.texts.push(noteText(item, new Pt(x, margin + text / 2), text, { anchor: 'start' }));
-    x += timesWidth(item, text) + text * 1.7;
+// the title block across the head of every page, two rows of fields, each a small label over its
+// value: the wordmark, the title and when it was drawn, then the description and how to read the
+// page. One size on every paper, so the narrowest still takes it
+const BLOCK = { row: 8.4, label: 1.7, value: 2.8, title: 3.6, pad: 1.4, logo: 5.6, logoPad: 1, gap: 8, slack: 0.6 };
+
+interface SheetField { label: string; value: string; size?: number; fit?: boolean }
+
+// a field's label and value, the value cut short with an ellipsis where the cell is too narrow
+function drawField(out: SheetDrawing, field: SheetField, x0: number, x1: number, top: number): void {
+  let size = field.size ?? BLOCK.value;
+  let room = x1 - x0 - 2 * BLOCK.pad;
+  let shown = field.value;
+  if (timesWidth(shown, size) > room) {
+    while (shown && timesWidth(`${shown}...`, size) > room) shown = shown.slice(0, -1);
+    shown = `${shown.trimEnd()}...`;
   }
-  return { drawing, top: y + text, bottom: height - margin - 2 * text };
+  out.texts.push(noteText(field.label, new Pt(x0 + BLOCK.pad, top - BLOCK.pad - BLOCK.label / 2), BLOCK.label, { anchor: 'start' }));
+  if (field.value) out.texts.push(noteText(shown, new Pt(x0 + BLOCK.pad, top - BLOCK.row + BLOCK.pad + size / 2), size, { anchor: 'start' }));
 }
 
-const SCHEMATIC_FRAME = drawFrame(SCHEMATIC_PAPER.width, SCHEMATIC_PAPER.height, SCHEMATIC_FACE, { title: '', description: '' }, { page: 0, of: 0, credit: '' }, false);
+// a row of fields from x0 to x1, ruled apart: a field that `fit`s is as wide as what it says, at
+// most half the row, and the rest share what is left
+function drawFieldRow(out: SheetDrawing, fields: SheetField[], x0: number, x1: number, top: number): void {
+  let fitted = fields.map(f => f.fit
+    ? Math.min((x1 - x0) / 2, Math.max(timesWidth(f.label, BLOCK.label), timesWidth(f.value, f.size ?? BLOCK.value)) + 2 * BLOCK.pad + BLOCK.slack)
+    : 0);
+  let share = (x1 - x0 - fitted.reduce((a, b) => a + b, 0)) / Math.max(1, fields.filter(f => !f.fit).length);
+  let x = x0;
+  fields.forEach((field, i) => {
+    let w = field.fit ? fitted[i] : share;
+    if (x > x0) out.paths.push(noteLine(new Pt(x, top - BLOCK.row), new Pt(x, top)));
+    drawField(out, field, x, x + w, top);
+    x += w;
+  });
+}
+
+// the paper a page is, by name where it is a standard one
+function nameOfPaper(width: number, height: number): string {
+  let format = Object.values(PAPER_FORMATS).find(f => Math.abs(f.width - Math.min(width, height)) < 0.5 && Math.abs(f.height - Math.max(width, height)) < 0.5);
+  return format?.name ?? `${formatMm(width, 0)} × ${formatMm(height, 0)} mm`;
+}
+
+// the title block, in the sheet's frame (centred on x = 0, y up from the page's foot), and where the
+// drawing area under it starts and ends, down from the page's top. A page drawn at full size says
+// so, and what paper it prints on
+function drawFrame(width: number, height: number, face: SheetFace, heading: SheetHeading, fullSize: boolean): { drawing: SheetDrawing; top: number; bottom: number } {
+  let { margin } = face;
+  let { row } = BLOCK;
+  let drawing: SheetDrawing = { paths: [], texts: [] };
+  let left = margin - width / 2;
+  let right = width / 2 - margin;
+  let top = height - margin;
+  let mid = top - row;
+  let foot = top - 2 * row;
+  let split = left + BLOCK.logo * LOGO.w / LOGO.h + 2 * BLOCK.logoPad;
+
+  drawing.paths.push(inkStroke(pathFromPolygon([new Pt(left, foot), new Pt(right, foot), new Pt(right, top), new Pt(left, top)]), 'note', false));
+  drawing.paths.push(noteLine(new Pt(left, mid), new Pt(right, mid)), noteLine(new Pt(split, mid), new Pt(split, top)));
+
+  let s = BLOCK.logo / LOGO.h;
+  let place: Matrix2D = [s, 0, 0, -s, left + BLOCK.logoPad - LOGO.x * s, (top + mid) / 2 + BLOCK.logo / 2 + LOGO.y * s];
+  for (let line of LOGO.lines) drawing.paths.push({ ...inkStroke(transformPath(line.d, place), 'note', true), ...(line.dash ? { dash: line.dash.map(v => +(v * s).toFixed(3)).join(' ') } : {}) });
+  for (let d of LOGO.fills) drawing.paths.push({ d: transformPath(d, place), stroke: 'none', fill: SHEET.note, fillRule: 'nonzero', strokeWidth: 0 });
+
+  drawFieldRow(drawing, [
+    { label: 'TITLE', value: heading.title, size: BLOCK.title },
+    { label: 'DATE', value: heading.date, fit: true },
+    { label: 'VERSION', value: heading.version, fit: true },
+  ], split, right, top);
+  drawFieldRow(drawing, [
+    { label: 'DESCRIPTION', value: heading.description },
+    ...(heading.source ? [{ label: 'SOURCE', value: heading.source, fit: true }] : []),
+    ...(fullSize ? [{ label: 'SCALE', value: '1:1', fit: true }, { label: 'PRINT', value: `${nameOfPaper(width, height)} at 100%`, fit: true }] : []),
+    { label: 'UNITS', value: 'mm', fit: true },
+  ], left, right, mid);
+  return { drawing, top: margin + 2 * row + BLOCK.gap, bottom: height - margin };
+}
+
+const SCHEMATIC_FRAME = drawFrame(SCHEMATIC_PAPER.width, SCHEMATIC_PAPER.height, SCHEMATIC_FACE, { title: '', description: '', date: '', version: '' }, false);
 // the schematic's drawing area, which a page's cells and tables are placed in
 export const SCHEMATIC_AREA = { width: SCHEMATIC_PAPER.width - 2 * SCHEMATIC_FACE.margin, height: SCHEMATIC_FRAME.bottom - SCHEMATIC_FRAME.top } as const;
 
 export const BLOCK_GAP = 6;
-const TABLE_GAP = 8;
 const ROW_PITCH = 1.85;
+const TABLE_PAD = 1.4;
 
-function drawTable(rows: SheetRow[], w: number, face: SheetFace): SheetDrawing {
+// one table, its columns of rows side by side and ruled across as one, a shorter column's cells
+// left empty
+function drawTable(columns: SheetRow[][], w: number, face: SheetFace): SheetDrawing {
   let pitch = face.text * ROW_PITCH;
+  let n = Math.max(0, ...columns.map(rows => rows.length));
+  let width = columns.length * w;
   let drawing: SheetDrawing = { paths: [], texts: [] };
-  rows.forEach((row, i) => {
+  for (let i = 0; i <= n; i++) drawing.paths.push(noteLine(new Pt(0, -i * pitch), new Pt(width, -i * pitch)));
+  for (let j = 0; j <= columns.length; j++) drawing.paths.push(noteLine(new Pt(j * w, 0), new Pt(j * w, -n * pitch)));
+  columns.forEach((rows, j) => rows.forEach((row, i) => {
     let y = -(i + 0.5) * pitch;
-    drawing.paths.push(noteLine(new Pt(0, -i * pitch), new Pt(w, -i * pitch)));
-    drawing.texts.push(noteText(row.label, new Pt(0.8, y), face.text, { anchor: 'start' }));
-    drawing.texts.push(noteText(row.value, new Pt(w - 0.8, y), face.text, { anchor: 'end' }));
-  });
-  drawing.paths.push(noteLine(new Pt(0, -rows.length * pitch), new Pt(w, -rows.length * pitch)));
+    drawing.texts.push(noteText(row.label, new Pt(j * w + TABLE_PAD, y), face.text, { anchor: 'start' }));
+    drawing.texts.push(noteText(row.value, new Pt((j + 1) * w - TABLE_PAD, y), face.text, { anchor: 'end' }));
+  }));
   return drawing;
 }
 
 // one page of the schematic, A4 upright: each column's blocks one under the last, a view at its
 // scale against the top left of what the column has left
-export function buildSchematicPage(spec: SheetPageSpec, heading: SheetHeading, footing: SheetFooting): PaperPage {
+export function buildSchematicPage(spec: SheetPageSpec, heading: SheetHeading): PaperPage {
   let { width, height } = SCHEMATIC_PAPER;
-  let frame = drawFrame(width, height, SCHEMATIC_FACE, heading, footing, false);
+  let frame = drawFrame(width, height, SCHEMATIC_FACE, heading, false);
   let left = SCHEMATIC_FACE.margin - width / 2;
   let top = height - frame.top;
   let parts = [frame.drawing];
@@ -365,9 +434,9 @@ export function buildSchematicPage(spec: SheetPageSpec, heading: SheetHeading, f
         parts.push(moveDrawing(drawing, left + column.x - bounds.minX, top - y - bounds.maxY));
         y += bounds.maxY - bounds.minY + BLOCK_GAP;
       } else {
-        let tables = block.tables.filter(rows => rows.length);
-        tables.forEach((rows, i) => parts.push(moveDrawing(drawTable(rows, block.w, SCHEMATIC_FACE), left + column.x + i * (block.w + TABLE_GAP), top - y)));
-        y += Math.max(0, ...tables.map(rows => rows.length)) * SCHEMATIC_FACE.text * ROW_PITCH + BLOCK_GAP;
+        let columns = block.tables.filter(rows => rows.length);
+        if (columns.length) parts.push(moveDrawing(drawTable(columns, block.w, SCHEMATIC_FACE), left + column.x, top - y));
+        y += Math.max(0, ...columns.map(rows => rows.length)) * SCHEMATIC_FACE.text * ROW_PITCH + BLOCK_GAP;
       }
     }
   }
@@ -375,7 +444,7 @@ export function buildSchematicPage(spec: SheetPageSpec, heading: SheetHeading, f
 }
 
 // one page of the scaled drawings: a drawing at full size, in its own frame (centred on x = 0, y up from
-// 0), set in the middle of what the header, the footer and the two scales leave of the page. The
+// 0), set in the middle of what the title block and the two scales leave of the page. The
 // scales run down the left edge and along the bottom only, a tick every 10 mm and a longer one
 // numbered every 50, counted from the drawing's own origin. The drawing takes the sheet's inks
 // here: red, light where it is etched rather than cut, and its labels the drawing's text
@@ -383,10 +452,9 @@ export function buildDrawingPage(
   content: { width: number; height: number; paths: SvgPathExport[]; texts?: SvgTextExport[]; centreline?: boolean },
   page: { width: number; height: number },
   heading: SheetHeading,
-  footing: SheetFooting,
 ): PaperPage {
   let { width, height } = page;
-  let frame = drawFrame(width, height, DRAWING_FACE, heading, footing, true);
+  let frame = drawFrame(width, height, DRAWING_FACE, heading, true);
   let size = DRAWING_TEXT.label;
   let axisX = DRAWING_FACE.margin + TICK.major + 0.5 + 2 * size;
   let axisY = frame.bottom - (TICK.major + 0.5 + size + 0.3);
