@@ -56,7 +56,7 @@
             </select>
         </label>
     </div>
-    <p class="hint">Cheek down, the planed face on the stem, the heel end on the crossbar. Rolled over onto the stem's other side for the second file.</p>
+    <p class="hint">Lay the blank on a cheek, planed face against the stem, heel end against the crossbar. For the second side, roll it over to the other side of the stem.</p>
     }
     @if (isFingerboard) {
     <div class="input-group basic-row field-row" role="group">
@@ -83,10 +83,10 @@
             </select>
         </label>
     </div>
-    <p class="hint">{{ job.cut.kind === 'follow' ? 'Follow' : job.cut.kind === 'pocket' ? 'Pocket' : 'Outline' }}, {{ job.cut.depth }} mm deep{{ job.cut.kind === 'follow' ? ', ' + job.cut.width + ' mm wide' : '' }}; {{ job.lines.length }} line{{ job.lines.length === 1 ? '' : 's' }} drawn. Set on the Dev Fingerboard panel.</p>
+    <p class="hint">{{ job.cut.kind === 'follow' ? 'Follow' : job.cut.kind === 'pocket' ? 'Pocket' : 'Outline' }}, {{ job.cut.depth }} mm deep{{ job.cut.kind === 'follow' ? ', ' + job.cut.width + ' mm wide' : '' }}, over {{ job.lines.length }} line{{ job.lines.length === 1 ? '' : 's' }}. Change it on the Dev Fingerboard panel.</p>
     }
     }
-    <p class="hint">Gluing face down, the nut end up. The position marks, dots and fret lines, are the Dev Fingerboard panel's.</p>
+    <p class="hint">Lay the board gluing face down, nut end up. Set the position marks on the Dev Fingerboard panel.</p>
     }
 </section>
 
@@ -98,13 +98,13 @@
         <app-mm-inch label="Plate at the eyes" [step]="0.1" [min]="0" [value]="fholes.thickness"
             (valueChange)="fholes.thickness = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">The graduated thickness there. The eyes go through it by {{ fhole.exitMargin }} mm, into the cradle's hole.</p>
+    <p class="hint">The plate's thickness at the eyes, once graduated. The bit cuts {{ fhole.exitMargin }} mm past it, into the cradle's hole.</p>
     } @else {
     <div class="input-group basic-row field-row" role="group">
         <app-mm-inch label="Scribe depth" [step]="0.05" [min]="0" [value]="fholes.scribeDepth"
             (valueChange)="fholes.scribeDepth = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">Under the surface. The groove's centre is the drawn line at any depth.</p>
+    <p class="hint">How deep the scribe cuts into the surface. The groove is centred on the drawn line.</p>
     }
 </section>
 }
@@ -116,7 +116,7 @@
         <app-mm-inch label="Inlay depth" [step]="0.1" [min]="0" [value]="fingerboard.markDepth"
             (valueChange)="fingerboard.markDepth = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">A dot's floor is flat, this far under the lowest point of the surface round its rim, so the inlay stands proud toward the crown. A fret line's channel is this far under the surface all the way across.</p>
+    <p class="hint">A dot is cut flat, this deep below the lowest point of its rim. A fret line is cut this deep below the surface all the way across.</p>
 </section>
 }
 
@@ -129,7 +129,7 @@
         <app-mm-inch label="Fence Y" [step]="0.5" [min]="0" [value]="fingerboard.fence.y"
             (valueChange)="fingerboard.fence.y = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">Where the fences stand from the harness's zero, the file's XY0. The blank is pushed into their corner, the board centred in it.</p>
+    <p class="hint">Where the fences stand, measured from the harness zero (the file's XY0). Push the blank into their corner. The board is centred in the blank.</p>
 </section>
 }
 
@@ -142,7 +142,7 @@
         <app-mm-inch label="Fence Y" [step]="0.5" [min]="0" [value]="blank.fence.y"
             (valueChange)="blank.fence.y = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">Where the fences stand from the harness's zero, the file's XY0. The blank is pushed into their corner.</p>
+    <p class="hint">Where the fences stand, measured from the harness zero (the file's XY0). Push the blank into their corner.</p>
 </section>
 } @else if (isScroll) {
 <section class="ui-group">
@@ -165,7 +165,7 @@
         <app-mm-inch label="Stem reach" [step]="1" [min]="0" [value]="scroll.fence.reach"
             (valueChange)="scroll.fence.reach = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">The harness board from its lower-left corner, the file's XY0. The T fence's stem stands at X, its left face, and runs its reach up from the crossbar at Y, along the neck only: the head may stand proud of the face. The blank needs room on both sides of the stem.</p>
+    <p class="hint">Measured from the harness board's lower-left corner (the file's XY0). Stem X places the stem's left face, Crossbar Y the crossbar. Keep the stem reach along the neck, short of the head. Leave the blank room on both sides of the stem.</p>
 </section>
 }
 
@@ -182,13 +182,13 @@
         <app-mm-inch label="Seam from left" [step]="0.5" [min]="0" [value]="blank.seam"
             (valueChange)="blank.seam = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">From the blank's left edge, against the fence. The plate's centre line sits on it, centred along the blank.</p>
+    <p class="hint">The centre joint's distance from the blank's left edge, the edge against the fence. The plate is centred along the blank.</p>
     @if (settings.job === 'purfling') {
     <div class="input-group basic-row field-row" role="group">
         <app-mm-inch label="Strip height" [step]="0.1" [min]="0" [value]="blank.purflingDepth"
             (valueChange)="blank.purflingDepth = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">How deep the channel goes under the plate's edge. Its width is the Plate Contour panel's.</p>
+    <p class="hint">How deep the purfling channel goes below the plate's edge. Set its width on the Plate Contour panel.</p>
     }
     } @else if (isScroll) {
     <div class="input-group basic-row field-row" role="group">
@@ -207,7 +207,7 @@
         <app-mm-inch label="Heel margin" [step]="0.5" [min]="0" [value]="scroll.endMargin"
             (valueChange)="scroll.endMargin = $event; saveSettingsAndRedraw()"></app-mm-inch>
     </div>
-    <p class="hint">Depth is back from the planed face. The face inset is the fingerboard plane in from that face: 0 leaves the face on the stem, uncut; a bit's width and more cuts it. The heel margin is the heel's lowest point up from the end on the crossbar.</p>
+    <p class="hint">Depth is measured back from the planed face. Face inset sets the fingerboard plane in from that face: at 0 the face is left uncut. Heel margin is the gap from the blank's end to the heel's lowest point.</p>
     } @else {
     <div class="input-group basic-row field-row" role="group">
         <app-mm-inch label="Thickness" [step]="0.1" [min]="0" [value]="g.stock.thickness"
@@ -252,10 +252,10 @@
             (valueChange)="setBit($event)"></app-mm-inch>
     </div>
     @if (tool) {
-    <p class="hint">#{{ tool.number }} {{ tool.name }}. The Mould panel's bit; its reliefs follow it.</p>
+    <p class="hint">#{{ tool.number }} {{ tool.name }}. This is the Mould panel's bit diameter too, so the mould's corner reliefs follow it.</p>
     } @else {
     <p class="hint">
-        No feeds for this bit. Use one of:
+        There are no feeds for this size. Use one of:
         @for (t of toolsFor('flat'); track t.number) { #{{ t.number }} ({{ t.diameter }} mm){{ $last ? '.' : ',' }} }
     </p>
     }
@@ -267,9 +267,9 @@
         Plan
     </div>
     @if (!toolpaths) {
-    <p class="hint">The part has to solve first.</p>
+    <p class="hint">Draw the part first.</p>
     } @else if (!feeds) {
-    <p class="hint">No feeds for {{ wood }} wood with this bit yet. Add a row from the bit maker's chart and cut scrap with it first.</p>
+    <p class="hint">This bit has no feeds for {{ wood }} wood yet. Add them from the bit maker's chart, then test on scrap.</p>
     } @else {
     @for (line of notes; track $index) {
     <p class="hint">{{ line }}</p>

@@ -414,7 +414,8 @@ export function mouldToolpaths(s: MouldSolve, bitDiameter: number, g: StockSetti
   if (!d) return fail(out, bitCantFollow('outline'));
   out.paths.push(withTabs('Outline', climbingLoop(d, 'outside', ring => withDogBones(ring, s.reliefs, r)), evenStations(tabs.outline, 0.5), machine.tabWidth, out.failures));
   out.tabTop = bed + machine.tabHeight;
-  out.notes.push(`${s.alignmentHoles.length ? 'Alignment holes, windows' : 'Windows'} then the outline, through the sheet by ${machine.overcut}; ${tabs.outline} tabs on the outline and ${tabs.window} per window long enough to hold them, ${machine.tabHeight} high`);
+  out.notes.push(`Cuts ${s.alignmentHoles.length ? 'the alignment holes, then the windows' : 'the windows'}, then the outline, ${machine.overcut} mm into the spoilboard.`);
+  out.notes.push(`Tabs ${machine.tabHeight} mm high: ${tabs.outline} on the outline, ${tabs.window} on each window big enough for them.`);
   let b = pathsBounds(out.paths.map(path => pathFromPolyline(path.loop)));
   centreInSheet(out, { minX: b.minX - r, maxX: b.maxX + r, minY: b.minY - r, maxY: b.maxY + r }, g);
   return out;
@@ -578,7 +579,7 @@ export function cradleToolpaths(p: ViolinFamilyParams, surface: PlateSurface, pc
       if (!d) return fail(out, bitCantFollow('pocket'));
       out.paths.push({ name: `Pocket ${i + 1}`, loop: climbingLoop(d, 'inside'), tabs: [] });
     }
-    out.notes.push(`Pocket in ${n} loops from the lip's edge out to the wall, down to the lip`);
+    out.notes.push(`Clears the pocket in ${n} loops, from the lip's edge out to the wall, down to the lip.`);
     return out;
   }
   let d = insideOutline(outline, cradle.lip - r);
@@ -586,7 +587,7 @@ export function cradleToolpaths(p: ViolinFamilyParams, surface: PlateSurface, pc
   out.paths.push(withTabs('Hole', climbingLoop(d, 'inside'), evenStations(cradle.tabs, 0.5), machine.tabWidth, out.failures));
   out.floorZ = bed - machine.overcut;
   out.tabTop = bed + machine.tabHeight;
-  out.notes.push(`Hole through along the lip's edge, through the bed by ${machine.overcut}; ${cradle.tabs} tabs ${machine.tabHeight} high`);
+  out.notes.push(`Cuts the hole along the lip's edge, ${machine.overcut} mm into the bed, with ${cradle.tabs} tabs ${machine.tabHeight} mm high.`);
   return out;
 }
 
@@ -638,7 +639,8 @@ function surfacing(out: Toolpaths, job: SurfaceJob, bit: Bit, stage: Stage, fine
   out.metres = (stage === 'rough' ? levels.reduce((sum, level) => sum + linesAt(level).length, 0) : lineXs.length) * (yMax - yMin) / 1000;
   out.passes = levels.length || 1;
   out.raster = { xs: lineXs, yMin, yMax, levels };
-  out.notes.push(`${lineXs.length} lines along the length ${stepover.toFixed(2)} apart, ${SURFACE.skirt} past the outline; ${stage === 'rough' ? `${levels.length} terraces leaving ${SURFACE.leave}` : `one pass, a ${SURFACE.scallop} scallop`}`);
+  out.notes.push(`${lineXs.length} passes along the length, ${stepover.toFixed(2)} mm apart, running ${SURFACE.skirt} mm past the outline.`);
+  out.notes.push(stage === 'rough' ? `Roughs in ${levels.length} steps down, leaving ${SURFACE.leave} mm for finishing.` : `Finishes in one pass, leaving ridges ${SURFACE.scallop} mm high.`);
   if (!fine || out.failures.length) return out;
   if (stage === 'rough' && !bit.feeds) return fail(out, noFeeds());
 
@@ -691,7 +693,7 @@ export function purflingToolpaths(p: ViolinFamilyParams, surface: PlateSurface, 
   out.passes = rounds.length;
   out.floorZ = thickness - g.purflingDepth;
   out.caution = SURFACED_PLATE;
-  out.notes.push(`Channel ${width} wide in ${across} pass${across === 1 ? '' : 'es'} across, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${g.purflingDepth} under the edge`);
+  out.notes.push(`Cuts the channel ${width} mm wide in ${across} pass${across === 1 ? '' : 'es'} side by side, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${g.purflingDepth} mm below the edge.`);
   for (let [i, off] of offsets.entries()) {
     let d = definePurflingPath(p, rib, inset - pc.purflingOffset + off, calcNeckPurflingRadius(p, rib));
     if (!d) return fail(out, bitCantFollow('purfling'));
@@ -760,7 +762,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     let rounds = roundsTo(fh.thickness + FHOLE.exitMargin, bit.feeds!.stepDown);
     out.passes = rounds.length;
     out.floorZ = Infinity;
-    out.notes.push(`Eyes cleared ${FHOLE.allowance} inside the drawn circle, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${fh.thickness + FHOLE.exitMargin} under the surface, into the cradle's hole`);
+    out.notes.push(`Cuts the eyes ${FHOLE.allowance} mm inside the drawn circles, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${fh.thickness + FHOLE.exitMargin} mm below the surface, into the cradle's hole.`);
     for (let [side, place] of [['treble', (pt: Pt) => pt], ['bass', flipPointAboutY]] as const) {
       for (let [name, eye] of eyes) {
         let c = place(eye);
@@ -795,7 +797,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     add(`Scribe ${side}`, [...ring, ring[0]].map(pt => new Pt3D(pt.x, pt.y, zAt(pt) - fh.scribeDepth)));
   }
   let groove = bit.angle ? 2 * fh.scribeDepth * Math.tan((bit.angle / 2) * TURN.degree) : 0;
-  out.notes.push(`Scribe ${fh.scribeDepth} under the surface, the groove ${groove.toFixed(2)} wide`);
+  out.notes.push(`Scribes ${fh.scribeDepth} mm deep, a groove ${groove.toFixed(2)} mm wide.`);
   return out;
 }
 
@@ -830,7 +832,8 @@ export function contourToolpaths(p: ViolinFamilyParams, surface: PlateSurface, p
   out.floorZ = -machine.overcut;
   out.tabTop = tabs.height;
   out.caution = SURFACED_PLATE;
-  out.notes.push(`Contour a bit radius outside the outline, counterclockwise, from the land Z${thickness.toFixed(3)} through the bed by ${machine.overcut}; ${stations.length} tabs ${tabs.width} long and ${tabs.height} high at the bouts and the waists. Cut last: once through, only the tabs hold the plate`);
+  out.notes.push(`Run this file last. It goes round the outline counterclockwise, from Z${thickness.toFixed(3)} to ${machine.overcut} mm into the bed.`);
+  out.notes.push(`${stations.length} tabs, ${tabs.width} mm long and ${tabs.height} mm high, at the bouts and C bouts. Once it's through, only the tabs hold the plate.`);
   return out;
 }
 
@@ -1070,7 +1073,10 @@ export function scrollToolpaths(p: ViolinFamilyParams, n: NeckSolve, s: ScrollSo
   let rect = (x0: number, y0: number, x1: number, y1: number) => `M ${x0} ${y0} L ${x1} ${y0} L ${x1} ${y1} L ${x0} ${y1} Z`;
   out.fixture = [rect(0, 0, g.harness.width, g.harness.length), rect(fx, fy, fx + ft, fy + reach), rect(fx - depth - 10, fy - ft, fx + ft + depth + 10, fy)].join(' ');
   let tabs = out.paths.reduce((sum, path) => sum + path.tabs.length, 0);
-  out.notes.push(`Side profile in ${runs.length} run${runs.length === 1 ? '' : 's'}, ${tabs} tabs ${spec.tabHeight} high off the floor; the throat bridged for the gouge where it narrows to ${width.toFixed(1)}; the face ${g.faceInset ? `inset ${g.faceInset}` : 'on the stem, uncut'}; the bit reaches ${(top - floor).toFixed(1)} deep`);
+  out.notes.push(`Cuts the side profile in ${runs.length} run${runs.length === 1 ? '' : 's'}, with ${tabs} tabs ${spec.tabHeight} mm high.`);
+  out.notes.push(`Leaves the throat bridged where it narrows to ${width.toFixed(1)} mm, for the gouge.`);
+  out.notes.push(g.faceInset ? `Cuts the planed face ${g.faceInset} mm in.` : 'Leaves the planed face uncut.');
+  out.notes.push(`The bit reaches ${(top - floor).toFixed(1)} mm deep.`);
   return out;
 }
 
@@ -1161,7 +1167,7 @@ export function fingerboardToolpaths(
       out.passes = Math.max(out.passes, roundsTo(g.markDepth, bit.feeds!.stepDown).length);
     }
     out.floorZ = out.surfaces.reduce((z, run) => run.pts.reduce((low, pt) => Math.min(low, pt.z), z), out.floorZ);
-    out.notes.push(`${dots.length} dot${dots.length === 1 ? '' : 's'}, flat floors ${g.markDepth} under the lowest of the surface round each rim, and ${lines.length} fret line${lines.length === 1 ? '' : 's'}, ${g.markDepth} under the surface, in up to ${out.passes} round${out.passes === 1 ? '' : 's'}`);
+    out.notes.push(`Cuts ${dots.length} dot${dots.length === 1 ? '' : 's'} and ${lines.length} fret line${lines.length === 1 ? '' : 's'}, ${g.markDepth} mm deep, in up to ${out.passes} round${out.passes === 1 ? '' : 's'}.`);
     return out;
   }
 
@@ -1172,7 +1178,8 @@ export function fingerboardToolpaths(
   out.cutTopZ = Math.max(zAt(0, b.maxY), zAt(0, b.minY));
   out.floorZ = -machine.overcut;
   out.tabTop = PLATE_TABS.height;
-  out.notes.push(`Contour a bit radius outside the outline, counterclockwise, from the crown at the ends Z${out.cutTopZ.toFixed(3)} through the bed by ${machine.overcut}; ${FINGERBOARD.tabs} tabs ${PLATE_TABS.width} long and ${PLATE_TABS.height} high on the long edges. Cut last: once through, only the tabs hold the board`);
+  out.notes.push(`Run this file last. It goes round the outline counterclockwise, from Z${out.cutTopZ.toFixed(3)} to ${machine.overcut} mm into the bed.`);
+  out.notes.push(`${FINGERBOARD.tabs} tabs, ${PLATE_TABS.width} mm long and ${PLATE_TABS.height} mm high, on the long edges. Once it's through, only the tabs hold the board.`);
   return out;
 }
 
@@ -1277,7 +1284,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
     let rounds = roundsTo(cut.depth, bit.feeds!.stepDown).length;
     out.passes = rounds;
     out.floorZ = out.surfaces.reduce((z, run) => run.pts.reduce((low, pt) => Math.min(low, pt.z), z), out.floorZ);
-    out.notes.push(`${runs.length} run${runs.length === 1 ? '' : 's'} followed ${cut.depth} under the surface, the channel ${cut.width.toFixed(2)} wide in ${across} pass${across === 1 ? '' : 'es'} across, ${rounds} round${rounds === 1 ? '' : 's'} down`);
+    out.notes.push(`Follows ${runs.length} line${runs.length === 1 ? '' : 's'} ${cut.depth} mm deep, a channel ${cut.width.toFixed(2)} mm wide in ${across} pass${across === 1 ? '' : 'es'} side by side, ${rounds} round${rounds === 1 ? '' : 's'} down.`);
     return out;
   }
 
@@ -1298,7 +1305,7 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
       add(`Outline ${k + 1}`, pts);
     }
     out.passes = rounds.length;
-    out.notes.push(`${rings.length} shape${rings.length === 1 ? '' : 's'} outlined a bit radius inside the line, ${cut.depth} under the surface, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down`);
+    out.notes.push(`Outlines ${rings.length} shape${rings.length === 1 ? '' : 's'} just inside the line, ${cut.depth} mm deep, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down.`);
     return out;
   }
 
@@ -1326,6 +1333,6 @@ export function inlayToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, job: 
     add(`Pocket ${k + 1}`, pts);
     out.passes = Math.max(out.passes, rounds.length);
   }
-  out.notes.push(`${rings.length} pocket${rings.length === 1 ? '' : 's'}, flat floors ${cut.depth} under the lowest of the surface round each shape, in up to ${out.passes} round${out.passes === 1 ? '' : 's'}`);
+  out.notes.push(`Clears ${rings.length} pocket${rings.length === 1 ? '' : 's'} with flat floors, ${cut.depth} mm below the lowest point of each edge, in up to ${out.passes} round${out.passes === 1 ? '' : 's'}.`);
   return out;
 }

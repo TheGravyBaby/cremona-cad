@@ -37,9 +37,10 @@ export function jobNotes(tp: Toolpaths, feeds: Feeds, machine = MACHINE): string
   return [
     ...(tp.caution ? [tp.caution] : []),
     ...tp.notes,
-    `Feeds ${feeds.cutFeed} cut, ${feeds.plungeFeed} plunge, ${feeds.stepDown} per pass`,
-    `Z${plan.topZ.toFixed(3)} to Z${plan.floorZ.toFixed(3)} in ${plan.passes} pass${plan.passes === 1 ? '' : 'es'}, safe Z${(tp.stockTopZ + machine.safeZ).toFixed(3)}; about ${plan.metres.toFixed(1)} m, ${minutes} min at the cut feed`,
-    'Air cut first',
+    `Feeds: ${feeds.cutFeed} mm/min cutting, ${feeds.plungeFeed} mm/min plunging, ${feeds.stepDown} mm down per pass.`,
+    `Z${plan.topZ.toFixed(3)} to Z${plan.floorZ.toFixed(3)} in ${plan.passes} pass${plan.passes === 1 ? '' : 'es'}, lifting to Z${(tp.stockTopZ + machine.safeZ).toFixed(3)} between cuts.`,
+    `About ${plan.metres.toFixed(1)} m of cutting, ${minutes} min.`,
+    'Run it in the air first.',
   ];
 }
 
