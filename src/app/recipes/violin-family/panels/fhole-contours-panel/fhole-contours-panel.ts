@@ -2,13 +2,13 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections, inscribeCircleWithinCircle, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
 import {
-  angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersectionWithTolerance, lineFromPointAndSlope, stepAlong,
+  angleFromCenter, dist, lineCircleIntersectionWithTolerance, lineFromPointAndSlope, stepAlong,
   normalizeRadians, placeCircleOnPointAtAngle, pointOnCircle, signedArcSweep, signedRadianDelta, solveSineSum, lineNormal, TURN, vecAtAngle,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromArc, pathFromArcLongWay, pathFromLine, pathFromPolyline, transformPath } from '../../../../helpers/math/pathMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import {
-  AngleMarkSize, renderAngle, renderArcHalo, renderCircle, renderMirroredArc, renderMirroredArcFancy, renderMirroredSegment, renderPath, renderPointHalo,
+  AngleMarkSize, renderAngle, renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderPath, renderPointHalo, renderSegment,
   renderSolveFailures,
 } from '../../../../helpers/renderFuncs';
 import { buildBlankMiss, reportFailures, solveSection } from '../../../../helpers/validators';
@@ -22,7 +22,10 @@ import { PanelComponentBase } from '../panel-component-base';
 import { solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { FholeArcKey, FholeContoursSolve, FholeFailure } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
-import { FholeNotch, calcFholeNotches, renderFholeBounds, roundToQuarter, renderFholeNotches, renderFholePlate, renderFlutingEdgeGuide, calcStemEdgePoints } from '../fhole-placement-panel/fhole-placement-panel';
+import {
+  FholeNotch, calcBassFholeMatrix, calcFholeNotches, calcStemEdgePoints, renderFholeBounds, renderFholeNotches, renderFholePlate, renderFlutingEdgeGuide,
+  renderOnBothFholes, roundToQuarter,
+} from '../fhole-placement-panel/fhole-placement-panel';
 
 // The f-hole contours: what bends between the eyes and the stem. From each eye a shoulder (U1/L1)
 // springs tangent and turns up to the hole's bound, an arm (U2/L2, or a compound pair) carries on
@@ -91,17 +94,18 @@ export class FHoleContoursPanel extends PanelComponentBase<FholeHighlightKey, Fh
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
+    let f = p.fHoles!;
     let s = this.s = solveFholeContours(p)!;
     this.ratios = calcFholeContoursRatios(p);
     let pc = solvedPlateContour(p);
     let layers: RenderLayer[] = [renderFholePlate(p, pc, this.pal, null, true)];
     if (this.flags.showFlutingEdge) layers.push(renderFlutingEdgeGuide(p));
     if (this.flags.showModuleGuides) layers.push(renderFholeAngleGuides(p, s, this.pal));
-    if (this.flags.showFholeBounds) layers.push(renderFholeBounds(p.fHoles!, this.pal));
-    if (p.fHoles!.notches) layers.push(renderFholeNotches(p.fHoles!, s.LTip, this.pal));
+    if (this.flags.showFholeBounds) layers.push(renderOnBothFholes(f, renderFholeBounds(f, this.pal)));
+    if (f.notches) layers.push(renderOnBothFholes(f, renderFholeNotches(f, s.LTip, this.pal)));
     layers.push(
-      renderFholeContours(p, s, this.pal, this.flags, true, this.highlightedPart),
-      renderSolveFailures(s.failures, this.pal.alert, true),
+      renderOnBothFholes(f, renderFholeContours(p, s, this.pal, this.flags, true, this.highlightedPart)),
+      renderOnBothFholes(f, renderSolveFailures(s.failures, this.pal.alert)),
     );
     return layers;
   }
@@ -138,15 +142,15 @@ export const renderFholeAngleGuides = (p: ViolinFamilyParams, s: FholeContoursSo
 // the eye as the arc that is left of it, a whole circle until its shoulder has solved
 const renderFholeEye = (circle: Circle, shoulder: Arc | null, angleOnEye: number, color: string) => (g: any, ui: any): void => {
   if (!shoulder) {
-    renderCircle(circle, color, true)(g, ui);
+    renderCircle(circle, color)(g, ui);
     return;
   }
   let joinPt = circleCircleIntersections(circle, shoulder)[0];
   let eyeArc = new Arc(circle.x, circle.y, circle.r, angleFromCenter(circle, joinPt), angleOnEye * TURN.degree);
-  renderMirroredArc(eyeArc, color, STROKE_WEIGHT.trace, true)(g, ui);
+  renderArcFromArc(eyeArc, color, STROKE_WEIGHT.trace, true)(g, ui);
 };
 
-// the hole's arcs in their own inks on this panel, each eye drawn as the arc that is left of it
+// one hole's arcs in their own inks on this panel, each eye drawn as the arc that is left of it
 // between its shoulder and its cut, the two straight runs along the stem between the stem arcs,
 // and the cuts out to their tips; grey under a later panel's work. An arc whose section failed
 // isn't drawn, and its eye stays a whole circle
@@ -172,33 +176,27 @@ export const renderFholeContours = (
   if (highlighted) {
     if (highlighted.key === 'UCut' || highlighted.key === 'LCut') {
       let tip = highlighted.key === 'UCut' ? s.UTip : s.LTip;
-      if (tip) {
-        renderPointHalo(tip, highlighted.color)(g, ui);
-        renderPointHalo(flipPointAboutY(tip), highlighted.color)(g, ui);
-      }
+      if (tip) renderPointHalo(tip, highlighted.color)(g, ui);
     }
     else {
       let arc = s[highlighted.key];
-      if (arc) {
-        renderArcHalo(arc, highlighted.color)(g, ui);
-        renderArcHalo(flipArcAboutY(arc), highlighted.color)(g, ui);
-      }
+      if (arc) renderArcHalo(arc, highlighted.color)(g, ui);
     }
   }
 
   if (showArcs) {
-    if (s.U1) renderMirroredArcFancy(s.U1, upperFaint)(g, ui);
-    if (s.U2) renderMirroredArcFancy(s.U2, upper)(g, ui);
-    if (k.U21DoubleArc && s.U21) renderMirroredArcFancy(s.U21, upperFaint)(g, ui);
-    if (s.U3) renderMirroredArcFancy(s.U3, upperWing)(g, ui);
-    if (s.S2) renderMirroredArcFancy(s.S2, stem)(g, ui);
-    if (s.S1) renderMirroredArcFancy(s.S1, stem)(g, ui);
-    if (s.L1) renderMirroredArcFancy(s.L1, lowerFaint)(g, ui);
-    if (s.L2) renderMirroredArcFancy(s.L2, lower)(g, ui);
-    if (k.L21DoubleArc && s.L21) renderMirroredArcFancy(s.L21, lowerFaint)(g, ui);
-    if (s.L3) renderMirroredArcFancy(s.L3, lowerWing)(g, ui);
-    if (s.S4) renderMirroredArcFancy(s.S4, stem)(g, ui);
-    if (s.S3) renderMirroredArcFancy(s.S3, stem)(g, ui);
+    if (s.U1) renderArcFromArcFancy(s.U1, upperFaint)(g, ui);
+    if (s.U2) renderArcFromArcFancy(s.U2, upper)(g, ui);
+    if (k.U21DoubleArc && s.U21) renderArcFromArcFancy(s.U21, upperFaint)(g, ui);
+    if (s.U3) renderArcFromArcFancy(s.U3, upperWing)(g, ui);
+    if (s.S2) renderArcFromArcFancy(s.S2, stem)(g, ui);
+    if (s.S1) renderArcFromArcFancy(s.S1, stem)(g, ui);
+    if (s.L1) renderArcFromArcFancy(s.L1, lowerFaint)(g, ui);
+    if (s.L2) renderArcFromArcFancy(s.L2, lower)(g, ui);
+    if (k.L21DoubleArc && s.L21) renderArcFromArcFancy(s.L21, lowerFaint)(g, ui);
+    if (s.L3) renderArcFromArcFancy(s.L3, lowerWing)(g, ui);
+    if (s.S4) renderArcFromArcFancy(s.S4, stem)(g, ui);
+    if (s.S3) renderArcFromArcFancy(s.S3, stem)(g, ui);
   }
 
   let upperTrace = currentModule ? upper : pal.neutral;
@@ -212,24 +210,24 @@ export const renderFholeContours = (
   // the straight runs between the stem arcs, fainter than the arcs they join
   let runTrace = currentModule ? pal.ink(2).faint(3) : pal.neutral;
 
-  if (s.U1) renderMirroredArc(s.U1, upperFaintTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.U2) renderMirroredArc(s.U2, upperTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (k.U21DoubleArc && s.U21) renderMirroredArc(s.U21, upperFaintTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.U3) renderMirroredArc(s.U3, upperWingTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.S2) renderMirroredArc(s.S2, stemTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.S1) renderMirroredArc(s.S1, stemTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.L1) renderMirroredArc(s.L1, lowerFaintTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.L2) renderMirroredArc(s.L2, lowerTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (k.L21DoubleArc && s.L21) renderMirroredArc(s.L21, lowerFaintTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.L3) renderMirroredArc(s.L3, lowerWingTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.S4) renderMirroredArc(s.S4, stemTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.S3) renderMirroredArc(s.S3, stemTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.U1) renderArcFromArc(s.U1, upperFaintTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.U2) renderArcFromArc(s.U2, upperTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (k.U21DoubleArc && s.U21) renderArcFromArc(s.U21, upperFaintTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.U3) renderArcFromArc(s.U3, upperWingTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.S2) renderArcFromArc(s.S2, stemTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.S1) renderArcFromArc(s.S1, stemTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.L1) renderArcFromArc(s.L1, lowerFaintTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.L2) renderArcFromArc(s.L2, lowerTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (k.L21DoubleArc && s.L21) renderArcFromArc(s.L21, lowerFaintTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.L3) renderArcFromArc(s.L3, lowerWingTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.S4) renderArcFromArc(s.S4, stemTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.S3) renderArcFromArc(s.S3, stemTrace, STROKE_WEIGHT.trace)(g, ui);
 
-  if (s.UTip) renderMirroredSegment(pointOnCircle(f.UEye, k.UCut.angleOnEye * TURN.degree), s.UTip, cutTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.LTip) renderMirroredSegment(pointOnCircle(f.LEye, k.LCut.angleOnEye * TURN.degree), s.LTip, cutTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.UTip) renderSegment(pointOnCircle(f.UEye, k.UCut.angleOnEye * TURN.degree), s.UTip, cutTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.LTip) renderSegment(pointOnCircle(f.LEye, k.LCut.angleOnEye * TURN.degree), s.LTip, cutTrace, STROKE_WEIGHT.trace)(g, ui);
 
-  if (s.S2 && s.S4) renderMirroredSegment(pointOnCircle(s.S2, s.S2.end), pointOnCircle(s.S4, s.S4.start), runTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (s.S1 && s.S3) renderMirroredSegment(pointOnCircle(s.S1, s.S1.start), pointOnCircle(s.S3, s.S3.end), runTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.S2 && s.S4) renderSegment(pointOnCircle(s.S2, s.S2.end), pointOnCircle(s.S4, s.S4.start), runTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (s.S1 && s.S3) renderSegment(pointOnCircle(s.S1, s.S1.start), pointOnCircle(s.S3, s.S3.end), runTrace, STROKE_WEIGHT.trace)(g, ui);
 
   renderFholeEye(f.UEye, s.U1, k.UCut.angleOnEye, upperTrace)(g, ui);
   renderFholeEye(f.LEye, s.L1, k.LCut.angleOnEye, lowerTrace)(g, ui);
@@ -303,7 +301,7 @@ function calcNotchOnRun(n: FholeNotch, from: Pt, to: Pt): Pt[] {
 }
 
 // one f-hole's solved arcs stitched into a single closed outline, the way the render draws them
-// but as one path; `flip` mirrors it to the bass side. The eye arcs aren't on the solve: they are
+// but as one path; `flip` places it as the bass hole. The eye arcs aren't on the solve: they are
 // cheap to re-derive from what is. The notches are cut into the stem's runs while the placement
 // has them on. Null while any arc of the outline is missing
 export function defineFholePath(p: ViolinFamilyParams, s: FholeContoursSolve, flip: boolean, renderEyes = true): string | null {
@@ -350,7 +348,7 @@ export function defineFholePath(p: ViolinFamilyParams, s: FholeContoursSolve, fl
   ];
 
   const path = unifyConnectedSvgPaths(paths);
-  return flip ? transformPath(path, [-1, 0, 0, 1, 0, 0]) : path;
+  return flip ? transformPath(path, calcBassFholeMatrix(f)) : path;
 }
 
 // where a wing ends on its own circle, from the angle it meets the cut at: its tangent at the

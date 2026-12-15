@@ -238,8 +238,9 @@ function legacyPlacement(f: any): FholePlacementParams | undefined {
     // ceruti measured the stem's width along x; it is now measured square across the stem, so the
     // same edges need the width foreshortened by the lean
     stem: { center: { x: f.stem.center.x, y: f.stem.center.y }, width: f.stem.width * Math.sin(f.stem.angle), angle: deg(f.stem.angle) },
-    // a ceruti file predates the notches; they come in on as a fresh draft would
+    // a ceruti file predates the notches and the bass hole's own placement; they come in as a fresh draft would
     notches: true,
+    bass: { offset: { x: 0, y: 0 }, angle: 0 },
   };
 }
 

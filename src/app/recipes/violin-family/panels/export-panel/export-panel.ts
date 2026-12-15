@@ -39,7 +39,7 @@ import {
 } from '../../violin-family-solves';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
-import { calcStemEdgePoints, stemEdgeAt } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcBassFholeMatrix, calcStemEdgePoints, stemEdgeAt } from '../fhole-placement-panel/fhole-placement-panel';
 import { definePurflingPath, solvedPlateContour, solvePurflingArcs } from '../plate-contour-panel/plate-contour-panel';
 import { buildMiss, reportFailures } from '../../../../helpers/validators';
 import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
@@ -802,10 +802,13 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
   let f = p.fHoles!;
   let pc = solvedPlateContour(p);
   let { UEye, LEye, stem } = f;
+  let m = calcBassFholeMatrix(f);
   let bass = defineFholePath(p, s, true)!;
   let b = pathsBounds([s.path]);
+  let bb = pathsBounds([bass]);
   let pad = 0.14 * b.height;
-  let box = pathFromRect(new Rectangle(new Pt(-b.maxX - 2 * pad, b.minY - pad), new Pt(b.maxX + 2 * pad, b.maxY + pad)));
+  let top = Math.max(b.maxY, bb.maxY) + pad, foot = Math.min(b.minY, bb.minY) - pad;
+  let box = pathFromRect(new Rectangle(new Pt(bb.minX - 2 * pad, foot), new Pt(b.maxX + 2 * pad, top)));
   let edges = calcStemEdgePoints(stem);
   let notch = stemEdgeAt(stem, edges.inner, stem.center.y);
 
@@ -813,19 +816,19 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
     { d: box, ink: 'note', weight: 'heavy' },
     { d: s.path },
     { d: bass },
-    { d: pathFromLine(new Pt(0, b.minY - pad), new Pt(0, b.maxY + pad)), ink: 'note', dashed: true },
-    { d: pathFromLine(new Pt(-notch.x, notch.y), notch), ink: 'note', dashed: true },
+    { d: pathFromLine(new Pt(0, foot), new Pt(0, top)), ink: 'note', dashed: true },
+    { d: pathFromLine(applyMatrix(m, notch), notch), ink: 'note', dashed: true },
   ];
   if (pc?.top) strokes.push({ d: occludePath(pc.top, box).hidden });
   for (let d of [pc?.purfling, pc?.outerPurfling]) if (d) strokes.push({ d: occludePath(d, box).hidden, weight: 'light' });
 
   // the two measures that run aslant, eye to eye and wing point to wing point, are drawn on the
   // bass hole and read off beside it, where their figures don't lie along the hole's own edge
-  let bassUEye = new Pt(-UEye.x, UEye.y), bassLEye = new Pt(-LEye.x, LEye.y);
-  let bassUTip = new Pt(-s.UTip.x, s.UTip.y), bassLTip = new Pt(-s.LTip.x, s.LTip.y);
+  let bassUEye = applyMatrix(m, UEye), bassLEye = applyMatrix(m, LEye);
+  let bassUTip = applyMatrix(m, s.UTip), bassLTip = applyMatrix(m, s.LTip);
   let marks: SheetMark[] = [
-    { kind: 'dimension', from: new Pt(-(UEye.x - UEye.r), UEye.y), to: new Pt(UEye.x - UEye.r, UEye.y), textAt: 0.62 },
-    { kind: 'dimension', from: new Pt(-(LEye.x - LEye.r), LEye.y), to: new Pt(LEye.x - LEye.r, LEye.y), textAt: 0.62 },
+    { kind: 'dimension', from: applyMatrix(m, new Pt(UEye.x - UEye.r, UEye.y)), to: new Pt(UEye.x - UEye.r, UEye.y), textAt: 0.62 },
+    { kind: 'dimension', from: applyMatrix(m, new Pt(LEye.x - LEye.r, LEye.y)), to: new Pt(LEye.x - LEye.r, LEye.y), textAt: 0.62 },
     { kind: 'dimension', from: new Pt(UEye.x - UEye.r, UEye.y), to: new Pt(UEye.x + UEye.r, UEye.y), through: new Pt(0, UEye.y - UEye.r), offset: -6.5 },
     { kind: 'dimension', from: new Pt(LEye.x - LEye.r, LEye.y), to: new Pt(LEye.x + LEye.r, LEye.y), through: new Pt(0, LEye.y + LEye.r), offset: 3 },
     { kind: 'dimension', from: edges.inner, to: edges.outer, text: formatMm(stem.width, 2) },
@@ -833,14 +836,14 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
     { kind: 'callout', at: pointAtDistanceToward(bassUEye, bassLEye, 0.3 * dist(bassUEye, bassLEye)), dx: 16, dy: 4, text: formatMm(dist(bassUEye, bassLEye)) },
     { kind: 'dimension', from: bassUTip, to: bassLTip, text: '' },
     { kind: 'callout', at: pointAtDistanceToward(bassUTip, bassLTip, 0.62 * dist(bassUTip, bassLTip)), dx: 18, dy: -5, text: formatMm(dist(bassUTip, bassLTip)) },
-    { kind: 'dimension', from: new Pt(-b.maxX, b.minY), to: new Pt(-b.maxX, b.maxY), offset: 5 },
+    { kind: 'dimension', from: new Pt(bb.minX, bb.minY), to: new Pt(bb.minX, bb.maxY), offset: 5 },
   ];
 
   let lengths = buildRows([
     ['Stop, upper edge to notches', formatValues([p.body.height - stem.center.y])],
     ['Length', formatValues([b.height], '', '', 1)],
-    ['Between upper eyes', formatValues([2 * (UEye.x - UEye.r)])],
-    ['Between lower eyes', formatValues([2 * (LEye.x - LEye.r)])],
+    ['Between upper eyes', formatValues([dist(UEye, bassUEye) - 2 * UEye.r])],
+    ['Between lower eyes', formatValues([dist(LEye, bassLEye) - 2 * LEye.r])],
     ['Upper eye to lower eye', formatValues([dist(UEye, LEye)], '', '', 1)],
   ]);
   let widths = buildRows([

@@ -2,7 +2,7 @@ import { Component, inject, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { buildGcode, downloadGcodeFile } from '../../../../helpers/gcodeExporter';
 import { angleFromCenter, angleWithinSweep, closestPointOnSegment, dist, flipPointAboutY, normalizeRadians, pointInPolygon, pointOnCircle, signedPolygonArea, TURN } from '../../../../helpers/math/simpleGeometry';
-import { Matrix2D, pathFromCircle, pathFromPolyline, pathsBounds, samplePathToPolyline, transformPath } from '../../../../helpers/math/pathMath';
+import { applyMatrix, Matrix2D, pathFromCircle, pathFromPolyline, pathsBounds, samplePathToPolyline, transformPath } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed, polylineCumulativeLengths, simplifyPolyline3D } from '../../../../helpers/math/vibeMath';
 import { erodePolygon, flattenPath, offsetPath, unifyConnectedSvgPathGroups } from '../../../../helpers/math/pathVibes';
 import { inchFraction } from '../../../../helpers/nearestFraction';
@@ -26,6 +26,7 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { error } from '../../../../shared/message-emitter';
 import { bitCantFollow, drawFirst, drawingOffBoard, emptyLayer, eyeOverLip, fenceCoversProfile, holeForOtherBit, needsAboveZero, needsZeroOrMore, nestedShapes, noFeeds, noInlayLayer, noMarks, openLines, outOfRange, tooLarge, tooSmall, tooThinBy, wrongBit } from '../../../../docs/messages';
 import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { calcBassFholeMatrix } from '../fhole-placement-panel/fhole-placement-panel';
 import { calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
@@ -734,6 +735,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
   let zAt = (pt: Pt) => lipZ + edge + (surfaceZAt(surface, pt.x, pt.y) ?? 0);
   let step = fine ? 0.1 : 0.5;
   let f = p.fHoles!;
+  let bass = calcBassFholeMatrix(f);
   let eyes: [string, Circle][] = [['Upper eye', f.UEye], ['Lower eye', f.LEye]];
   let add = (name: string, pts: Pt3D[]) => {
     out.surfaces.push({ name, pts: simplifyPolyline3D(pts, SURFACE.chordTolerance) });
@@ -752,8 +754,8 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     if (!holeD) fail(out, drawFirst('F-holes', 'cradle'));
     else {
       let hole = samplePathToPolyline(holeD, 1), idx = buildPolylineIndex(hole);
-      for (let [name, eye] of eyes) {
-        if (!pointInPolygon(eye, hole) || distPointToPolylineIndexed(eye, idx) < eye.r) fail(out, eyeOverLip(name.toLowerCase()));
+      for (let [name, eye] of eyes) for (let c of [eye, applyMatrix(bass, eye)]) {
+        if (!pointInPolygon(c, hole) || distPointToPolylineIndexed(c, idx) < eye.r) fail(out, eyeOverLip(name.toLowerCase()));
       }
     }
     if (out.failures.length) return out;
@@ -761,7 +763,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     out.passes = rounds.length;
     out.floorZ = Infinity;
     out.notes.push(`Eyes cleared ${FHOLE.allowance} inside the drawn circle, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${fh.thickness + FHOLE.exitMargin} under the surface, into the cradle's hole`);
-    for (let [side, place] of [['treble', (pt: Pt) => pt], ['bass', flipPointAboutY]] as const) {
+    for (let [side, place] of [['treble', (pt: Pt) => pt], ['bass', (pt: Pt) => applyMatrix(bass, pt)]] as const) {
       for (let [name, eye] of eyes) {
         let c = place(eye);
         let reach = eye.r - FHOLE.allowance - r;

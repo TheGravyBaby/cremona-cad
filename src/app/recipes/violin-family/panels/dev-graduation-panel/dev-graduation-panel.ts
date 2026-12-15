@@ -2,7 +2,7 @@ import { Component, inject, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { clipPolygonToHalfPlane, flipPointAboutY, pointInPolygon, segmentArcIntersections } from '../../../../helpers/math/simpleGeometry';
 import { filletRightAngleCorner } from '../../../../helpers/math/draftMath';
-import { pathFromPolygon, pathFromPolyline, pathFromRect, samplePathToPolyline, translatePath } from '../../../../helpers/math/pathMath';
+import { applyMatrix, pathFromPolygon, pathFromPolyline, pathFromRect, samplePathToPolyline, translatePath } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, closestPointToPolylineIndexed, distPointToPolylineIndexed, minCostAssignment, pointAtPolylineLength, polylineCumulativeLengths, Reading, thinPlateSplineFitter } from '../../../../helpers/math/vibeMath';
 import { differenceFromManyPaths, fieldBands, flattenPath, intersectionFromTwoPaths, mirroredLoop, normalOffsetZAt } from '../../../../helpers/math/pathVibes';
 import { renderFilledPath, renderPath, renderPointHalo, renderSolveFailures, renderText } from '../../../../helpers/renderFuncs';
@@ -23,7 +23,7 @@ import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { PLATE_LAYOUT_GAP, definePurflingPath, solveOffsetArcs, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { renderFholePlate } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcBassFholeMatrix, renderFholePlate } from '../fhole-placement-panel/fhole-placement-panel';
 import { solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { defineChannelLoop } from '../fluting-panel/fluting-panel';
 import { calcBodyLandmarks, loopHalfChordAtY, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
@@ -1025,11 +1025,12 @@ export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
     s.ground = { loop, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
   }
   // the holes are the contours panel's, read for the field and the map; the bass hole is the
-  // treble's mirror, so the two are sampled alike
+  // treble's placed copy, so the two are sampled alike
   let contours = p.fHoleContours ? solveFholeContours(p) : null;
   if (contours?.path) {
     let treble = samplePathToPolyline(contours.path, 0.5, true);
-    s.holes = [treble, treble.map(q => new Pt(-q.x, q.y))];
+    let m = calcBassFholeMatrix(p.fHoles!);
+    s.holes = [treble, treble.map(q => applyMatrix(m, q))];
   }
   return s;
 }

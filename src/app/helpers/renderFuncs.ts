@@ -1,6 +1,6 @@
 import { Pt, Circle, Line, Rectangle, Arc } from "../models/types";
 import { angleFromCenter, flipArcAboutY, flipPointAboutY, normalizeRadians, pointOnCircle, TURN } from "./math/simpleGeometry";
-import { arcPathData } from "./math/pathMath";
+import { arcPathData, Matrix2D } from "./math/pathMath";
 import { SolveFailure } from "./validators";
 import { DASH, STROKE_WEIGHT } from "../theme/palettes";
 import { expandMarks, SHEET_SCREEN_FONT, SheetMark } from "./sheetDraft";
@@ -588,6 +588,13 @@ export const renderTranslatedLayers = (layers: ((g: any, ui: any) => void)[], x:
     const shiftedG = g.append("g").attr("transform", `translate(${x},${y})`);
     const shiftedUi = ui.append("g").attr("transform", `translate(${x},${-y})`);
     for (const layer of layers) layer(shiftedG, shiftedUi);
+}
+
+// the ui layer is Y-flipped, so it takes the matrix conjugated by that flip
+export const renderTransformedLayers = (layers: ((g: any, ui: any) => void)[], m: Matrix2D) => (g: any, ui: any) => {
+    const movedG = g.append("g").attr("transform", `matrix(${m.join(' ')})`);
+    const movedUi = ui.append("g").attr("transform", `matrix(${m[0]} ${-m[1]} ${-m[2]} ${m[3]} ${m[4]} ${-m[5]})`);
+    for (const layer of layers) layer(movedG, movedUi);
 }
 
 export const renderArcFromArc = (arc: Arc, color: string, strokeWidth: number = 1, longArc = false) => (g: any, ui: any) => {

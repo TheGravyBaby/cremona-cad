@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, normalizeRadians, pointOnCircle, signedArcSweep, signedRadianDelta, travelAtArcEnd, travelAtArcStart, TURN } from '../../../../helpers/math/simpleGeometry';
-import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
+import { dist, flipPointAboutY, normalizeRadians, rotatePointAbout, pointOnCircle, signedArcSweep, signedRadianDelta, travelAtArcEnd, travelAtArcStart, TURN } from '../../../../helpers/math/simpleGeometry';
+import { applyMatrix, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { Arc, Pt } from '../../../../models/types';
 import { FHoleContoursPanel, defineFholePath, solveFholeContours, calcFholeContoursRatios } from './fhole-contours-panel';
-import { FHolePlacementPanel, calcFholeNotches } from '../fhole-placement-panel/fhole-placement-panel';
+import { FHolePlacementPanel, calcBassFholeMatrix, calcFholeNotches } from '../fhole-placement-panel/fhole-placement-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -339,5 +339,38 @@ describe('f-hole contour failures', () => {
     expect(s.failures.map(f => f.unsolved)).toEqual([['L3', 'S4']]);
     expect(s.LTip).toBeNull();
     for (const key of ['U1', 'U2', 'U3', 'L1', 'L2', 'S1', 'S2', 'S3'] as const) expect(s[key]).not.toBeNull();
+  });
+});
+
+describe('the bass hole', () => {
+  // the bass hole built by hand from the treble one: mirrored, turned about its own stem centre,
+  // then shifted, so the matrix the panels share is checked against the placement it stands for
+  const placeByHand = (p: ViolinFamilyParams, q: Pt): Pt => {
+    const b = p.fHoles!.bass;
+    const turned = rotatePointAbout(flipPointAboutY(q), flipPointAboutY(p.fHoles!.stem.center), b.angle * TURN.degree);
+    return new Pt(turned.x + b.offset.x, turned.y + b.offset.y);
+  };
+
+  it('is the treble hole mirrored across the joint until it is moved', () => {
+    const p = seeded();
+    const s = solveFholeContours(p)!;
+    const treble = points(s.path!);
+    const bass = points(defineFholePath(p, s, true)!);
+    expect(bass.length).toBe(treble.length);
+    expect(Math.max(...bass.map((q, i) => dist(q, flipPointAboutY(treble[i]))))).toBeLessThan(1e-9);
+  });
+
+  it('turns about its own stem centre and shifts, keeping its shape and leaving the treble hole be', () => {
+    const p = seeded();
+    const before = solveFholeContours(p)!.path;
+    p.fHoles!.bass = { offset: new Pt(1.5, -2.25), angle: 3.5 };
+    const s = solveFholeContours(p)!;
+    expect(s.path).toBe(before);
+    const treble = points(s.path!);
+    const bass = points(defineFholePath(p, s, true)!);
+    expect(bass.length).toBe(treble.length);
+    expect(Math.max(...bass.map((q, i) => dist(q, placeByHand(p, treble[i]))))).toBeLessThan(1e-6);
+    const pivot = applyMatrix(calcBassFholeMatrix(p.fHoles!), p.fHoles!.stem.center);
+    expect(dist(pivot, new Pt(-p.fHoles!.stem.center.x + 1.5, p.fHoles!.stem.center.y - 2.25))).toBeLessThan(1e-9);
   });
 });

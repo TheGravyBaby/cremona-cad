@@ -2,13 +2,13 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
-  angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, dist, flipCircleAboutY, flipPointAboutY, flipRectAboutY,
+  angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, dist, flipPointAboutY,
   lineCircleIntersection, lineFromPointAndSlope, pointOnCircle, TURN,
 } from '../../../../helpers/math/simpleGeometry';
-import { pathFromPolyline } from '../../../../helpers/math/pathMath';
+import { Matrix2D, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
 import {
-  renderArcFromArcFancy, renderCircle, renderDashedLine, renderMirroredArcFancy, renderMirroredSegment, renderPath, renderRect, renderSmallCrosshair,
+  renderArcFromArcFancy, renderCircle, renderDashedLine, renderPath, renderRect, renderSegment, renderSmallCrosshair, renderTransformedLayers,
 } from '../../../../helpers/renderFuncs';
 import { Arc, Circle, Pt, Rectangle } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
@@ -74,6 +74,7 @@ export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> 
       LRise: roundToHundredth(lowerEye.r * r.LRisetoLEye),
       stem: { center: new Pt(0, 0), width: roundToHundredth(upperEye.r * r.StemWtoUEye), angle: r.stemAngle },
       notches: true,
+      bass: { offset: new Pt(0, 0), angle: 0 },
     };
     let frame = calcFholeBounds(f);
     f.stem.center = new Pt(roundToHundredth(frame.Pt1.x + frame.width! * r.StemXtoFrame), roundToHundredth(frame.Pt2.y + frame.height! * r.StemYtoFrame));
@@ -120,10 +121,10 @@ export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> 
     if (this.flags.showModuleGuides) layers.push(renderBoutBounds(p, ThemeService.getPalette('classicCremona')));
     if (this.flags.showFholePlacementGuides && rib) layers.push(renderFholeEyePlacementGuides(p, rib, this.pal));
     if (this.flags.showBeardGuides) layers.push(renderBeardBoxes(p, ThemeService.getPalette('classicCremona')));
-    if (this.flags.showFholeBounds) layers.push(renderFholeBounds(f, this.pal));
+    if (this.flags.showFholeBounds) layers.push(renderOnBothFholes(f, renderFholeBounds(f, this.pal)));
     // the outer notch is struck from the lower wing's tip, so it waits on the contours
     let contours = p.fHoleContours ? solveFholeContours(p) : null;
-    layers.push(renderFholePlacement(f, contours?.LTip ?? null, this.pal));
+    layers.push(renderOnBothFholes(f, renderFholePlacement(f, contours?.LTip ?? null, this.pal)));
     return layers;
   }
 }
@@ -148,6 +149,20 @@ export const calcStemEdgePoints = (stem: FholeStemParams): { inner: Pt; outer: P
 export const stemEdgeAt = (stem: FholeStemParams, edge: Pt, y: number): Pt => {
   let angle = stem.angle * TURN.degree;
   return new Pt(edge.x + (y - edge.y) * Math.cos(angle) / Math.sin(angle), y);
+};
+
+// the bass hole as placed: the treble hole mirrored across the joint, turned about its own stem
+// centre, then shifted. Every path, point and layer of the bass hole goes through this one matrix
+export function calcBassFholeMatrix(f: FholePlacementParams): Matrix2D {
+  let a = f.bass.angle * TURN.degree, cos = Math.cos(a), sin = Math.sin(a);
+  let c = flipPointAboutY(f.stem.center);
+  return [-cos, -sin, -sin, cos, c.x - cos * c.x + sin * c.y + f.bass.offset.x, c.y - sin * c.x - cos * c.y + f.bass.offset.y];
+}
+
+// a layer drawn on the treble hole, and again on the bass hole as placed
+export const renderOnBothFholes = (f: FholePlacementParams, layer: RenderLayer) => (g: any, ui: any): void => {
+  layer(g, ui);
+  renderTransformedLayers([layer], calcBassFholeMatrix(f))(g, ui);
 };
 
 // the box each eye's radius and rise carve out: top-left from the upper eye, bottom-right from the
@@ -181,7 +196,7 @@ export const renderFlutingEdgeGuide = (p: ViolinFamilyParams) => (g: any, ui: an
   if (f) renderFlutingInnerEdge(f)(g, ui);
 };
 
-// the derived box and the stem edges across it: construction, not shape, so they sit behind
+// one hole's derived box and the stem edges across it: construction, not shape, so they sit behind
 // showFholeBounds. Anything the user can edit is drawn by the contour pass
 export const renderFholeBounds = (f: FholePlacementParams, pal: PanelPalette) => (g: any, ui: any): void => {
   const stem = f.stem;
@@ -194,11 +209,9 @@ export const renderFholeBounds = (f: FholePlacementParams, pal: PanelPalette) =>
     const edgeTop = stemEdgeAt(stem, edge, topLeftPt.y);
     const edgeBottom = stemEdgeAt(stem, edge, lowerRightPt.y);
     renderDashedLine(edgeTop, edgeBottom, pal.ink(2), DASH.hidden, STROKE_WEIGHT.guide)(g, ui);
-    renderDashedLine(flipPointAboutY(edgeTop), flipPointAboutY(edgeBottom), pal.ink(2), DASH.hidden, STROKE_WEIGHT.guide)(g, ui);
   }
 
   renderRect(rect, pal.neutral, 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
-  renderRect(flipRectAboutY(rect), pal.neutral, 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
 
   // a tick across the middle of each side, to read the box's halves against the hole
   const midX = (topLeftPt.x + lowerRightPt.x) / 2, midY = (topLeftPt.y + lowerRightPt.y) / 2;
@@ -208,43 +221,34 @@ export const renderFholeBounds = (f: FholePlacementParams, pal: PanelPalette) =>
     [new Pt(topLeftPt.x - BOUNDS_TICK_HALF_LENGTH, midY), new Pt(topLeftPt.x + BOUNDS_TICK_HALF_LENGTH, midY)],
     [new Pt(lowerRightPt.x - BOUNDS_TICK_HALF_LENGTH, midY), new Pt(lowerRightPt.x + BOUNDS_TICK_HALF_LENGTH, midY)],
   ];
-  for (const [a, b] of ticks) renderMirroredSegment(a, b, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  for (const [a, b] of ticks) renderSegment(a, b, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
 };
 
 const BOUNDS_TICK_HALF_LENGTH = 1.5;
 
-// what the panel always draws: each eye's rise, level at its bound with a drop to it from the eye,
+// what the panel always draws, for one hole: each eye's rise, level at its bound with a drop to it from the eye,
 // the stem's edges about its centre, the eyes, and the notches while they're on
 const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, pal: PanelPalette) => (g: any, ui: any): void => {
   const stem = f.stem, c = stem.center;
   const upperBound = f.UEye.y + f.UEye.r + f.URise;
   const lowerBound = f.LEye.y - f.LEye.r - f.LRise;
 
-  renderMirroredSegment(new Pt(f.UEye.x - f.UEye.r, upperBound), new Pt(f.UEye.x + f.UEye.r, upperBound), pal.ink(1), STROKE_WEIGHT.guide)(g, ui);
-  const upperDropTop = new Pt(f.UEye.x, f.UEye.y + f.UEye.r);
-  const upperDropBottom = new Pt(f.UEye.x, upperBound);
-  renderDashedLine(upperDropTop, upperDropBottom, pal.ink(1), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
-  renderDashedLine(flipPointAboutY(upperDropTop), flipPointAboutY(upperDropBottom), pal.ink(1), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
+  renderSegment(new Pt(f.UEye.x - f.UEye.r, upperBound), new Pt(f.UEye.x + f.UEye.r, upperBound), pal.ink(1), STROKE_WEIGHT.guide)(g, ui);
+  renderDashedLine(new Pt(f.UEye.x, f.UEye.y + f.UEye.r), new Pt(f.UEye.x, upperBound), pal.ink(1), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
 
-  renderMirroredSegment(new Pt(f.LEye.x - f.LEye.r, lowerBound), new Pt(f.LEye.x + f.LEye.r, lowerBound), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
-  const lowerDropTop = new Pt(f.LEye.x, f.LEye.y - f.LEye.r);
-  const lowerDropBottom = new Pt(f.LEye.x, lowerBound);
-  renderDashedLine(lowerDropTop, lowerDropBottom, pal.ink(0), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
-  renderDashedLine(flipPointAboutY(lowerDropTop), flipPointAboutY(lowerDropBottom), pal.ink(0), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
+  renderSegment(new Pt(f.LEye.x - f.LEye.r, lowerBound), new Pt(f.LEye.x + f.LEye.r, lowerBound), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
+  renderDashedLine(new Pt(f.LEye.x, f.LEye.y - f.LEye.r), new Pt(f.LEye.x, lowerBound), pal.ink(0), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
 
   // a twelfth of the height the hole occupies, either way off the centre
   const reach = Math.abs(upperBound - lowerBound) / 12;
   const edges = calcStemEdgePoints(stem);
   for (const edge of [edges.inner, edges.outer]) {
-    renderMirroredSegment(stemEdgeAt(stem, edge, c.y - reach), stemEdgeAt(stem, edge, c.y + reach), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
+    renderSegment(stemEdgeAt(stem, edge, c.y - reach), stemEdgeAt(stem, edge, c.y + reach), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
   }
   renderSmallCrosshair(c, pal.ink(2).faint(5))(g, ui);
-  renderSmallCrosshair(flipPointAboutY(c), pal.ink(2).faint(5))(g, ui);
 
   renderCircle(f.UEye, pal.ink(1))(g, ui);
-  renderCircle(flipCircleAboutY(f.UEye), pal.ink(1))(g, ui);
   renderCircle(f.LEye, pal.ink(0))(g, ui);
-  renderCircle(flipCircleAboutY(f.LEye), pal.ink(0))(g, ui);
 
   if (f.notches) renderFholeNotches(f, lowerTip, pal)(g, ui);
 };
@@ -288,13 +292,12 @@ export const calcFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null): 
   return { inner: calcNotchAtMark(innerMark, -1, along, across, mouth, depth), outer: outerMark && calcNotchAtMark(outerMark, 1, along, across, mouth, depth) };
 };
 
+// one hole's notches
 export const renderFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null, pal: PanelPalette) => (g: any, ui: any): void => {
   const { inner, outer } = calcFholeNotches(f, lowerTip);
   for (const n of [inner, outer]) {
     if (!n) continue;
-    const v = [n.top, n.apex, n.bottom];
-    renderPath(pathFromPolyline(v), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
-    renderPath(pathFromPolyline(v.map(flipPointAboutY)), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
+    renderPath(pathFromPolyline([n.top, n.apex, n.bottom]), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
   }
 };
 

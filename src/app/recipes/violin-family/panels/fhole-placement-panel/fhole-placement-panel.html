@@ -130,3 +130,27 @@
         </label>
     </div>
 </section>
+
+<section class="ui-group">
+    <div class="ui-group-title">Bass Hole</div>
+    <div class="input-group basic-row field-row" role="group">
+        <div class="field-cell field-cell--xy">
+            <div class="xy-titles">
+                <span class="field-title">Shift X</span>
+                <span class="field-title">Shift Y</span>
+            </div>
+            <div class="xy-field" data-xy-point role="group" aria-label="Bass hole shift"
+                title="Moves the bass hole off the treble hole's mirror. Arrow keys work from either box">
+                <input type="number" class="basic-input" step="0.1" data-xy="x" aria-label="Bass hole shift X"
+                    [(ngModel)]="f.bass.offset.x" (input)="recordEditAndRedraw()" />
+                <input type="number" class="basic-input" step="0.1" data-xy="y" aria-label="Bass hole shift Y"
+                    [(ngModel)]="f.bass.offset.y" (input)="recordEditAndRedraw()" />
+            </div>
+        </div>
+        <label class="field-cell">
+            <span class="field-title">Rotate <span class="unit-label">°</span></span>
+            <input type="number" class="basic-input" step="0.1" [(ngModel)]="f.bass.angle" (input)="recordEditAndRedraw()"
+                title="Turns the bass hole about its stem centre, counterclockwise" />
+        </label>
+    </div>
+</section>

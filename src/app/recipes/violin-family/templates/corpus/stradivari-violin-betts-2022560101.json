@@ -115,7 +115,14 @@
         "width": 6.15,
         "angle": 91.5
       },
-      "notches": true
+      "notches": true,
+      "bass": {
+        "offset": {
+          "x": 0,
+          "y": 0
+        },
+        "angle": 0
+      }
     },
     "fHoleContours": {
       "U1R": 8,
