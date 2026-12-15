@@ -63,6 +63,17 @@ describe('the triangle mesh', () => {
     }
   });
 
+  it('lets a line end on the outline, on the outline\'s own node', () => {
+    // a wall in from the square's bottom edge, its foot a point of the outline kept as a node
+    const foot = new Pt(10, -50);
+    const wall: Pt[] = [foot, new Pt(10, -40), new Pt(10, -30), new Pt(10, -20)];
+    const walled = buildTriangleMesh([outer[0], foot, ...outer.slice(1)], [], [], 5, 5, [foot], [wall]);
+    expect(walled.lost).toEqual([]);
+    const along = walled.lineNodes[0];
+    expect(walled.loopNodes[0]).toContain(along[0]);
+    expect(new Set(walled.nodes.slice(0, walled.corners).map(q => `${q.x} ${q.y}`)).size).toBe(walled.corners);
+  });
+
   it('reports an edge it could not keep', () => {
     // a line run through the hole has nothing to be an edge of there
     const through: Pt[] = [new Pt(0, 10), new Pt(40, 10)];

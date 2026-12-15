@@ -48,9 +48,15 @@ export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], ste
     ...lines.map(line => ({ nodes: stepAlongLine(line, step), closed: false })),
     ...stepped.map(line => ({ nodes: line, closed: false })),
   ];
-  let pts: Pt[] = chains.flatMap(c => c.nodes);
-  let chainStart: number[] = [];
-  chains.reduce((at, c) => { chainStart.push(at); return at + c.nodes.length; }, 0);
+  // a line may end on the outline, a hole or another line: the node it ends on stands once
+  let pts: Pt[] = [];
+  let chainIndex = chains.map(c => c.nodes.map((q, i) => {
+    let end = !c.closed && (i === 0 || i === c.nodes.length - 1);
+    let at = end ? pts.findIndex(o => Math.hypot(o.x - q.x, o.y - q.y) < 1e-9) : -1;
+    if (at >= 0) return at;
+    pts.push(q);
+    return pts.length - 1;
+  }));
 
   let guards = [
     { idx: buildPolylineIndex([...outer, outer[0]]), clear: EDGE_CLEARANCE * step },
@@ -103,7 +109,7 @@ export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], ste
     let whole = true;
     let count = chain.closed ? chain.nodes.length : chain.nodes.length - 1;
     for (let i = 0; i < count; i++) {
-      let a = renumber.get(chainStart[ci] + i), b = renumber.get(chainStart[ci] + (i + 1) % chain.nodes.length);
+      let a = renumber.get(chainIndex[ci][i]), b = renumber.get(chainIndex[ci][(i + 1) % chain.nodes.length]);
       let mid = a !== undefined && b !== undefined ? midsides.get(edgeKey(a, b)) : undefined;
       if (mid === undefined) {
         lost.push([chain.nodes[i], chain.nodes[(i + 1) % chain.nodes.length]]);

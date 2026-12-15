@@ -71,9 +71,19 @@ const HEEL_CHORDS = 16;
 // down onto it; behind the pegbox, the pegbox's back, closing with the duck tail's round
 const NECK_SPINE_SHARE = 0.05;
 // a curve across the neck is read off at the depths the side's triangles put their nodes, so lines
-// are laid down the neck at these shares of its depth for every station to be read alike: every
-// fifteen degrees round the half round
+// are laid along the back at these shares of its depth for every station to be read alike: every
+// fifteen degrees round the half round. They run round the heel's cove and the nape too, or a
+// station read off between them shows as a crease
 const NECK_ROWS = [0.26, 0.5, 0.71, 0.87, 0.97];
+// a line's node stays this share of the element size clear of the outline away from the back, and
+// a line fanning out round a cove stops before its nodes stand further apart than this share
+const NECK_ROW_CLEARANCE = 0.5;
+const NECK_ROW_SPREAD = 1.25;
+// the back the lines follow is stepped off with a step's length and its turn sharing one budget,
+// the element size or this much turn, and ends where the head's back turns more than
+// BACK_CORNER_TURN at one point
+const NECK_ROW_TURN = TURN.full / 16;
+const BACK_CORNER_TURN = Math.PI / 6;
 // how far outside a turn of the volute its wall stands, as a share of the element size
 const VOLUTE_WALL_SHARE = 0.25;
 // a point of the side view this close to an edge of the volute, mm, stands on it
@@ -1027,12 +1037,17 @@ export function femNeckHalfWidthAt(p: ViolinFamilyParams, n: NeckSolve, scroll: 
     if (onFace <= cap.r) back = Math.min(Math.max(onFace > 0 ? Math.sqrt(cap.r ** 2 - onFace ** 2) : cap.r, back), half);
     straight = onFace <= cap.r ? 1 : onFace < cove ? (cove - onFace) / (cove - cap.r) : 0;
   }
-  let depth = projectOntoPolyline(at, side.front, side.frontLengths).dist;
-  let through = depth + projectOntoPolyline(at, side.behind, side.behindLengths).dist;
-  let t = through > 1e-9 ? Math.min(depth / through, 1) : 0;
+  let t = femNeckDepthShareAt(side, at);
   let round = Math.sqrt(Math.max(half ** 2 - (half ** 2 - back ** 2) * t * t, 0));
   let pegbox = round + (half + (back - half) * t - round) * straight;
   return volute ? pegbox + (volute.half - pegbox) * volute.share : pegbox;
+}
+
+// how far a point of the neck's side view stands from its front, as a share of the way on to its back
+function femNeckDepthShareAt(side: FemNeckSide, at: Pt): number {
+  let depth = projectOntoPolyline(at, side.front, side.frontLengths).dist;
+  let through = depth + projectOntoPolyline(at, side.behind, side.behindLengths).dist;
+  return through > 1e-9 ? Math.min(depth / through, 1) : 0;
 }
 
 // half the volute's width at a point of the scroll's side view, or null off it. A line from the eye
@@ -1125,7 +1140,6 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let onNeck = calcScrollOnNeck(p, n);
     let headBack = polylineSlice(back, backCum, meets, backCum[backCum.length - 1]).slice(1).map(q => applyMatrix(onNeck, q));
     let headFront = front.map(q => applyMatrix(onNeck, q));
-    let head = [...headFront, ...headBack];
     let sweep = signedArcSweep(n.heel);
     let heel = Array.from({ length: HEEL_CHORDS + 1 }, (_, k) => pointOnCircle(n.heel!, n.heel!.start + sweep * k / HEEL_CHORDS));
     let rootY = p.body.height - p.body.overhang - p.body.rib;
@@ -1133,20 +1147,115 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let root = new Pt(n.bottomFront.x + (n.neckTop.x - n.bottomFront.x) * rootShare, rootY);
     // a board that stops short of the root still gets a node to end on
     let boardFoot = boardEnd.y > root.y ? boardEnd : root;
-    // the rows run along the neck's straight back from the cove to a step short of the nape, and
-    // the back is stepped off between the same two ends, each kept as a node: rows stepped alike lie
-    // in a strip of near rectangles, which the triangulation keeps however close they lie
     let up = vecAtAngle(angle + TURN.quarter);
-    let backFrom = heel[0], nape = headBack.at(-1)!;
-    let [fromAt, napeAt] = [backFrom, nape].map(q => dot(subVec(q, n.neckTop!), up));
-    let backTo = lerpVec(backFrom, nape, (napeAt - step - fromAt) / (napeAt - fromAt));
-    let guides = napeAt - fromAt < 3 * step ? [] : NECK_ROWS.map(t => [backFrom, backTo].map(q => {
-      let front = stepAlong(n.neckTop!, up, dot(subVec(q, n.neckTop!), up));
-      return lerpVec(front, q, t);
-    }));
-    let outline = [n.neckTop, ...head, ...(guides.length ? [backTo] : []), ...heel, n.tip, new Pt(0, rootY), root, boardFoot]
+    let sideFront = [root, n.neckTop, ...headFront];
+    let sideBehind = [...headBack, ...heel, n.tip, new Pt(0, rootY - p.body.height)];
+    let path = calcScrollPathWidths(p, scroll, SIDE_READ);
+    let side: FemNeckSide = {
+      front: sideFront,
+      frontLengths: polylineCumulativeLengths(sideFront),
+      behind: sideBehind,
+      behindLengths: polylineCumulativeLengths(sideBehind),
+      cap: solvedPlateContour(p)?.button?.cap ?? null,
+      stations: calcScrollWidthStations(p, scroll),
+      path,
+    };
+
+    // the rows follow the back where its section is the half round: from the head's back below the
+    // duck tail's round, or from its last corner, down round the nape, the neck's back and the heel's
+    // cove to the foot. That stretch is stepped off and kept node for node, and each row has a node
+    // on every step's line in from the back, where femNeckDepthShareAt() reads the row's share: rows
+    // stepped alike lie in a strip of near rectangles, which the triangulation keeps however close
+    // they lie. A line in from a cove fans out, so no two cross
+    let duckTail = side.stations.find(st => st.key === 'duckTail')!;
+    let roundTo = duckTail.at.y - duckTail.width / 2;
+    let from = headBack.length - 1;
+    while (from > 0) {
+      let [a, b, c] = [headBack[from - 1], headBack[from], headBack[from + 1] ?? heel[0]];
+      let u = subVec(b, a), v = subVec(c, b);
+      if (dot(subVec(a, n.neckTop), up) >= roundTo - 1e-6 || Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v))) > BACK_CORNER_TURN) break;
+      from--;
+    }
+    let span = [...headBack.slice(from), ...heel].filter((q, k, all) => !k || dist(q, all[k - 1]) > 1e-9);
+    let spanLengths = polylineCumulativeLengths(span);
+    let spanLength = spanLengths.at(-1)!;
+    // stepped off by length and turn together, so a cove has nodes enough to read round
+    let cost = [0];
+    for (let i = 1; i < span.length; i++) {
+      let u = subVec(span[i], span[i - 1]), v = i + 1 < span.length ? subVec(span[i + 1], span[i]) : u;
+      cost.push(cost[i - 1] + (spanLengths[i] - spanLengths[i - 1]) / step + Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v))) / NECK_ROW_TURN);
+    }
+    let count = Math.max(1, Math.round(cost[span.length - 1]));
+    let ats = Array.from({ length: count + 1 }, (_, k) => {
+      let c = cost[span.length - 1] * k / count;
+      let i = Math.max(1, cost.findIndex(x => x >= c - 1e-12));
+      return spanLengths[i - 1] + (c - cost[i - 1]) / (cost[i] - cost[i - 1]) * (spanLengths[i] - spanLengths[i - 1]);
+    });
+    let backNodes = ats.map(at => pointAtPolylineLength(span, spanLengths, at));
+    let outline = [n.neckTop, ...headFront, ...headBack.slice(0, from), ...backNodes, n.tip, new Pt(0, rootY), root, boardFoot]
       .filter((q, k, all) => dist(q, all[(k + all.length - 1) % all.length]) > 1e-6);
-    let keep = [n.neckTop, root, boardFoot, ...(guides.length ? [backFrom, backTo] : [])];
+    let keep = [n.neckTop, root, boardFoot, ...backNodes];
+
+    // the pegbox's hollow: down from the nut's top, along the floor and out to the throat, each end
+    // on the front, which is its mouth between the cheeks. Its walls and floor are a line, so the
+    // middle layer stops on element edges; each stretch is stepped off on its own, so the floor's
+    // corners stay nodes. Where an end misses the front, the hollow closes straight across instead
+    let cavity = calcPegboxCavity(p, scroll)?.map(q => applyMatrix(onNeck, q)) ?? null;
+    let [nutAt, throatAt] = cavity ? [cavity[0], cavity.at(-1)!].map(c => headFront.findIndex(q => dist(q, c) < 1e-6)) : [-1, -1];
+    let mouthed = !!cavity && nutAt >= 0 && throatAt > nutAt;
+    let hollow = mouthed ? [headFront[nutAt], ...cavity!.slice(1, -1), headFront[throatAt]] : cavity;
+    let hollowLine = !mouthed ? [] : [hollow!.slice(0, 2), hollow!.slice(1, -1), hollow!.slice(-2)].flatMap((stretch, k) => {
+      let lengths = polylineCumulativeLengths(stretch);
+      let count = Math.max(1, Math.round(lengths.at(-1)! / step));
+      return Array.from({ length: count + 1 }, (_, i) => pointAtPolylineLength(stretch, lengths, lengths.at(-1)! * i / count)).slice(k ? 1 : 0);
+    });
+    if (mouthed) {
+      keep.push(headFront[nutAt], headFront[throatAt]);
+      hollow = [...hollow!, ...headFront.slice(nutAt + 1, throatAt).reverse()];
+    }
+    let rest = [backNodes[count], n.tip, new Pt(0, rootY), root, boardFoot, n.neckTop, ...headFront, ...headBack.slice(0, from + 1)];
+    let inward = Math.sign(signedPolygonArea(outline));
+    let guides: Pt[][] = [], runs: Pt[][] = NECK_ROWS.map(() => []);
+    backNodes.forEach((b, k) => {
+      let at = ats[k];
+      let tangent = unitVec(subVec(
+        pointAtPolylineLength(span, spanLengths, Math.min(at + step / 2, spanLength)),
+        pointAtPolylineLength(span, spanLengths, Math.max(at - step / 2, 0)),
+      ));
+      let into = scaleVec(perp(tangent), inward);
+      // in from the back by quarter steps until past the shallowest share or out of the wood, then
+      // onto each share passed by false position: over a quarter step the share runs near straight
+      let found: (Pt | null)[] = NECK_ROWS.map(() => null);
+      for (let s = step / 4, last = 0, lastShare = 1; ; last = s, s += step / 4) {
+        let q = stepAlong(b, into, s);
+        if (!pointInPolygon(q, outline)) break;
+        let share = femNeckDepthShareAt(side, q);
+        NECK_ROWS.forEach((row, j) => {
+          if (found[j] || share > row) return;
+          let [lo, hi, loShare, hiShare] = [last, s, lastShare, share];
+          let at = hi;
+          for (let i = 0; i < 4 && loShare - hiShare > 1e-12; i++) {
+            at = lo + (hi - lo) * (loShare - row) / (loShare - hiShare);
+            let atShare = femNeckDepthShareAt(side, stepAlong(b, into, at));
+            if (atShare > row) [lo, loShare] = [at, atShare];
+            else [hi, hiShare] = [at, atShare];
+          }
+          found[j] = stepAlong(b, into, at);
+        });
+        if (share <= NECK_ROWS[0]) break;
+        lastShare = share;
+      }
+      found.forEach((q, j) => {
+        let spread = q && runs[j].length ? dist(q, runs[j].at(-1)!) : 0;
+        let clear = q && Math.min(distPointToPolyline(q, rest), hollowLine.length ? distPointToPolyline(q, hollowLine) : Infinity) >= NECK_ROW_CLEARANCE * step;
+        if (clear && spread <= NECK_ROW_SPREAD * step) runs[j].push(q!);
+        else {
+          if (runs[j].length > 1) guides.push(runs[j]);
+          runs[j] = [];
+        }
+      });
+    });
+    guides.push(...runs.filter(run => run.length > 1));
 
     // the volute's edges inside the outline are lines too, the path in from where the front meets
     // it, each with a wall just outside it where the turn round it stands narrower: with no node
@@ -1154,7 +1263,6 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     // tighter than the step, and start clear of the outline. A wall is stepped off node for node
     // with its edge, or the two would drift apart round the turns, and by its own length: running
     // round outside the edge it is the longer, and a chord longer than the step can be lost
-    let path = calcScrollPathWidths(p, scroll, SIDE_READ);
     let pathLengths = polylineCumulativeLengths(path.pts);
     let inFrom = projectOntoPolyline(front[front.length - 1], path.pts, pathLengths).s;
     let eye = scroll.eye!;
@@ -1186,10 +1294,12 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
       volute = [edges, walls];
     }
     // where the triangulation drops a line all the same, the neck is meshed without the rows, then
-    // without the volute's lines, then without either
+    // without the volute's lines, then without either, and last of all without the hollow's
     let mesh!: TriangleMesh;
-    for (let [lines, stepped] of [[guides, volute], [[], volute], [guides, []], [[], []]]) {
-      mesh = buildTriangleMesh(outline, [], lines, step, step, keep, stepped);
+    let cuts = hollowLine.length ? [[hollowLine], []] : [[]];
+    let tries = cuts.flatMap(cut => [[guides, volute], [[], volute], [guides, []], [[], []]].map(([rows, edges]) => [...rows, ...edges, ...cut]));
+    for (let lines of tries) {
+      mesh = buildTriangleMesh(outline, [], [], step, step, keep, lines);
       if (!mesh.lost.length) break;
     }
     let ring = mesh.loopNodes[0];
@@ -1198,22 +1308,18 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
       miss.segments = mesh.lost;
       return miss;
     }
+    // a midside node between two of the back's nodes goes onto the back: halfway along a chord of a
+    // cove it stands a hair off the wood, where the round's steep side reads it far wider than the back
+    ring.forEach((mid, i) => {
+      if (i % 2 === 0) return;
+      let [a, b] = [ring[i - 1], ring[(i + 1) % ring.length]].map(c => backNodes.findIndex(q => dist(q, mesh.nodes[c]) < 1e-9));
+      if (a >= 0 && b >= 0 && Math.abs(a - b) === 1) mesh.nodes[mid] = pointAtPolylineLength(span, spanLengths, (ats[a] + ats[b]) / 2);
+    });
     s.side = mesh.nodes;
 
     // every side node as a row across the neck: a corner at each half layer, a midside node at the
     // layers' faces alone
     let wall = p.scroll.wall;
-    let sideFront = [root, n.neckTop, ...headFront];
-    let sideBehind = [...headBack, ...heel, n.tip, new Pt(0, rootY - p.body.height)];
-    let side: FemNeckSide = {
-      front: sideFront,
-      frontLengths: polylineCumulativeLengths(sideFront),
-      behind: sideBehind,
-      behindLengths: polylineCumulativeLengths(sideBehind),
-      cap: solvedPlateContour(p)?.button?.cap ?? null,
-      stations: calcScrollWidthStations(p, scroll),
-      path,
-    };
     let rows = mesh.nodes.map((q, i) => {
       let across = calcNeckRow(femNeckHalfWidthAt(p, n, scroll, side, q), wall);
       let row: number[] = [];
@@ -1224,17 +1330,14 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
       return row;
     });
 
-    // the hollow is read in the scroll's own frame
-    let cavity = calcPegboxCavity(p, scroll);
     for (let tri of mesh.triangles) {
       let corners = tri.slice(0, 3), mids = tri.slice(3);
       let [a, b, c] = corners.map(i => mesh.nodes[i]);
       let area = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
-      let centre = subVec(new Pt((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3), n.neckTop);
-      let hollow = !!cavity && pointInPolygon(new Pt(dot(centre, normal), dot(centre, up)), cavity);
+      let inside = !!hollow && pointInPolygon(new Pt((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3), hollow);
       s.triangles.push(corners);
       for (let layer = 0; layer < 3; layer++) {
-        if (hollow && layer === 1) continue;
+        if (inside && layer === 1) continue;
         let near = 2 * layer + 2, half = near - 1, far = near - 2;
         // seen from +x a side triangle runs clockwise, so a wedge stands from its +x face to its -x
         s.wedges.push([
