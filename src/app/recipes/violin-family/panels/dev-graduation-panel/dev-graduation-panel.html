@@ -2,13 +2,12 @@
     <div class="ui-group-title">Glue Platform</div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">Lining</span>
+            <span class="field-title">Lining Thickness, Height</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(0)"
                 [(ngModel)]="gr.lining" (input)="recordEditAndRedraw()" />
         </label>
         <label class="field-cell">
-            <span class="field-title">Lining Height</span>
-            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(0)"
+            <input type="number" class="basic-input" step="1" min="0"
                 [(ngModel)]="gr.liningHeight" (input)="recordEditAndRedraw()" />
         </label>
     </div>
@@ -24,6 +23,9 @@
             <input type="number" class="basic-input" step="1" [style.border-color]="pal.ink(2)"
                 [(ngModel)]="gr.blockMargin" (input)="recordEditAndRedraw()" />
         </label>
+        <button type="button" class="info-icon" (click)="showFieldHelp('glueFlats')" title="More information"
+            aria-label="Information">ⓘ</button>
+
     </div>
 
 
@@ -69,7 +71,7 @@
 
     @if (g.points.length) {
     <div class="graduation-picks" role="group" aria-label="Pick points">
-        <button type="button" class="graduation-pick" (click)="pickAll()">All</button>
+        <button type="button" class="graduation-pick" (click)="pickAll()">Select All</button>
     </div>
     }
     <div class="graduation-map" (keydown)="mapKey($event)">

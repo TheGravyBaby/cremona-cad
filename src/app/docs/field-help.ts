@@ -186,6 +186,12 @@ export const FIELD_HELP = {
       "The feet stand on the arch at the bridge line, so the strings stand arch plus bridge above the edge.\n\n" +
       "Violin bridges finish around 33 mm. Raise it and the strings sit higher over the fingerboard's end.",
   },
+  glueFlats: {
+    title: "Glue Flats",
+    text:
+      "The plates require a flat area around their edge so that they can be glued to the ribs. The 'flat inset' defines this area as a margin inset from the linings\n\n" +
+      "The block margin field defines the distance ",
+  },
 } as const satisfies Record<string, { title: string; text: string }>;
 
 export type FieldHelpId = keyof typeof FIELD_HELP;
