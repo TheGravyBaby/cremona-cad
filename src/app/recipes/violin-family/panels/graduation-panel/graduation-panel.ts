@@ -60,12 +60,12 @@ export function edgeThicknessOf(p: ViolinFamilyParams, plate: GraduationPlate): 
 }
 
 @Component({
-  selector: 'app-vf-dev-graduation-panel',
+  selector: 'app-vf-graduation-panel',
   imports: [FormsModule, IconDirective, NumberStepperDirective],
-  templateUrl: './dev-graduation-panel.html',
+  templateUrl: './graduation-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
-export class DevGraduationPanel extends PanelComponentBase implements OnDestroy {
+export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showGraduationPoints'];
   protected readonly pal = ThemeService.getPalette('lamplight');
   private readonly tools = inject(ToolRegistryService);

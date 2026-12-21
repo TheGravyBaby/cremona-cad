@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { DevBassBarPanel, isLeftFaceOuter, solveBassBar } from './dev-bassbar-panel';
-import { DevGraduationPanel, gridPoints } from '../dev-graduation-panel/dev-graduation-panel';
+import { BassBarPanel, isLeftFaceOuter, solveBassBar } from './bassbar-panel';
+import { GraduationPanel, gridPoints } from '../graduation-panel/graduation-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -22,8 +22,8 @@ const seeded = (p = blank()): ViolinFamilyParams => {
   FHolePlacementPanel.seed(p);
   FHoleContoursPanel.seed(p);
   LongArchingPanel.seed(p);
-  DevGraduationPanel.seed(p);
-  DevBassBarPanel.seed(p);
+  GraduationPanel.seed(p);
+  BassBarPanel.seed(p);
   return p;
 };
 
@@ -31,13 +31,13 @@ describe('the bass bar', () => {
   it('seeds once the top is graduated, once only, and solves its seed', () => {
     const q = blank();
     MainBoutsPanel.seed(q);
-    DevBassBarPanel.seed(q);
+    BassBarPanel.seed(q);
     expect(q.bassBar).toBeUndefined();
 
     const p = seeded();
     p.bassBar!.length += 7;
     const edited = p.bassBar!.length;
-    DevBassBarPanel.seed(p);
+    BassBarPanel.seed(p);
     expect(p.bassBar!.length).toBe(edited);
     expect(solveBassBar(p)!.failures).toEqual([]);
   });

@@ -29,8 +29,8 @@ import { StringSetupPanel } from './panels/string-setup-panel/string-setup-panel
 import { MouldPanel } from './panels/mould-panel/mould-panel';
 import { ExportPanel } from './panels/export-panel/export-panel';
 import { DevFingerboardPanel } from './panels/dev-fingerboard-panel/dev-fingerboard-panel';
-import { DevGraduationPanel } from './panels/dev-graduation-panel/dev-graduation-panel';
-import { DevBassBarPanel } from './panels/dev-bassbar-panel/dev-bassbar-panel';
+import { GraduationPanel } from './panels/graduation-panel/graduation-panel';
+import { BassBarPanel } from './panels/bassbar-panel/bassbar-panel';
 import { Export3dPanel } from './panels/export-3d-panel/export-3d-panel';
 import { MaterialPropertiesPanel } from './panels/material-properties-panel/material-properties-panel';
 import { DevExportPanel } from './panels/dev-export-panel/dev-export-panel';
@@ -47,7 +47,7 @@ import { IconDirective } from '../../icons/icon.directive';
 
 @Component({
   selector: 'app-violin-family',
-  imports: [FormsModule, RecipeToolbarComponent, BaseMeasurementsPanel, MainBoutsPanel, CornersPanel, PlateContourPanel, FlutingPanel, FHolePlacementPanel, FHoleContoursPanel, LongArchingPanel, CrossArchingPanel, NeckPanel, VolutePanel, PegboxPanel, ScrollWidthsPanel, StringSetupPanel, MouldPanel, ExportPanel, DevFingerboardPanel, DevGraduationPanel, DevBassBarPanel, MaterialPropertiesPanel, Export3dPanel, DevExportPanel, IconDirective],
+  imports: [FormsModule, RecipeToolbarComponent, BaseMeasurementsPanel, MainBoutsPanel, CornersPanel, PlateContourPanel, FlutingPanel, FHolePlacementPanel, FHoleContoursPanel, LongArchingPanel, CrossArchingPanel, NeckPanel, VolutePanel, PegboxPanel, ScrollWidthsPanel, StringSetupPanel, MouldPanel, ExportPanel, DevFingerboardPanel, GraduationPanel, BassBarPanel, MaterialPropertiesPanel, Export3dPanel, DevExportPanel, IconDirective],
   templateUrl: './violin-family.html',
   styleUrls: ['../../sidebar.css', './violin-family.css'],
 })
@@ -76,12 +76,12 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
     { id: 'scrollWidths', label: 'Scroll Widths', toggles: ScrollWidthsPanel.renderToggles },
     
     { id: 'stringSetup', label: 'String Setup', toggles: StringSetupPanel.renderToggles, seed: StringSetupPanel.seed },
+    // features on trial, never offered off localhost
+    ...(isLocalHost() ? [{ id: 'graduation', label: 'Graduation', toggles: GraduationPanel.renderToggles, seed: GraduationPanel.seed } as const] : []),
+    ...(isLocalHost() ? [{ id: 'bassBar', label: 'Bass Bar', toggles: BassBarPanel.renderToggles, seed: BassBarPanel.seed } as const] : []),
+    ...(isLocalHost() ? [{ id: 'materials', label: 'Material Properties', toggles: MaterialPropertiesPanel.renderToggles, seed: MaterialPropertiesPanel.seed } as const] : []),
     { id: 'export', label: 'Export', toggles: ExportPanel.renderToggles },
     { id: 'export3d', label: '3D Export', toggles: Export3dPanel.renderToggles },
-    // features on trial, never offered off localhost
-    ...(isLocalHost() ? [{ id: 'devGraduation', label: 'Dev Graduation', toggles: DevGraduationPanel.renderToggles, seed: DevGraduationPanel.seed } as const] : []),
-    ...(isLocalHost() ? [{ id: 'devBassBar', label: 'Dev Bass Bar', toggles: DevBassBarPanel.renderToggles, seed: DevBassBarPanel.seed } as const] : []),
-    ...(isLocalHost() ? [{ id: 'materials', label: 'Material Properties', toggles: MaterialPropertiesPanel.renderToggles, seed: MaterialPropertiesPanel.seed } as const] : []),
     ...(isLocalHost() ? [{ id: 'devFingerboard', label: 'Dev Fingerboard', toggles: DevFingerboardPanel.renderToggles, seed: StringSetupPanel.seed } as const] : []),
     // drives the maker's own CNC, so it is never offered off localhost; its component is only named
     // inside @defer, so its planner is a separate chunk that is fetched only when the tab opens
@@ -205,8 +205,8 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
       case 'scrollWidths': return !!p.scroll;
       case 'stringSetup': return !!p.neck;
       case 'devFingerboard': return isLocalHost() && !!p.neck;
-      case 'devGraduation': return isLocalHost() && !!p.arching;
-      case 'devBassBar': return isLocalHost() && !!p.graduation;
+      case 'graduation': return isLocalHost() && !!p.arching;
+      case 'bassBar': return isLocalHost() && !!p.graduation;
       case 'materials': return isLocalHost() && !!p.arching;
       case 'devExport': return isLocalHost() && !!p.mould;
       default: return false;

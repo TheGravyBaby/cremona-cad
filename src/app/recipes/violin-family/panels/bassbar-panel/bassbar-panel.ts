@@ -19,7 +19,7 @@ import { calcSideViewOffsetX, renderPlateSideProfile, solveLongArching } from '.
 import { stepAlong, TURN, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { makeMonotoneSpline } from '../../../../helpers/math/vibeMath';
 import { Matrix2D, pathFromPolyline, transformPath } from '../../../../helpers/math/pathMath';
-import { innerSurfaceZAt, solvedThicknessField } from '../dev-graduation-panel/dev-graduation-panel';
+import { innerSurfaceZAt, solvedThicknessField } from '../graduation-panel/graduation-panel';
 import { solvedCrossArching } from '../cross-arching-panel/cross-arching-panel';
 import { Pt } from '../../../../models/types';
 import { barNeedsEnds, barOffTop, barTooShallow, needsAboveZero, outOfRange } from '../../../../docs/messages';
@@ -49,12 +49,12 @@ const SEED_END_SHARE = 1 / 356;
 export type BassBarHighlight = 'faces' | 'ends' | number;
 
 @Component({
-  selector: 'app-vf-dev-bassbar-panel',
+  selector: 'app-vf-bassbar-panel',
   imports: [FormsModule, NumberStepperDirective, RowReorderDirective, TooltipDirective],
-  templateUrl: './dev-bassbar-panel.html',
+  templateUrl: './bassbar-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
-export class DevBassBarPanel extends PanelComponentBase<BassBarHighlight> {
+export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides'];
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly faceInk = FACE_INK;
@@ -85,7 +85,7 @@ export class DevBassBarPanel extends PanelComponentBase<BassBarHighlight> {
   }
 
   reportSolveFailures(): void {
-    reportFailures(this.b.failures, 'Dev Bass Bar');
+    reportFailures(this.b.failures, 'Bass Bar');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {

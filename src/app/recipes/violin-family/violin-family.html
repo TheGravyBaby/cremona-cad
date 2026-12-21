@@ -254,22 +254,22 @@
         </app-vf-dev-fingerboard-panel>
         }
 
-        @if (openPanel === 'devGraduation') {
-        <app-vf-dev-graduation-panel #panelRef
+        @if (openPanel === 'graduation') {
+        <app-vf-graduation-panel #panelRef
             [params]="d.params"
             [flags]="viewFlags"
             (drawn)="draftChange.emit($event)"
             (edit)="onPanelEdit()">
-        </app-vf-dev-graduation-panel>
+        </app-vf-graduation-panel>
         }
 
-        @if (openPanel === 'devBassBar') {
-        <app-vf-dev-bassbar-panel #panelRef
+        @if (openPanel === 'bassBar') {
+        <app-vf-bassbar-panel #panelRef
             [params]="d.params"
             [flags]="viewFlags"
             (drawn)="draftChange.emit($event)"
             (edit)="onPanelEdit()">
-        </app-vf-dev-bassbar-panel>
+        </app-vf-bassbar-panel>
         }
 
         @if (openPanel === 'materials') {

@@ -20,8 +20,8 @@ import { calcWood } from '../material-properties-panel/material-properties-panel
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
 import { rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
-import { CONTOUR_INTERVAL, innerSurfaceZAt, rampFill, renderBackPlate, renderGarland, solvedGraduation, solvedThicknessField } from '../dev-graduation-panel/dev-graduation-panel';
-import { calcBassBarContact, solveBassBar } from '../dev-bassbar-panel/dev-bassbar-panel';
+import { CONTOUR_INTERVAL, innerSurfaceZAt, rampFill, renderBackPlate, renderGarland, solvedGraduation, solvedThicknessField } from '../graduation-panel/graduation-panel';
+import { calcBassBarContact, solveBassBar } from '../bassbar-panel/bassbar-panel';
 import { definePurflingPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { solvedRibArcs } from '../corners-panel/corners-panel';

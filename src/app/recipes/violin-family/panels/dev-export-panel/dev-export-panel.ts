@@ -745,7 +745,7 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     let r = bit.diameter / 2;
     if (bit.shape !== 'flat') fail(out, wrongBit('the eyes', 'flat'));
     if (!bit.feeds) fail(out, noFeeds());
-    if (!(fh.thickness > 0)) fail(out, needsAboveZero('Dev Graduation', 'f-hole thickness'));
+    if (!(fh.thickness > 0)) fail(out, needsAboveZero('Graduation', 'f-hole thickness'));
     for (let [name, eye] of eyes) {
       if (eye.r - FHOLE.allowance - r < 0.05) fail(out, tooLarge('Bit', 'bit diameter', 2 * (eye.r - FHOLE.allowance)));
     }

@@ -4,7 +4,7 @@ import { dist, pointInPolygon } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline, splitPathStrings } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
 import { Pt } from '../../../../models/types';
-import { calcClearSpot, calcHoleFill, calcZones, isPointClear, calcLevelBridges, DevGraduationPanel, edgeThicknessOf, gridPoints, innerSurfaceZAt, plateMap, solveGraduation, solvedGraduation, solvedThicknessBands, solvedThicknessField, zonePoints } from './dev-graduation-panel';
+import { calcClearSpot, calcHoleFill, calcZones, isPointClear, calcLevelBridges, GraduationPanel, edgeThicknessOf, gridPoints, innerSurfaceZAt, plateMap, solveGraduation, solvedGraduation, solvedThicknessBands, solvedThicknessField, zonePoints } from './graduation-panel';
 import { definePurflingPath, PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel, solvedRibArcs } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -27,7 +27,7 @@ const seeded = (p = blank()): ViolinFamilyParams => {
   return p;
 };
 const grad = (p: ViolinFamilyParams): GraduationParams => {
-  DevGraduationPanel.seed(p);
+  GraduationPanel.seed(p);
   return p.graduation!;
 };
 // what a Lay Grid does on each plate
@@ -71,7 +71,7 @@ describe('the graduation solve', () => {
     const p = blank();
     MainBoutsPanel.seed(p);
     CornersPanel.seed(p);
-    DevGraduationPanel.seed(p);
+    GraduationPanel.seed(p);
     expect(p.graduation).toBeUndefined();
     expect(solveGraduation(p)).toBeNull();
   });

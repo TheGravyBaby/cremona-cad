@@ -2,7 +2,7 @@ import { Component, ElementRef, OnDestroy, OnInit, signal, ViewChild } from '@an
 import { FormsModule } from '@angular/forms';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
-import { renderGarland, solvedGraduation } from '../dev-graduation-panel/dev-graduation-panel';
+import { renderGarland, solvedGraduation } from '../graduation-panel/graduation-panel';
 import { renderNeckViews, solveNeck } from '../neck-panel/neck-panel';
 import { renderBoardInPlan, solvedWoodVolumes } from '../export-3d-panel/export-3d-panel';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';

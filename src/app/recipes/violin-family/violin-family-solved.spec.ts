@@ -9,8 +9,8 @@ import { FHolePlacementPanel } from './panels/fhole-placement-panel/fhole-placem
 import { FHoleContoursPanel } from './panels/fhole-contours-panel/fhole-contours-panel';
 import { LongArchingPanel } from './panels/long-arching-panel/long-arching-panel';
 import { solvedCrossArching } from './panels/cross-arching-panel/cross-arching-panel';
-import { DevGraduationPanel, gridPoints, solveGraduation, solvedGraduation, solvedThicknessField } from './panels/dev-graduation-panel/dev-graduation-panel';
-import { DevBassBarPanel, solveBassBar } from './panels/dev-bassbar-panel/dev-bassbar-panel';
+import { GraduationPanel, gridPoints, solveGraduation, solvedGraduation, solvedThicknessField } from './panels/graduation-panel/graduation-panel';
+import { BassBarPanel, solveBassBar } from './panels/bassbar-panel/bassbar-panel';
 import { MouldPanel } from './panels/mould-panel/mould-panel';
 import { ViolinFamilyParams } from './violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from './violin-family-seed';
@@ -31,7 +31,7 @@ const graduated = (): ViolinFamilyParams => {
   FHolePlacementPanel.seed(p);
   FHoleContoursPanel.seed(p);
   LongArchingPanel.seed(p);
-  DevGraduationPanel.seed(p);
+  GraduationPanel.seed(p);
   MouldPanel.seed(p);
   return p;
 };
@@ -129,7 +129,7 @@ describe('the solves held on the params', () => {
   it('leave the bar\'s contact with the top standing through a depth edit, and clear it when the bar moves', () => {
     const p = graduated();
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
-    DevBassBarPanel.seed(p);
+    BassBarPanel.seed(p);
     expect(solveBassBar(p)!.failures).toEqual([]);
     const contact = p.solved!.bassBarContact.solve;
     expect(contact).toBeTruthy();
