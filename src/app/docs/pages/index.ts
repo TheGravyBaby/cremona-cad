@@ -40,6 +40,7 @@ import wikiPanelsScrollWidths from './wiki/panels/scroll-widths.md';
 import wikiPanelsStringSetup from './wiki/panels/string-setup.md';
 import wikiPanelsMould from './wiki/panels/mould.md';
 import wikiPanelsExport from './wiki/panels/export.md';
+import wikiPanelsExport3d from './wiki/panels/export-3d.md';
 import wikiCanvasFiles from './wiki/cremonaCad/files.md';
 import wikiPanelsPanel from './wiki/panels/panel.md';
 import wikiPanelsBouts from './wiki/panels/bouts.md';
@@ -83,6 +84,7 @@ export const WIKI: WikiCategory[] = [
       page('wiki/panels/scroll-widths.md', wikiPanelsScrollWidths),
       page('wiki/panels/string-setup.md', wikiPanelsStringSetup),
       page('wiki/panels/export.md', wikiPanelsExport),
+      page('wiki/panels/export-3d.md', wikiPanelsExport3d),
     ],
   },
 ];

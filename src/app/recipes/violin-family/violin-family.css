@@ -577,3 +577,95 @@
   border-color: var(--ui-focus-border);
   background: var(--ui-control-bg-active);
 }
+
+/* material properties: the parts with their woods, a preset read as a ruled table, and a wood of
+   the maker's own as fields */
+.wood-list { grid-template-columns: auto 1fr auto auto auto; column-gap: 0; font-size: 14px; }
+.wood-list .station-table-row--header > span { font-size: 12px; }
+.wood-list .station-table-row > span { padding-block: 2px; }
+.wood-list .wood-part-name { padding-right: 12px; }
+.wood-list .station-table-row.wood-shown > span { background: color-mix(in srgb, var(--ui-accent) 24%, transparent); }
+.wood-num { justify-content: flex-end; padding-left: 8px; font-variant-numeric: tabular-nums; }
+.wood-total > span { font-weight: 600; border-top: 1px solid var(--ui-border-soft); }
+
+.wood-choice {
+  width: 100%;
+  height: 22px;
+  min-height: 0;
+  padding: 0 18px 0 4px;
+  margin-left: -5px;
+  border: 1px solid var(--ui-border-soft);
+  border-radius: 3px;
+  font-size: 14px;
+  background-color: var(--ui-bg-panel);
+  color: var(--ui-text-primary);
+  background-position: right 5px center;
+  background-size: 9px 6px;
+}
+
+.ui-group-title .panel-nav-btn { height: 22px; min-width: 52px; font-size: 11px; }
+.ui-group-title .panel-nav-btn:first-of-type { margin-left: auto; }
+
+.wood-table {
+  display: grid;
+  grid-template-columns: auto repeat(3, 1fr);
+  margin-top: 6px;
+  font-size: 14px;
+  border: solid var(--ui-border-strong);
+  border-width: 1px 0 0 1px;
+}
+
+.wood-table > span {
+  padding: 2px 5px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-primary);
+  border: solid var(--ui-border-strong);
+  border-width: 0 1px 1px 0;
+}
+
+.wood-table > .wood-head,
+.wood-table > .wood-label {
+  color: var(--ui-text-secondary);
+  font-weight: 600;
+  font-size: 12px;
+  background: var(--ui-bg-surface-2);
+}
+
+.wood-table > .wood-head { padding-inline: 3px 2px; }
+.wood-table > .wood-label { padding-inline: 4px 3px; }
+.wood-table > .wood-wide { grid-column: span 3; }
+
+.wood-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: 8px 0 5px;
+  padding-bottom: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-text-primary);
+  border-bottom: 1px solid var(--ui-border-strong);
+}
+
+.wood-heading > span { margin-right: auto; }
+.wood-heading .toggle { height: 20px; padding: 0 6px; font-size: 11px; }
+
+.wood-grid {
+  display: grid;
+  grid-template-columns: 62px repeat(3, minmax(0, 1fr));
+  gap: 4px 6px;
+  align-items: center;
+  width: 100%;
+}
+
+.wood-grid > .field-cell { width: auto; min-width: 0; display: block; }
+.wood-grid > span.field-cell { font-size: 11px; }
+.wood-grid > .basic-input { width: 100%; min-width: 0; }
+
+/* 3D export: a mesh's name shares its line with the toggles that change what goes into it */
+.export-group__body > .input-group { padding: 0 2px 4px; }
+.export-row__head { display: flex; align-items: center; gap: 4px; }
+.export-row__head .export-row__name { margin-right: auto; }
+.export-row__head .toggle { height: 20px; padding: 0 6px; font-size: 11px; }

@@ -190,7 +190,17 @@ export const FIELD_HELP = {
     title: "Glue Flats",
     text:
       "The plates require a flat area around their edge so that they can be glued to the ribs. The 'flat inset' defines this area as a margin inset from the linings\n\n" +
-      "The block margin field defines the distance ",
+      "The block margin field defines the amount of trimming applied to the top and bottom blocks.",
+  },
+  woodAxes: {
+    title: "Wood Axes",
+    text:
+      "Wood is stiffest along the grain and softer across it, so each property is given for three directions: " +
+      "L along the grain, R across it on the quarter (radial: from the heart of the log outward), and T through it " +
+      "(tangential: along the growth rings).\n\n" +
+      "Stiffness is the Young's modulus in each direction. Shear is the stiffness against sliding in a plane, " +
+      "named by the two axes it spans: LR, LT, RT. Poisson is how much the wood narrows across when stretched, " +
+      "in the same three pairs.",
   },
 } as const satisfies Record<string, { title: string; text: string }>;
 

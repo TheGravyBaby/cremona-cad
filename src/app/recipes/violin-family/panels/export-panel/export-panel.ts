@@ -14,7 +14,6 @@ import {
   SvgPathExport, SvgTextExport,
 } from '../../../../helpers/fileExporter';
 import { downloadDxfFile } from '../../../../helpers/dxfExporter';
-import { buildHeightFieldStl, downloadStlFile, HeightFieldCut } from '../../../../helpers/stlExporter';
 import { renderFilledPath, renderPath, renderText, renderTranslatedLayers } from '../../../../helpers/renderFuncs';
 import {
   BLOCK_GAP, buildDrawingPage, buildSchematicPage, fitView, DRAWING_TEXT, formatHeight, formatMm, SCHEMATIC_AREA, SHEET_SCREEN_FONT, SheetBlock, SheetHeading, SheetMark, SheetPageSpec, SheetRow, SheetStroke,
@@ -34,7 +33,6 @@ import {
   Plate,
   PlateSurface,
   ScrollSolve,
-  StringSetupSolve,
   SurfaceRow,
 } from '../../violin-family-solves';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
@@ -49,9 +47,8 @@ import {
 import {
   BodyLandmark, calcBodyLandmarks, calcSectionRuns, rowAt, solvedCrossArching, STATION_MERGE_EPS_MM, surfaceZAt,
 } from '../cross-arching-panel/cross-arching-panel';
-import { calcMortiseFloorY, neckHalfWidthAt, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
+import { calcMortiseFloorY, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
-import { fingerboardSurfaceZAt, PositionMarkSolve, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { buildVoluteMeasures, calcScrollExtent } from '../volute-panel/volute-panel';
 import { calcSideScrollBounds, defineSideScrollPath } from '../pegbox-panel/pegbox-panel';
 import {
@@ -71,7 +68,7 @@ import { drawFirst } from '../../../../docs/messages';
 
 type ScrollExportType = 'neckTemplate' | 'scrollSide' | 'scrollFrontView' | 'scrollBackView' | 'scrollBack' | 'scrollCompass';
 export type ExportType = 'innerContour' | 'topPlate' | 'backPlate' | 'mould' | 'blocks' | 'crossArchTemplates' | 'longArchTemplates' | 'fholeTemplate' | 'fholeTemplateNoEyes' | 'fholeTemplateArched' | ScrollExportType;
-export type ExportReady = ExportType | 'stlTop' | 'stlBack' | 'stlFingerboard';
+export type ExportReady = ExportType;
 // the two PDFs of many pages
 export type ExportDocument = 'schematic' | 'scaledDrawings';
 
@@ -228,18 +225,6 @@ export class ExportPanel extends PanelComponentBase {
     downloadSvgFile(`${this.baseName()}-${bundle}.svg`, buildPackedSvg(pieces));
   }
 
-  downloadStl(plate: Plate): void {
-    let surface = this.params.arching ? solvedCrossArching(this.params)?.[plate] : null;
-    if (!surface) return;
-    downloadStlFile(`${this.baseName()}-${plate}-plate.stl`, plateStl(this.params, surface, plate));
-  }
-
-  // no button yet: kept for the fingerboard's CNC export to come
-  downloadFingerboardStl(): void {
-    let solid = fingerboardStl(this.params);
-    if (solid) downloadStlFile(`${this.baseName()}-fingerboard.stl`, solid);
-  }
-
   downloadScaledDrawings(): void {
     downloadPdf(`${this.baseName()}-scaled-drawings.pdf`, buildScaledDrawings(this.params, this.heading()));
   }
@@ -310,15 +295,12 @@ export function exportReady(p: ViolinFamilyParams): Set<ExportReady> {
     if (a?.top || a?.back) ready.add('longArchTemplates');
     let c = solvedCrossArching(p);
     if (c?.top || c?.back) ready.add('crossArchTemplates');
-    if (c?.top) ready.add('stlTop');
-    if (c?.back) ready.add('stlBack');
     if (c?.top && ready.has('fholeTemplate')) ready.add('fholeTemplateArched');
   }
   if (p.mould) {
     ready.add('mould');
     ready.add('blocks');
   }
-  if (solvedFingerboard(p)) ready.add('stlFingerboard');
   let scroll = solvedScroll(p);
   if (scroll) {
     ready.add('scrollSide');
@@ -1385,81 +1367,11 @@ export function neckTemplatePath(t: NeckTemplate): string {
 
 // a plate's height as one function of x and y, a station's row kept while the y holds: its readers
 // walk a row at a time
-function plateZAt(surface: PlateSurface): (x: number, y: number) => number | null {
+export function plateZAt(surface: PlateSurface): (x: number, y: number) => number | null {
   let rowY: number | null = null;
   let row: SurfaceRow | null = null;
   return (x, y) => {
     if (!row || y !== rowY) { rowY = y; row = rowAt(surface, y); }
     return surfaceZAt(surface, x, y, row);
   };
-}
-
-// the string setup with its board and scoop standing, or null
-function solvedFingerboard(p: ViolinFamilyParams): StringSetupSolve | null {
-  let s = p.stringSetup && p.neck ? solveStringSetup(p) : null;
-  if (!s?.fingerboardEnd || s.failures.some(f => f.unsolved.includes('fingerboard')) || solveScoop(p, s).failures.length) return null;
-  return s;
-}
-
-// how deep a position mark's pocket is cut below the surface at its centre, a flat floor for the
-// inlay, and how finely its rim is drawn
-const MARK_POCKET_DEPTH = 2;
-const MARK_RIM_SEGMENTS = 48;
-
-// the fingerboard as a solid for the CNC, in its own frame: the gluing face flat on z = 0, the nut
-// end on y = 0 and the board running up +y, which puts the bass edge at +x in a right-handed frame,
-// the mirror of the front view's. The top is the conical crown
-// standing on the chord between the two scooped edges at each station, that station's radius. The
-// outline is sampled a grid step apart all round so the end walls follow the crown and the long
-// walls the scoop. Each position mark is a round, flat-floored pocket sunk from the surface; one
-// over the edge notches the wall. Null while the board or the scoop doesn't solve. Not offered in
-// the panel yet; kept for when the fingerboard joins the CNC exports
-export function fingerboardStl(p: ViolinFamilyParams, gridMm = 0.5, marks: PositionMarkSolve[] = []): ArrayBuffer | null {
-  let s = solvedFingerboard(p);
-  if (!s) return null;
-  let neckTop = s.neck.neckTop!, end = s.fingerboardEnd!;
-  let length = dist(neckTop, end);
-  let worldY = (d: number) => pointAtDistanceToward(neckTop, end, d).y;
-  let halfAt = (d: number) => neckHalfWidthAt(p, s.neck, worldY(d));
-  let topZ = (x: number, d: number) => fingerboardSurfaceZAt(p, s, -x, d);
-  let onBoard = (d: number) => Math.max(0, Math.min(length, d));
-  let cuts: HeightFieldCut[] = marks.flatMap(m => m.dots.map(dot => {
-    let x = -dot.x, d = dist(neckTop, m.station);
-    let rim = Array.from({ length: MARK_RIM_SEGMENTS }, (_, k): [number, number] => {
-      let a = k * TURN.full / MARK_RIM_SEGMENTS;
-      return [x + dot.r * Math.cos(a), d + dot.r * Math.sin(a)];
-    });
-    return { outline: rim, floorZ: Math.max(0, topZ(x, d) - MARK_POCKET_DEPTH) };
-  }));
-  let outline: [number, number][] = [];
-  let walk = (from: [number, number], to: [number, number]) => {
-    let steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / gridMm));
-    for (let i = 0; i < steps; i++) outline.push([from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps]);
-  };
-  let topHalf = halfAt(0), endHalf = halfAt(length);
-  let corners: [number, number][] = [[-topHalf, 0], [topHalf, 0], [endHalf, length], [-endHalf, length]];
-  for (let k = 0; k < 4; k++) walk(corners[k], corners[(k + 1) % 4]);
-  let widest = Math.max(topHalf, endHalf);
-  return buildHeightFieldStl((x, y) => (y < 0 || y > length || Math.abs(x) > halfAt(y)) ? null : topZ(x, y), {
-    xMin: -widest - 1, xMax: widest + 1, yMin: -1, yMax: length + 1, gridMm, baseZ: 0,
-    outline,
-    outlineTopZ: (x, y) => topZ(x, onBoard(y)),
-    cuts,
-  });
-}
-
-// a plate as a solid for the CNC: the carved surface over a flat base the plate's thickness down,
-// walled at the plate's own outline rather than the grid's staircase. The grid reaches the
-// outline's own bounds, so the back's button, past the body's end, is solid: flat land there, so
-// the edge thickness
-export function plateStl(p: ViolinFamilyParams, surface: PlateSurface, plate: Plate, gridMm = 0.5): ArrayBuffer {
-  let thickness = p.arching![plate].thickness;
-  let xMax = p.body.width / 2 + p.body.overhang + p.body.rib + 2;
-  let yMax = Math.max(p.body.height, ...surface.outline.map(pt => pt.y)) + 1;
-  let zAt = plateZAt(surface);
-  return buildHeightFieldStl((x, y) => { let z = zAt(x, y); return z === null ? null : thickness + z; }, {
-    xMin: -xMax, xMax, yMin: -1, yMax, gridMm, baseZ: 0,
-    outline: surface.outline.map(pt => [pt.x, pt.y] as [number, number]),
-    outlineTopZ: thickness,
-  });
 }

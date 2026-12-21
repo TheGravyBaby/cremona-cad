@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildFemDeck, buildGarlandDeck, buildNeckDeck, calcWoodMaterial, DevFemPanel, isFemBuilt, isFemGarlandBuilt, isFemNeckBuilt, isFemViolinBuilt, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemViolin, buildViolinDeck } from './dev-fem-panel';
+import { buildFemDeck, buildGarlandDeck, buildNeckDeck, calcWoodMaterial, isFemBuilt, isFemGarlandBuilt, isFemNeckBuilt, isFemViolinBuilt, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemViolin, buildViolinDeck, solvedWoodVolumes, Export3dPanel, fingerboardStl, plateStl } from './export-3d-panel';
 import { calcNeckTaper, neckHalfWidthAt, solveNeck } from '../neck-panel/neck-panel';
 import { TURN } from '../../../../helpers/math/simpleGeometry';
 import { DevBassBarPanel } from '../dev-bassbar-panel/dev-bassbar-panel';
@@ -20,7 +20,8 @@ import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
 import { VolutePanel } from '../volute-panel/volute-panel';
 import { solveStringSetup, StringSetupPanel } from '../string-setup-panel/string-setup-panel';
-import { ViolinFamilyParams } from '../../violin-family-types';
+import { DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS, ViolinFamilyParams, Wood, WoodPart } from '../../violin-family-types';
+import { buildOwnWood, calcWood, seedWood } from '../material-properties-panel/material-properties-panel';
 import { Pt } from '../../../../models/types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
 
@@ -41,8 +42,16 @@ const seeded = (): ViolinFamilyParams => {
   NeckPanel.seed(p);
   VolutePanel.seed(p);
   StringSetupPanel.seed(p);
-  DevFemPanel.seed(p);
+  seedWood(p);
   return p;
+};
+
+// the part cut from a wood of the maker's own, copied from what it had, to edit
+const ownWood = (p: ViolinFamilyParams, part: WoodPart): Wood => {
+  const was = p.wood![part];
+  const w = buildOwnWood(p, typeof was === 'number' ? p.wood!.own.find(o => o.id === was)! : was);
+  p.wood![part] = w.id;
+  return w;
 };
 
 const euler = (corners: number, triangles: number[][]): number => {
@@ -59,15 +68,11 @@ describe('the plate as shell elements', () => {
   const top = solvedFem(p, { plate: 'top', step, bar: true })!;
   const back = solvedFem(p, { plate: 'back', step, bar: true })!;
 
-  it('seeds once the plates are graduated, once only, and never writes to the params', () => {
-    const q = blank();
-    DevFemPanel.seed(q);
+  it('reads every part\'s default wood in a file with none, and never writes to the params', () => {
+    const q = seeded();
+    delete q.wood;
+    expect(solvedFem(q, { plate: 'top', step, bar: true })!.failures).toEqual([]);
     expect(q.wood).toBeUndefined();
-
-    p.wood!.top.density += 7;
-    const edited = p.wood!.top.density;
-    DevFemPanel.seed(p);
-    expect(p.wood!.top.density).toBe(edited);
 
     const snapshot = JSON.stringify(p);
     solvedFem(p, { plate: 'top', step, bar: true });
@@ -116,7 +121,7 @@ describe('the plate as shell elements', () => {
     const options = { plate: 'back' as const, step, bar: false };
     expect(isFemBuilt(q, options)).toBe(false);
     solvedFem(q, options);
-    q.wood!.back.density += 10;
+    ownWood(q, 'back').density += 10;
     expect(isFemBuilt(q, options)).toBe(true);
     expect(isFemBuilt(q, { ...options, step: step + 1 })).toBe(false);
     q.graduation!.back.points[0].thickness += 0.5;
@@ -134,7 +139,7 @@ describe('the plate as shell elements', () => {
     q.graduation!.back.points = [];
     expect(solvedFem(q, { plate: 'back', step, bar: false })!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
     const r = seeded();
-    (r.wood!.back as any).density = null;
+    (ownWood(r, 'back') as any).density = null;
     expect(solvedFem(r, { plate: 'back', step, bar: false })!.failures.map(f => f.unsolved)).toEqual([['wood']]);
     expect(solvedFem(p, { plate: 'back', step: 0.1, bar: false })!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
   });
@@ -158,13 +163,14 @@ describe('the plate as shell elements', () => {
     expect(lines.filter(l => l.startsWith('*SHELL SECTION')).length).toBe(2);
   });
 
-  it('turns the plate\'s stiffer cross axis into the plane on the quarter, out of it on the slab', () => {
-    const quarter = calcWoodMaterial('W', p.wood!.back, 'R');
-    const slab = calcWoodMaterial('W', p.wood!.back, 'T');
+  it('turns the stiffer cross axis into the plane with the rings standing, out of it with them lying, the Poisson ratios kept symmetric', () => {
+    const quarter = calcWoodMaterial('W', calcWood(p, 'back'), 'R');
+    const slab = calcWoodMaterial('W', calcWood(p, 'back'), 'T');
     expect(quarter.E2).toBeGreaterThan(quarter.E3);
     expect(slab.E3).toBe(quarter.E2);
     expect(slab.E2).toBe(quarter.E3);
     expect(slab.G12).toBe(quarter.G13);
+    expect(slab.nu23 / slab.E2).toBeCloseTo(quarter.nu23 / quarter.E2, 12);
   });
 });
 
@@ -292,7 +298,7 @@ describe('the rib garland as elements', () => {
     const q = seeded();
     expect(isFemGarlandBuilt(q, step)).toBe(false);
     solvedFemGarland(q, step);
-    q.wood!.ribs.density += 10;
+    ownWood(q, 'ribs').density += 10;
     expect(isFemGarlandBuilt(q, step)).toBe(true);
     expect(isFemGarlandBuilt(q, step + 1)).toBe(false);
     q.graduation!.liningHeight += 1;
@@ -312,21 +318,9 @@ describe('the rib garland as elements', () => {
     q.graduation!.liningHeight = q.arching!.ribHeightUpper;
     expect(solvedFemGarland(q, step)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
     const r = seeded();
-    (r.wood!.blocks as any).stiffness = null;
+    ownWood(r, 'blocks').stiffness[0] = null;
     expect(solvedFemGarland(r, step)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
     expect(solvedFemGarland(p, 0.1)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
-  });
-
-  it('seeds the garland\'s woods into a file that has only the plates\'', () => {
-    const q = seeded();
-    delete (q.wood as any).ribs;
-    delete (q.wood as any).linings;
-    delete (q.wood as any).blocks;
-    q.wood!.top.density += 7;
-    const edited = q.wood!.top.density;
-    DevFemPanel.seed(q);
-    expect(q.wood!.top.density).toBe(edited);
-    expect(solvedFemGarland(q, step)!.failures).toEqual([]);
   });
 
   it('writes a deck with a section for every element set, the solids among them', () => {
@@ -464,7 +458,7 @@ describe('the neck, head and fingerboard as elements', () => {
     const q = seeded();
     expect(isFemNeckBuilt(q, step)).toBe(false);
     solvedFemNeck(q, step);
-    q.wood!.neck.density += 10;
+    ownWood(q, 'neck').density += 10;
     expect(isFemNeckBuilt(q, step)).toBe(true);
     expect(isFemNeckBuilt(q, step + 1)).toBe(false);
     q.neck!.length += 1;
@@ -482,7 +476,7 @@ describe('the neck, head and fingerboard as elements', () => {
     delete q.scroll;
     expect(solvedFemNeck(q, step)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
     const r = seeded();
-    (r.wood!.fingerboard as any).density = null;
+    (ownWood(r, 'fingerboard') as any).density = null;
     expect(solvedFemNeck(r, step)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
     expect(solvedFemNeck(p, 0.1)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
   });
@@ -646,9 +640,10 @@ describe('the violin glued up', () => {
       () => { q.graduation!.top.points[0].thickness += 0.5; }, () => { q.graduation!.back.points[0].thickness += 0.5; },
       () => { q.graduation!.liningHeight += 1; }, () => { q.neck!.length += 1; }, () => { q.bassBar!.width += 0.5; },
     ];
+    const mine = ownWood(q, 'back');
     for (const move of moves) {
       q.solved!.femViolin.solve = { options: JSON.stringify([step, true, true]), mesh: v };
-      q.wood!.back.density += 10;
+      mine.density += 10;
       expect(isFemViolinBuilt(q, step, true, true)).toBe(true);
       expect(isFemViolinBuilt(q, step, false, true)).toBe(false);
       expect(isFemViolinBuilt(q, step, true, false)).toBe(false);
@@ -664,10 +659,10 @@ describe('the violin glued up', () => {
     const r = seeded();
     delete r.scroll;
     expect(solvedFemViolin(r, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
-    const stiffness = p.wood!.neck.stiffness;
-    (p.wood!.neck as any).stiffness = null;
+    const was = p.wood!.neck;
+    ownWood(p, 'neck').stiffness[0] = null;
     expect(solvedFemViolin(p, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
-    p.wood!.neck.stiffness = stiffness;
+    p.wood!.neck = was;
   });
 
   it('writes one deck: a section for every set, every element on nodes it holds, and the neck tied on', () => {
@@ -683,3 +678,196 @@ describe('the violin glued up', () => {
     for (const line of thick) expect(Number(line.split(',')[1])).toBeGreaterThan(0);
   });
 });
+
+describe('the wood in each part, read without a mesh', () => {
+  const p = seeded();
+  const v = solvedFemViolin(p, 8, true, true)!;
+  const w = solvedWoodVolumes(p);
+
+  it('reads what the glued violin\'s mesh holds, part by part', () => {
+    for (const part of Object.keys(v.volumes) as (keyof typeof v.volumes)[]) {
+      expect(Math.abs(w[part]! / v.volumes[part] - 1), part).toBeLessThan(0.015);
+    }
+  });
+
+  it('stands through a wood edit, never writes to the params, and is read again once a part moves', () => {
+    const q = seeded();
+    const before = solvedWoodVolumes(q);
+    const snapshot = JSON.stringify(q);
+    ownWood(q, 'top').density += 10;
+    expect(solvedWoodVolumes(q)).toBe(before);
+    expect(JSON.stringify(q)).not.toBe(snapshot);
+    const edited = JSON.stringify(q);
+    solvedWoodVolumes(q);
+    expect(JSON.stringify(q)).toBe(edited);
+    for (const pt of q.graduation!.top.points) pt.thickness += 0.5;
+    const thicker = solvedWoodVolumes(q);
+    expect(thicker).not.toBe(before);
+    expect(thicker.top!).toBeGreaterThan(before.top!);
+    expect(thicker.back).toBeCloseTo(before.back!, 6);
+  });
+
+  it('leaves out every part not yet drafted far enough to weigh', () => {
+    const q = blank();
+    MainBoutsPanel.seed(q);
+    CornersPanel.seed(q);
+    PlateContourPanel.seed(q);
+    FlutingPanel.seed(q);
+    LongArchingPanel.seed(q);
+    expect(Object.values(solvedWoodVolumes(q)).every(volume => volume === null)).toBe(true);
+  });
+});
+
+// the stages each solid is cut from, and no further
+const arched = (): ViolinFamilyParams => {
+  const p = blank();
+  MainBoutsPanel.seed(p);
+  CornersPanel.seed(p);
+  PlateContourPanel.seed(p);
+  FlutingPanel.seed(p);
+  FHolePlacementPanel.seed(p);
+  FHoleContoursPanel.seed(p);
+  LongArchingPanel.seed(p);
+  return p;
+};
+const scrolled = (): ViolinFamilyParams => {
+  const p = arched();
+  NeckPanel.seed(p);
+  VolutePanel.seed(p);
+  return p;
+};
+const strung = (): ViolinFamilyParams => {
+  const p = scrolled();
+  StringSetupPanel.seed(p);
+  return p;
+};
+
+const opened = (p: ViolinFamilyParams): Export3dPanel => {
+  const panel = new Export3dPanel();
+  panel.params = p;
+  panel.flags = { ...DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS };
+  panel.drawCanvas();
+  return panel;
+};
+
+describe('the panel', () => {
+  it('offers the plates\' solids once they are arched, and no mesh off localhost however far the instrument is drafted', () => {
+    const panel = opened(arched());
+    expect([...panel.solidsReady].sort()).toEqual(['back', 'top']);
+    expect(opened(seeded()).meshesReady.size).toBe(0);
+  });
+});
+
+// the triangles of a binary STL as flat vertex arrays, with the normal each was written with
+function stlTriangles(buf: ArrayBuffer): { n: number[]; v: number[][] }[] {
+  const dv = new DataView(buf);
+  const count = dv.getUint32(80, true);
+  const tris = [];
+  for (let t = 0; t < count; t++) {
+    const off = 84 + t * 50;
+    const f = (k: number) => dv.getFloat32(off + k * 4, true);
+    tris.push({ n: [f(0), f(1), f(2)], v: [[f(3), f(4), f(5)], [f(6), f(7), f(8)], [f(9), f(10), f(11)]] });
+  }
+  return tris;
+}
+
+describe('the plate solids', () => {
+  it('carry the back\'s button as a flat top at the edge thickness, not a hollow ring', () => {
+    const p = arched();
+    const surface = solveCrossArching(p).back!;
+    const button = p.plateContour!.button;
+    const tris = stlTriangles(plateStl(p, surface, 'back', 2));
+    // a top face lying wholly past the body's end is the button's
+    const buttonTops = tris.filter(t => t.n[2] > 0.5 && t.v.every(v => v[1] > p.body.height + 1));
+    expect(buttonTops.length).toBeGreaterThan(0);
+    for (const t of buttonTops) for (const v of t.v) expect(v[2]).toBeCloseTo(p.arching!.back.thickness, 6);
+    const reach = Math.max(...buttonTops.flatMap(t => t.v.map(v => v[1])));
+    expect(reach).toBeGreaterThan(p.body.height + button.height - 4);
+  });
+
+  it('close at the outline: the top covers the plate to its edge, not a grid staircase short of it', () => {
+    const p = arched();
+    const surface = solveCrossArching(p).back!;
+    const gridMm = 2;
+    const tris = stlTriangles(plateStl(p, surface, 'back', gridMm));
+    const footprint = (v: number[][]) => Math.abs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1])) / 2;
+    const topArea = tris.filter(t => t.n[2] > 0).reduce((sum, t) => sum + footprint(t.v), 0);
+    const baseArea = tris.filter(t => t.n[2] < 0).reduce((sum, t) => sum + footprint(t.v), 0);
+    const o = surface.outline;
+    const outlineArea = Math.abs(o.reduce((sum, a, k) => { const b = o[(k + 1) % o.length]; return sum + a.x * b.y - b.x * a.y; }, 0)) / 2;
+    // a staircase eroded by up to a cell falls short by about half a cell round the whole edge
+    const perimeter = o.reduce((sum, a, k) => { const b = o[(k + 1) % o.length]; return sum + Math.hypot(b.x - a.x, b.y - a.y); }, 0);
+    expect(Math.abs(topArea - outlineArea)).toBeLessThan(perimeter * gridMm / 20);
+    expect(baseArea).toBeCloseTo(topArea, 6);
+  });
+});
+
+const StringSetupPanelSolve = (p: ViolinFamilyParams) => solveStringSetup(p)!;
+
+describe('the fingerboard solid', () => {
+  const footprint = (v: number[][]) => Math.abs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1])) / 2;
+
+  it('waits for the board, and withholds itself while the scoop doesn\'t solve', () => {
+    expect(fingerboardStl(scrolled())).toBeNull();
+    const p = strung();
+    p.stringSetup!.scoopAt = 0;
+    expect(fingerboardStl(p)).toBeNull();
+    expect(opened(p).solidsReady.has('fingerboard')).toBe(false);
+    expect(opened(strung()).solidsReady.has('fingerboard')).toBe(true);
+  });
+
+  it('stands on a flat gluing face the board\'s trapezoid, nut on y = 0, its top covering it to the edge', () => {
+    const p = strung();
+    const ss = p.stringSetup!;
+    const gridMm = 1;
+    const tris = stlTriangles(fingerboardStl(p, gridMm)!);
+    const top = tris.filter(t => t.n[2] > 0), base = tris.filter(t => t.n[2] < 0);
+    for (const t of base) for (const v of t.v) expect(v[2]).toBe(0);
+    const topArea = top.reduce((sum, t) => sum + footprint(t.v), 0);
+    const baseArea = base.reduce((sum, t) => sum + footprint(t.v), 0);
+    const s = StringSetupPanelSolve(p);
+    const nutHalf = p.neck!.topWidth / 2, endHalf = neckHalfWidthAt(p, s.neck, s.fingerboardEnd!.y);
+    const outlineArea = (nutHalf + endHalf) * ss.fingerboardLength;
+    const perimeter = 2 * ss.fingerboardLength + 2 * nutHalf + 2 * endHalf;
+    expect(Math.abs(topArea - outlineArea)).toBeLessThan(perimeter * gridMm / 20);
+    expect(baseArea).toBeCloseTo(topArea, 6);
+    const ys = tris.flatMap(t => t.v.map(v => v[1]));
+    expect(Math.min(...ys)).toBeCloseTo(0, 6);
+    expect(Math.max(...ys)).toBeCloseTo(ss.fingerboardLength, 6);
+  });
+
+  it('crowns higher down the middle than at the edges, scoops the bass edge deeper than the treble, and holds the edge thickness at the nut', () => {
+    const p = strung();
+    const ss = p.stringSetup!;
+    const tris = stlTriangles(fingerboardStl(p, 1)!);
+    const topVerts = tris.filter(t => t.n[2] > 0).flatMap(t => t.v);
+    const t = ss.fingerboardThickness;
+    const near = (v: number[], x: number, y: number) => Math.abs(v[0] - x) < 0.51 && Math.abs(v[1] - y) < 0.51;
+    const zNear = (x: number, y: number) => {
+      const found = topVerts.filter(v => near(v, x, y));
+      expect(found.length, `vertex near ${x},${y}`).toBeGreaterThan(0);
+      return found.reduce((sum, v) => sum + v[2], 0) / found.length;
+    };
+    const mid = ss.scoopAt;
+    const s = StringSetupPanelSolve(p);
+    const halfMid = neckHalfWidthAt(p, s.neck, s.fingerboardEnd!.y) * mid / ss.fingerboardLength + (p.neck!.topWidth / 2) * (1 - mid / ss.fingerboardLength);
+    // the solid's frame mirrors the front view's: bass at +x
+    const centre = zNear(0, mid), bass = zNear(halfMid - 1, mid), treble = zNear(-halfMid + 1, mid);
+    expect(centre).toBeGreaterThan(bass);
+    expect(centre).toBeGreaterThan(treble);
+    expect(bass).toBeLessThan(treble);
+    // every top vertex within the crown's rise above the edge thickness and the scoop below it
+    for (const v of topVerts) {
+      expect(v[2]).toBeLessThanOrEqual(t + 6);
+      expect(v[2]).toBeGreaterThanOrEqual(t - Math.max(ss.scoopBass, ss.scoopTreble) - 1e-6);
+    }
+    const nutEdge = topVerts.filter(v => Math.abs(v[0] + p.neck!.topWidth / 2) < 1e-6 && v[1] < 0.51);
+    expect(nutEdge.length).toBeGreaterThan(0);
+    for (const v of nutEdge) expect(v[2]).toBeCloseTo(t, 2);
+  });
+});
+
+// The two documents. What matters is that a page only says what the instrument has: a stage not
+// reached has no page and no row, a figure on a dimension is what its arrows measure, and a height
+// is the solved surface's, not a number retyped.
+

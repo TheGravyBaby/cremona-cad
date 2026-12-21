@@ -42,30 +42,5 @@
             }
         }
 
-        @if (readyCount(['stlTop', 'stlBack'])) {
-            <details class="export-group">
-                <summary><span class="export-group__chevron">▶</span>3D<span class="export-group__count">{{ readyCount(['stlTop', 'stlBack']) }}</span></summary>
-                <div class="export-group__body">
-                    @if (ready.has('stlTop')) {
-                        <div class="export-row">
-                            <span class="export-row__name">Top Plate 3D</span>
-                            <span class="export-row__desc">{{ describe('stlTop') }}</span>
-                            <div class="export-row__actions">
-                                <button type="button" class="recipe-btn recipe-btn--primary" (click)="downloadStl('top')">STL</button>
-                            </div>
-                        </div>
-                    }
-                    @if (ready.has('stlBack')) {
-                        <div class="export-row">
-                            <span class="export-row__name">Back Plate 3D</span>
-                            <span class="export-row__desc">{{ describe('stlBack') }}</span>
-                            <div class="export-row__actions">
-                                <button type="button" class="recipe-btn recipe-btn--primary" (click)="downloadStl('back')">STL</button>
-                            </div>
-                        </div>
-                    }
-                </div>
-            </details>
-        }
     </div>
 </section>

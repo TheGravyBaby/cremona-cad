@@ -346,35 +346,42 @@ export interface BassBarPoint {
   mirror: boolean;
 }
 
-// the wood each part is cut from, for analysis: what a maker can weigh and tap on the billet. The
-// density is in kg/m³ and the stiffness, Young's modulus along the grain, in GPa; the species
-// stands for the constants nobody measures, held as ratios to that stiffness. A plate's cut says
-// which way the rings stand: on the quarter they stand upright across the plate, on the slab they
-// lie in it. The bar is always on the quarter, and so are the ribs and linings, their grain running
-// round the garland; a block's grain stands upright between the plates, as the sound post's does.
-// The neck's and the fingerboard's run up the neck
+// the wood each part is cut from, for analysis and its weight: a preset, or one of the maker's own
+// woods by its id. Every part is taken as cut on the quarter, so along, across and through are the
+// grain, the radius and the tangent. A plate's grain runs up the body and its rings stand across it;
+// the ribs' and linings' run round the garland; a block's grain stands upright between the plates, as
+// the sound post's does; the neck's and the fingerboard's run up the neck
 export interface WoodParams {
-  top: PlateWood;
-  back: PlateWood;
-  bassBar: Wood;
-  ribs: Wood;
-  linings: Wood;
-  blocks: Wood;
-  neck: Wood;
-  fingerboard: Wood;
-  soundPost: Wood;
+  top: WoodPreset | number;
+  bassBar: WoodPreset | number;
+  back: WoodPreset | number;
+  ribs: WoodPreset | number;
+  linings: WoodPreset | number;
+  blocks: WoodPreset | number;
+  neck: WoodPreset | number;
+  fingerboard: WoodPreset | number;
+  soundPost: WoodPreset | number;
+  own: Wood[];
 }
 
-export type WoodSpecies = 'spruce' | 'maple' | 'ebony';
+export type WoodPart = 'top' | 'bassBar' | 'back' | 'ribs' | 'linings' | 'blocks' | 'neck' | 'fingerboard' | 'soundPost';
 
+export type WoodPreset = 'spruce' | 'cedar' | 'maple' | 'poplar' | 'willow' | 'walnut' | 'cherry' | 'mahogany' | 'ebony';
+
+// a wood of the maker's own, copied from `preset` and measured on the billet; its parts go back to
+// that preset if it is removed. Density in kg/m³, stiffness and shear in GPa; the three stiffnesses
+// run along, across and through, the shears and Poisson ratios along–across, along–through and
+// across–through. Along and across may be measured as the speed of sound instead, m/s: where one
+// is, its stiffness is null and is worked out from the speed and the density
 export interface Wood {
-  species: WoodSpecies;
+  id: number;
+  name: string;
+  preset: WoodPreset;
   density: number;
-  stiffness: number;
-}
-
-export interface PlateWood extends Wood {
-  cut: 'quarter' | 'slab';
+  stiffness: (number | null)[];
+  speed: (number | null)[];
+  shear: number[];
+  poisson: number[];
 }
 
 // the neck set in the side elevation and its widths in plan. Length runs along the fingerboard
@@ -586,7 +593,7 @@ export const VIOLIN_FAMILY_RECIPE_NAME = 'violin-family-recipe';
 export const VIOLIN_FAMILY_VIEW_FLAGS_KEY = 'violinFamilyViewFlags';
 
 // ids are file-format vocabulary: reference images scope to them, and the session remembers one
-export const VIOLIN_FAMILY_PANEL_IDS = ['base', 'mainBouts', 'corners', 'plateContour', 'fluting', 'fHolePlacement', 'fHoleContours', 'longArching', 'crossArching', 'neck', 'volute', 'pegbox', 'scrollWidths', 'stringSetup', 'mould', 'export', 'devFingerboard', 'devGraduation', 'devBassBar', 'devFem', 'devExport'] as const;
+export const VIOLIN_FAMILY_PANEL_IDS = ['base', 'mainBouts', 'corners', 'plateContour', 'fluting', 'fHolePlacement', 'fHoleContours', 'longArching', 'crossArching', 'neck', 'volute', 'pegbox', 'scrollWidths', 'stringSetup', 'mould', 'export', 'export3d', 'devFingerboard', 'devGraduation', 'devBassBar', 'materials', 'devExport'] as const;
 export type ViolinFamilyPanelId = typeof VIOLIN_FAMILY_PANEL_IDS[number];
 
 export interface ViolinFamilyRecipe extends RecipeInterface<ViolinFamilyParams> {

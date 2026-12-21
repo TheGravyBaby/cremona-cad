@@ -17,15 +17,13 @@ import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
 import { calcScrollExtent, calcVoluteTurns, VolutePanel } from '../volute-panel/volute-panel';
 import { solveStringSetup, StringSetupPanel } from '../string-setup-panel/string-setup-panel';
-import { neckHalfWidthAt } from '../neck-panel/neck-panel';
 import { MouldPanel } from '../mould-panel/mould-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
 import { buildScrollBackStrip, buildScrollCompassWalk, calcScrollWidthStations } from '../scroll-widths-panel/scroll-widths-panel';
 import { calcBodyLandmarks, solveCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
-import { solvePositionMarks } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import {
   buildScaledDrawings, buildSchematic, buildSchematicPages, crossArchTemplates, ExportDocument, ExportPanel, ExportType, exportReady, exportSheet,
-  fingerboardStl, SchematicPageName, plateStl,
+  SchematicPageName,
 } from './export-panel';
 
 // The last panel, and the one whose output leaves the app: a wrong path on a sheet is cut into wood.
@@ -170,7 +168,7 @@ describe('the export panel on opening', () => {
 
   it('offers every sheet once every stage is reached', () => {
     const ready = exportReady(finished());
-    for (const type of [...PLAIN_EXPORTS, ...ARCHING_EXPORTS, 'fholeTemplate', 'fholeTemplateArched', 'neckTemplate', ...SCROLL_EXPORTS, 'stlTop', 'stlBack', 'stlFingerboard'] as const) {
+    for (const type of [...PLAIN_EXPORTS, ...ARCHING_EXPORTS, 'fholeTemplate', 'fholeTemplateArched', 'neckTemplate', ...SCROLL_EXPORTS] as const) {
       expect(ready.has(type), type).toBe(true);
     }
     expect(ready.has('fholeTemplateNoEyes')).toBe(false);
@@ -221,8 +219,6 @@ describe('a sheet whose stage was never reached', () => {
     for (const type of ['topPlate', 'backPlate', 'fholeTemplate', 'fholeTemplateArched', 'mould', 'blocks', 'crossArchTemplates', 'neckTemplate', ...SCROLL_EXPORTS] as const) {
       for (const format of ['svg', 'pdf', 'dxf'] as const) expect(await captured(() => panel.download(type, format)), `${type} ${format}`).toBeNull();
     }
-    expect(await captured(() => panel.downloadStl('top'))).toBeNull();
-    expect(await captured(() => panel.downloadFingerboardStl())).toBeNull();
     expect(await captured(() => panel.downloadBundle('templates'))).toBeNull();
   });
 
@@ -487,172 +483,6 @@ describe('the bundled SVGs', () => {
     expect(groups(full!.text)).toBeGreaterThan(groups(templates!.text));
   });
 });
-
-// the triangles of a binary STL as flat vertex arrays, with the normal each was written with
-function stlTriangles(buf: ArrayBuffer): { n: number[]; v: number[][] }[] {
-  const dv = new DataView(buf);
-  const count = dv.getUint32(80, true);
-  const tris = [];
-  for (let t = 0; t < count; t++) {
-    const off = 84 + t * 50;
-    const f = (k: number) => dv.getFloat32(off + k * 4, true);
-    tris.push({ n: [f(0), f(1), f(2)], v: [[f(3), f(4), f(5)], [f(6), f(7), f(8)], [f(9), f(10), f(11)]] });
-  }
-  return tris;
-}
-
-describe('the plate solids', () => {
-  it('carry the back\'s button as a flat top at the edge thickness, not a hollow ring', () => {
-    const p = arched();
-    const surface = solveCrossArching(p).back!;
-    const button = p.plateContour!.button;
-    const tris = stlTriangles(plateStl(p, surface, 'back', 2));
-    // a top face lying wholly past the body's end is the button's
-    const buttonTops = tris.filter(t => t.n[2] > 0.5 && t.v.every(v => v[1] > p.body.height + 1));
-    expect(buttonTops.length).toBeGreaterThan(0);
-    for (const t of buttonTops) for (const v of t.v) expect(v[2]).toBeCloseTo(p.arching!.back.thickness, 6);
-    const reach = Math.max(...buttonTops.flatMap(t => t.v.map(v => v[1])));
-    expect(reach).toBeGreaterThan(p.body.height + button.height - 4);
-  });
-
-  it('close at the outline: the top covers the plate to its edge, not a grid staircase short of it', () => {
-    const p = arched();
-    const surface = solveCrossArching(p).back!;
-    const gridMm = 2;
-    const tris = stlTriangles(plateStl(p, surface, 'back', gridMm));
-    const footprint = (v: number[][]) => Math.abs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1])) / 2;
-    const topArea = tris.filter(t => t.n[2] > 0).reduce((sum, t) => sum + footprint(t.v), 0);
-    const baseArea = tris.filter(t => t.n[2] < 0).reduce((sum, t) => sum + footprint(t.v), 0);
-    const o = surface.outline;
-    const outlineArea = Math.abs(o.reduce((sum, a, k) => { const b = o[(k + 1) % o.length]; return sum + a.x * b.y - b.x * a.y; }, 0)) / 2;
-    // a staircase eroded by up to a cell falls short by about half a cell round the whole edge
-    const perimeter = o.reduce((sum, a, k) => { const b = o[(k + 1) % o.length]; return sum + Math.hypot(b.x - a.x, b.y - a.y); }, 0);
-    expect(Math.abs(topArea - outlineArea)).toBeLessThan(perimeter * gridMm / 20);
-    expect(baseArea).toBeCloseTo(topArea, 6);
-  });
-});
-
-const StringSetupPanelSolve = (p: ViolinFamilyParams) => solveStringSetup(p)!;
-
-describe('the fingerboard solid', () => {
-  const footprint = (v: number[][]) => Math.abs((v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1])) / 2;
-
-  it('waits for the board, and withholds itself while the scoop doesn\'t solve', () => {
-    expect(fingerboardStl(scrolled())).toBeNull();
-    const p = strung();
-    p.stringSetup!.scoopAt = 0;
-    expect(fingerboardStl(p)).toBeNull();
-    expect(exportReady(p).has('stlFingerboard')).toBe(false);
-    expect(exportReady(strung()).has('stlFingerboard')).toBe(true);
-  });
-
-  it('stands on a flat gluing face the board\'s trapezoid, nut on y = 0, its top covering it to the edge', () => {
-    const p = strung();
-    const ss = p.stringSetup!;
-    const gridMm = 1;
-    const tris = stlTriangles(fingerboardStl(p, gridMm)!);
-    const top = tris.filter(t => t.n[2] > 0), base = tris.filter(t => t.n[2] < 0);
-    for (const t of base) for (const v of t.v) expect(v[2]).toBe(0);
-    const topArea = top.reduce((sum, t) => sum + footprint(t.v), 0);
-    const baseArea = base.reduce((sum, t) => sum + footprint(t.v), 0);
-    const s = StringSetupPanelSolve(p);
-    const nutHalf = p.neck!.topWidth / 2, endHalf = neckHalfWidthAt(p, s.neck, s.fingerboardEnd!.y);
-    const outlineArea = (nutHalf + endHalf) * ss.fingerboardLength;
-    const perimeter = 2 * ss.fingerboardLength + 2 * nutHalf + 2 * endHalf;
-    expect(Math.abs(topArea - outlineArea)).toBeLessThan(perimeter * gridMm / 20);
-    expect(baseArea).toBeCloseTo(topArea, 6);
-    const ys = tris.flatMap(t => t.v.map(v => v[1]));
-    expect(Math.min(...ys)).toBeCloseTo(0, 6);
-    expect(Math.max(...ys)).toBeCloseTo(ss.fingerboardLength, 6);
-  });
-
-  it('crowns higher down the middle than at the edges, scoops the bass edge deeper than the treble, and holds the edge thickness at the nut', () => {
-    const p = strung();
-    const ss = p.stringSetup!;
-    const tris = stlTriangles(fingerboardStl(p, 1)!);
-    const topVerts = tris.filter(t => t.n[2] > 0).flatMap(t => t.v);
-    const t = ss.fingerboardThickness;
-    const near = (v: number[], x: number, y: number) => Math.abs(v[0] - x) < 0.51 && Math.abs(v[1] - y) < 0.51;
-    const zNear = (x: number, y: number) => {
-      const found = topVerts.filter(v => near(v, x, y));
-      expect(found.length, `vertex near ${x},${y}`).toBeGreaterThan(0);
-      return found.reduce((sum, v) => sum + v[2], 0) / found.length;
-    };
-    const mid = ss.scoopAt;
-    const s = StringSetupPanelSolve(p);
-    const halfMid = neckHalfWidthAt(p, s.neck, s.fingerboardEnd!.y) * mid / ss.fingerboardLength + (p.neck!.topWidth / 2) * (1 - mid / ss.fingerboardLength);
-    // the solid's frame mirrors the front view's: bass at +x
-    const centre = zNear(0, mid), bass = zNear(halfMid - 1, mid), treble = zNear(-halfMid + 1, mid);
-    expect(centre).toBeGreaterThan(bass);
-    expect(centre).toBeGreaterThan(treble);
-    expect(bass).toBeLessThan(treble);
-    // every top vertex within the crown's rise above the edge thickness and the scoop below it
-    for (const v of topVerts) {
-      expect(v[2]).toBeLessThanOrEqual(t + 6);
-      expect(v[2]).toBeGreaterThanOrEqual(t - Math.max(ss.scoopBass, ss.scoopTreble) - 1e-6);
-    }
-    const nutEdge = topVerts.filter(v => Math.abs(v[0] + p.neck!.topWidth / 2) < 1e-6 && v[1] < 0.51);
-    expect(nutEdge.length).toBeGreaterThan(0);
-    for (const v of nutEdge) expect(v[2]).toBeCloseTo(t, 2);
-  });
-
-  it('sinks each position mark as a flat pocket 2 mm under the surface at its centre, leaving the rest of the top untouched', () => {
-    const p = strung();
-    const s = StringSetupPanelSolve(p);
-    const marks = solvePositionMarks(p, s, [{ semitone: 12, offset: 6, diameter: 4, shape: 'circle' }]).marks;
-    const gridMm = 0.5;
-    const topOf = (m: typeof marks) => {
-      const top = new Map<string, number>();
-      for (const t of stlTriangles(fingerboardStl(p, gridMm, m)!)) if (t.n[2] > 0) for (const v of t.v) top.set(`${v[0].toFixed(3)},${v[1].toFixed(3)}`, v[2]);
-      return top;
-    };
-    const before = topOf([]), after = topOf(marks);
-    const [mark] = marks;
-    const d = Math.hypot(mark.station.x - s.neck.neckTop!.x, mark.station.y - s.neck.neckTop!.y);
-    // a treble-side dot in the front view lands at -x in the solid
-    const r = mark.dots[0].r, cx = -mark.dots[0].x;
-    expect(cx).toBeLessThan(0);
-    // the surface at the centre, read off the nearest unpocketed vertex; the crown is level there
-    let nearest = Infinity, centreZ = NaN;
-    for (const [key, z] of before) {
-      const [x, y] = key.split(',').map(Number);
-      const away = Math.hypot(x - cx, y - d);
-      if (away < nearest) { nearest = away; centreZ = z; }
-    }
-    const floor = centreZ - 2;
-    let inPocket = 0;
-    for (const [key, z] of after) {
-      const [x, y] = key.split(',').map(Number);
-      const away = Math.hypot(x - cx, y - d);
-      if (away <= r - gridMm) { inPocket++; expect(z).toBeCloseTo(floor, 1); }
-      else if (away > r + gridMm) expect(z).toBeCloseTo(before.get(key)!, 9);
-    }
-    expect(inPocket).toBeGreaterThan(0);
-    // the pocket is round: its floor covers the circle's area and ends on the rim, not a grid step.
-    // Read around the pocket only, since the board's edges stand near the floor's height too
-    const tris = stlTriangles(fingerboardStl(p, gridMm, marks)!);
-    const away = (v: number[]) => Math.hypot(v[0] - cx, v[1] - d);
-    const nearby = tris.filter(t => t.v.every(v => away(v) < r + 2));
-    const onFloor = (v: number[]) => Math.abs(v[2] - floor) < 0.05;
-    const floorArea = nearby.filter(t => t.n[2] > 0 && t.v.every(onFloor)).reduce((sum, t) => sum + footprint(t.v), 0);
-    expect(Math.abs(floorArea - Math.PI * r * r) / (Math.PI * r * r)).toBeLessThan(0.02);
-    // a half circle over the edge still builds a closed, finite solid, its rim wall stopping at the edge
-    const overEdge = solvePositionMarks(p, s, [{ semitone: 12, offset: p.neck!.topWidth / 2, diameter: 4, shape: 'circle' }]).marks;
-    const edgeTris = stlTriangles(fingerboardStl(p, gridMm, overEdge)!);
-    expect(edgeTris.length).toBeGreaterThan(0);
-    expect(edgeTris.every(t => t.v.every(v => v.every(Number.isFinite)))).toBe(true);
-    // the rim is a 48-gon, whose chords dip a few microns inside the circle
-    const chordDip = r * (1 - Math.cos(Math.PI / 48));
-    for (const t of nearby) for (const v of t.v) {
-      if (onFloor(v)) expect(away(v)).toBeLessThanOrEqual(r + 1e-5);
-      else if (v[2] > floor + 0.5) expect(away(v)).toBeGreaterThanOrEqual(r - chordDip - 1e-5);
-    }
-  });
-});
-
-// The two documents. What matters is that a page only says what the instrument has: a stage not
-// reached has no page and no row, a figure on a dimension is what its arrows measure, and a height
-// is the solved surface's, not a number retyped.
 
 const heading = { title: 'test-violin', description: 'a test', date: '2026-01-01', version: '0.0.0' };
 const schematicPage = (p: ViolinFamilyParams, name: SchematicPageName): SheetPageSpec | undefined => buildSchematicPages(p).find(page => page.name === name)?.spec;

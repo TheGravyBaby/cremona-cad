@@ -1,0 +1,151 @@
+<section class="ui-group">
+    <div class="ui-group-title">Parts</div>
+    <div class="station-table wood-list">
+        <div class="station-table-row station-table-row--header">
+            <span>Part</span>
+            <span>Wood</span>
+            <span class="wood-num">kg/m³</span>
+            <span class="wood-num">GPa</span>
+            <span class="wood-num">Grams</span>
+        </div>
+        @for (part of parts; track part) {
+        @let c = partConstants(part);
+        <div class="station-table-row" [class.wood-shown]="isShown(part)">
+            <span class="wood-part-name">{{ partNames[part] }}</span>
+            <span>
+                <select class="wood-choice" [attr.aria-label]="'Wood for the ' + partNames[part].toLowerCase()"
+                    [ngModel]="wood[part]" (ngModelChange)="choose(part, $event)">
+                    @if (wood.own.length) {
+                    <optgroup label="My Woods">
+                        @for (w of wood.own; track w.id) {
+                        <option [ngValue]="w.id">{{ w.name }}</option>
+                        }
+                    </optgroup>
+                    }
+                    <optgroup label="Presets">
+                        @for (k of presets; track k) {
+                        <option [ngValue]="k">{{ presetConstants[k].name }}</option>
+                        }
+                    </optgroup>
+                </select>
+            </span>
+            <span class="wood-num">{{ format(c.density) }}</span>
+            <span class="wood-num">{{ format(c.stiffness[0]) }}</span>
+            <span class="wood-num">{{ grams(part)?.toFixed(1) }}</span>
+        </div>
+        }
+        <div class="station-table-row wood-total">
+            <span>Total Wood</span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span class="wood-num">{{ totalGrams?.toFixed(1) }}</span>
+        </div>
+    </div>
+</section>
+
+@let mine = own;
+@let c = shownConstants;
+<section class="ui-group">
+    <div class="ui-group-title">
+        Woods
+        <button type="button" class="info-icon" (click)="showFieldHelp('woodAxes')" title="More information"
+            aria-label="Information">ⓘ</button>
+        <button type="button" class="panel-nav-btn" (click)="copyShown()">{{ mine ? 'Copy' : 'Edit' }}</button>
+        @if (mine) {
+        <button type="button" class="panel-nav-btn" (click)="removeShown()">Remove</button>
+        }
+    </div>
+    <div class="input-group basic-row field-row" role="group">
+        @for (k of presetsInUse; track k) {
+        <div class="toggle">
+            <input type="radio" name="shownWood" [checked]="shown === k" (change)="show(k)" /><span>{{ presetConstants[k].name }}</span>
+        </div>
+        }
+        @for (w of wood.own; track w.id) {
+        <div class="toggle">
+            <input type="radio" name="shownWood" [checked]="shown === w.id" (change)="show(w.id)" /><span>{{ w.name }}</span>
+        </div>
+        }
+    </div>
+
+    @if (!mine) {
+    <div class="wood-table">
+        <span class="wood-label">Density <span class="unit-label">kg/m³</span></span>
+        <span class="wood-wide">{{ format(c.density) }}</span>
+        <span class="wood-head"></span>
+        <span class="wood-head">Along <span class="unit-label">L</span></span>
+        <span class="wood-head">Across <span class="unit-label">R</span></span>
+        <span class="wood-head">Through <span class="unit-label">T</span></span>
+        <span class="wood-label">Stiffness <span class="unit-label">GPa</span></span>
+        @for (e of c.stiffness; track $index) { <span>{{ format(e) }}</span> }
+        <span class="wood-head"></span>
+        <span class="wood-head">LR</span>
+        <span class="wood-head">LT</span>
+        <span class="wood-head">RT</span>
+        <span class="wood-label">Shear <span class="unit-label">GPa</span></span>
+        @for (g of c.shear; track $index) { <span>{{ format(g) }}</span> }
+        <span class="wood-label">Poisson</span>
+        @for (nu of c.poisson; track $index) { <span>{{ format(nu) }}</span> }
+    </div>
+    } @else {
+    <div class="input-group basic-row field-row" role="group">
+        <label class="field-cell field-cell--full">
+            <span class="field-title">Name</span>
+            <input #nameField class="basic-input" maxlength="24" [(ngModel)]="mine.name" (input)="recordEditAndRedraw()" (blur)="settleName()" />
+        </label>
+    </div>
+
+    <div class="wood-heading">
+        <span>Measurable Wood Properties</span>
+        <div class="toggle">
+            <input type="radio" name="woodUnits" [checked]="!bySpeed" (change)="bySpeed = false" title="Stiffness" /><span>GPa</span>
+        </div>
+        <div class="toggle">
+            <input type="radio" name="woodUnits" [checked]="bySpeed" (change)="bySpeed = true" title="Speed of sound" /><span>m/s</span>
+        </div>
+    </div>
+    <div class="input-group basic-row field-row" role="group">
+        <label class="field-cell">
+            <span class="field-title">Density <span class="unit-label">kg/m³</span></span>
+            <input type="number" class="basic-input" step="5" min="0" [(ngModel)]="mine.density" (input)="recordEditAndRedraw()" />
+        </label>
+        <label class="field-cell">
+            <span class="field-title">Along <span class="unit-label">L</span> <span class="unit-label">{{ bySpeed ? 'm/s' : 'GPa' }}</span></span>
+            <input type="number" class="basic-input" min="0" [step]="bySpeed ? 10 : 0.1"
+                [ngModel]="measured(0)" (ngModelChange)="setMeasured(0, $event)" />
+        </label>
+        <label class="field-cell">
+            <span class="field-title">Across <span class="unit-label">R</span> <span class="unit-label">{{ bySpeed ? 'm/s' : 'GPa' }}</span></span>
+            <input type="number" class="basic-input" min="0" [step]="bySpeed ? 10 : 0.05"
+                [ngModel]="measured(1)" (ngModelChange)="setMeasured(1, $event)" />
+        </label>
+    </div>
+
+    <div class="wood-heading"><span>Usually Left as Presets</span></div>
+    <div class="wood-grid">
+        <span class="field-cell">Through <span class="unit-label">T</span><br><span class="unit-label">GPa</span></span>
+        <input type="number" class="basic-input" step="0.05" min="0" aria-label="Stiffness, through"
+            [(ngModel)]="mine.stiffness[2]" (input)="recordEditAndRedraw()" />
+        <span></span>
+        <span></span>
+        <span></span>
+        <span class="field-cell">LR</span>
+        <span class="field-cell">LT</span>
+        <span class="field-cell">RT</span>
+        <span class="field-cell">Shear<br><span class="unit-label">GPa</span></span>
+        @for (g of mine.shear; track $index) {
+        <input type="number" class="basic-input" step="0.05" min="0" [attr.aria-label]="'Shear stiffness ' + ($index + 1)"
+            [(ngModel)]="mine.shear[$index]" (input)="recordEditAndRedraw()" />
+        }
+        <span class="field-cell">Poisson</span>
+        @for (nu of mine.poisson; track $index) {
+        <input type="number" class="basic-input" step="0.01" min="0" [attr.aria-label]="'Poisson ratio ' + ($index + 1)"
+            [(ngModel)]="mine.poisson[$index]" (input)="recordEditAndRedraw()" />
+        }
+    </div>
+    @if (isShownUnused) {
+    <p class="hint">No part uses this wood yet. Choose it for one in the list above.</p>
+    }
+    }
+</section>

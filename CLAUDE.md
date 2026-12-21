@@ -17,9 +17,9 @@ ng build
 
 While iterating, run only the area you touched (see `package.json` for the globs):
 `test:outline` (2D panels, neck and scroll, templates), `test:arching` (fluting, long and cross
-arching), `test:export` (export and dev export), `test:violin-family` (the whole recipe),
-`test:draft-canvas`, `test:helpers`, `test:shell`, `test:fast` (~35s, all but the export, dev export
-and graduation specs). A new spec file outside these globs only runs under the full `ng test`.
+arching), `test:export` (export, 3D export and dev export), `test:violin-family` (the whole recipe),
+`test:draft-canvas`, `test:helpers`, `test:shell`, `test:fast` (~35s, all but the export, 3D export, dev
+export and graduation specs). A new spec file outside these globs only runs under the full `ng test`.
 
 Development happens on an 8 GB machine with several agents running suites at once, so
 `vitest-base.config.ts` caps each run at 2 workers; don't raise it. A timeout here points to load or
@@ -32,7 +32,7 @@ a sleeping machine, not the test: don't rerun in a loop or raise the test's limi
 | `src/app/recipes/violin-family/` | The one instrument model. `violin-family-recipe.ts` is a shell owning panel order, seeding, the commit and the view toggles. |
 | `…/violin-family-types.ts` | The saved shapes: `params` (the file), `ratios` (stamped on the file, never read), view flags, panel ids. Read its header. |
 | `…/violin-family-solves.ts` | Every `*Solve`, its `*Key` and `*Failure`: derived, never saved. |
-| `…/violin-family-solved.ts` | `updateSolved(p)`: clears every solve held on `p.solved` whose params have moved, and the stages that read it (`children`). Each held stage has a `solved<Stage>(p)` beside its solver that calls it and then solves the stage if it stands cleared. Held: plate contour, fluting, cross arching, graduation's boundary, land, thickness field and bands (a plate each where there are two), the bass bar's contact with the top, the FEM mesh. |
+| `…/violin-family-solved.ts` | `updateSolved(p)`: clears every solve held on `p.solved` whose params have moved, and the stages that read it (`children`). Each held stage has a `solved<Stage>(p)` beside its solver that calls it and then solves the stage if it stands cleared. Held: plate contour, fluting, cross arching, graduation's boundary, land, thickness field and bands (a plate each where there are two), the bass bar's contact with the top, the FEM meshes, the parts' wood volumes. |
 | `…/panels/<stage>-panel/` | One folder per drafting stage. The `.ts` holds, top to bottom, the component, its `render*` layers and its `solve*`; a later stage reads an earlier one with `solved<Stage>(p)` where the stage is held (`solvedPlateContour(p)`, `solvedFluting(p)`, `solvedCrossArching(p)`, `solvedGraduation(p)`, `solvedThicknessField(p, plate)`), and by calling its solver otherwise. Body side profile lives in `long-arching-panel`, the scroll views in `scroll-widths-panel`. |
 | `…/templates/corpus/` | Served instruments, one JSON each, with `source` and image `credit`. `violin-family-templates.spec.ts` is the only spec that reads them. |
 | `src/app/recipes/hello-world/` | A four-circle toy recipe, about 150 lines: the starting point for trying out a new recipe. Recipes are picked in `app.ts`; each extends `recipe-base/`. |

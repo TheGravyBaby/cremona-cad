@@ -62,6 +62,8 @@ export interface ViolinFamilySolved {
   femGarland: { solve: { step: number; mesh: GarlandFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   femNeck: { solve: { step: number; mesh: NeckFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   femViolin: { solve: { options: string; mesh: ViolinFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
+  // what each part's wood fills, for its weight: no wood edit clears it
+  woodVolumes: { solve: WoodVolumes | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
 }
 
 export type BodyKey = 'height' | 'width' | 'overhang' | 'rib';
@@ -485,6 +487,30 @@ export interface BassBarSolve {
 
 export type FemKey = 'mesh' | 'bar' | 'post' | 'wood';
 export type FemFailure = SolveFailure<FemKey>;
+
+// the wood in each part as it is carved, mm³, read without a mesh; null for a part not drafted far
+// enough to say
+export interface WoodVolumes {
+  top: number | null;
+  bassBar: number | null;
+  back: number | null;
+  ribs: number | null;
+  linings: number | null;
+  blocks: number | null;
+  neck: number | null;
+  fingerboard: number | null;
+  soundPost: number | null;
+}
+
+// a part's wood as the decks and the weights read it: a preset's constants, or the maker's own with
+// a stiffness measured as a speed worked out from it. Units and orders are a Wood's
+export interface WoodConstants {
+  name: string;
+  density: number;
+  stiffness: number[];
+  shear: number[];
+  poisson: number[];
+}
 
 // one plate as shell elements. A node stands on the plate's mid-surface: `plan` is where it was
 // read on the outside, `nodes` that point carried in square to the outside by half the `thickness`
