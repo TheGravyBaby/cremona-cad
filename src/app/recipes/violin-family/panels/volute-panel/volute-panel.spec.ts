@@ -62,7 +62,7 @@ describe('the volute solve', () => {
     expect(v.fitToNeck).toBe(true);
     expect(v.eye.x).toBe(solved(p).eye!.x);
     expect(v.arcRadii.length).toBe(TO_FRONT);
-    v.S0R += 1;
+    v.B0R += 1;
     const edited = JSON.stringify(p);
     VolutePanel.seed(p);
     expect(JSON.stringify(p)).toBe(edited);
@@ -104,14 +104,14 @@ describe.each(STYLES)('the %s volute', style => {
     expect(furthest).toBeLessThan(front.x + 1e-9);
   });
 
-  it('runs the back on from the front, S0 to S2, each tangent to the last and turning through its own sweep', () => {
+  it('runs the back on from the front, B0 to B2, each tangent to the last and turning through its own sweep', () => {
     const joint = end(spiral[0]);
-    expect(Math.hypot(start(s.S0!).x - joint.x, start(s.S0!).y - joint.y)).toBeLessThan(1e-9);
-    expect(Math.hypot(start(s.S1!).x - end(s.S0!).x, start(s.S1!).y - end(s.S0!).y)).toBeLessThan(1e-9);
-    expect(Math.hypot(start(s.S2!).x - end(s.S1!).x, start(s.S2!).y - end(s.S1!).y)).toBeLessThan(1e-9);
-    expect(s.S0!.end - s.S0!.start).toBeCloseTo(p.scroll!.S0Sweep * Math.PI / 180, 12);
-    expect(s.S1!.end - s.S1!.start).toBeCloseTo(p.scroll!.S1Sweep * Math.PI / 180, 12);
-    expect(s.S2!.end - s.S2!.start).toBeCloseTo(p.scroll!.S2Sweep * Math.PI / 180, 12);
+    expect(Math.hypot(start(s.B0!).x - joint.x, start(s.B0!).y - joint.y)).toBeLessThan(1e-9);
+    expect(Math.hypot(start(s.B1!).x - end(s.B0!).x, start(s.B1!).y - end(s.B0!).y)).toBeLessThan(1e-9);
+    expect(Math.hypot(start(s.B2!).x - end(s.B1!).x, start(s.B2!).y - end(s.B1!).y)).toBeLessThan(1e-9);
+    expect(s.B0!.end - s.B0!.start).toBeCloseTo(p.scroll!.B0Sweep * Math.PI / 180, 12);
+    expect(s.B1!.end - s.B1!.start).toBeCloseTo(p.scroll!.B1Sweep * Math.PI / 180, 12);
+    expect(s.B2!.end - s.B2!.start).toBeCloseTo(p.scroll!.B2Sweep * Math.PI / 180, 12);
   });
 
   it('marks the figure its centres are found on', () => {
@@ -160,23 +160,23 @@ describe('the volute\'s failures', () => {
     expect(solved(p).eye!.x).toBe(-40);
   });
 
-  it('stops the crown at S1 when it doesn\'t sweep on past S0', () => {
+  it('stops the crown at B1 when it doesn\'t sweep on past B0', () => {
     const p = seeded();
-    p.scroll!.S1Sweep = -5;
+    p.scroll!.B1Sweep = -5;
     const s = solveVolute(p)!;
-    expect(s.S0).not.toBeNull();
-    expect(s.S1).toBeNull();
-    expect(s.failures.map(f => f.unsolved[0])).toEqual(['S1']);
+    expect(s.B0).not.toBeNull();
+    expect(s.B1).toBeNull();
+    expect(s.failures.map(f => f.unsolved[0])).toEqual(['B1']);
   });
 
-  it('stops the back at S2 when it doesn\'t sweep on past S1, and leaves the pegbox unsolved', () => {
+  it('stops the back at B2 when it doesn\'t sweep on past B1, and leaves the pegbox unsolved', () => {
     const p = seeded();
-    p.scroll!.S2Sweep = -5;
+    p.scroll!.B2Sweep = -5;
     const s = solveVolute(p)!;
-    expect(s.S1).not.toBeNull();
-    expect(s.S2).toBeNull();
-    expect(s.failures.map(f => f.unsolved[0])).toEqual(['S2']);
-    expect(solveScroll(p)!.S3).toBeNull();
+    expect(s.B1).not.toBeNull();
+    expect(s.B2).toBeNull();
+    expect(s.failures.map(f => f.unsolved[0])).toEqual(['B2']);
+    expect(solveScroll(p)!.B4).toBeNull();
   });
 
   it('draws the same spiral whatever the four point\'s radii, for every other style', () => {

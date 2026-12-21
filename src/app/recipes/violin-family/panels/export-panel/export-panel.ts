@@ -840,7 +840,7 @@ function defineNeckSidePath(p: ViolinFamilyParams, n: NeckSolve, scroll: ScrollS
   if (!scroll) return combinePathStrings([...neckOutline(p, n, n.backNut!), pathFromLine(n.neckTop!, n.backNut!)]);
   let onNeck = calcScrollOnNeck(p, n);
   return combinePathStrings([
-    ...neckOutline(p, n, applyMatrix(onNeck, pointOnCircle(scroll.nape!, scroll.nape!.start))),
+    ...neckOutline(p, n, applyMatrix(onNeck, pointOnCircle(scroll.B6!, scroll.B6!.start))),
     pathFromLine(n.neckTop!, applyMatrix(onNeck, new Pt(0, p.neck!.nutHeight))),
     transformPath(defineSideScrollPath(p, scroll), onNeck),
   ]);
@@ -1203,10 +1203,10 @@ function wall(run: Piece[], a: number, b: number, offset: number, forward: boole
   }).join(' ');
 }
 
-// the spiral from the eye out to where the front's F1 meets it; from there out it's the outline's
+// the spiral from the eye out to where the front's F3 meets it; from there out it's the outline's
 function interiorSpiral(s: ScrollSolve): { interior: Piece[]; whole: Piece[]; crossing: { index: number; angle: number } } {
   let arcs = [...s.spiral!].reverse();
-  let hit = pointOnCircle(s.F1!, s.F1!.start);
+  let hit = pointOnCircle(s.F3!, s.F3!.start);
   let on = (a: Arc) => Math.abs(dist(a, hit) - a.r) < 1e-3 && angleWithinSweep(angleFromCenter(a, hit), a.start, a.end);
   let index = arcs.length - 1;
   for (let i = arcs.length - 1; i >= 0; i--) if (on(arcs[i])) { index = i; break; }
@@ -1219,7 +1219,7 @@ function interiorSpiral(s: ScrollSolve): { interior: Piece[]; whole: Piece[]; cr
 }
 
 // the outline, in the scroll's frame, as the pieces either side of the spiral: the front up from the
-// nut to F1's crossing, and the back from where the spiral leaves S0 round to the nape's foot on the
+// nut to F3's crossing, and the back from where the spiral leaves B0 round to the nape's foot on the
 // neck's back
 function scrollOutline(p: ViolinFamilyParams, s: ScrollSolve, crossing: { index: number; angle: number }): string[] {
   let arcs = [...s.spiral!].reverse();
@@ -1231,23 +1231,23 @@ function scrollOutline(p: ViolinFamilyParams, s: ScrollSolve, crossing: { index:
     return `M ${from.x},${from.y} A ${a.r},${a.r} 0 ${large},0 ${to.x},${to.y}`;
   };
   let at = pointOnCircle;
-  let [S0, S1, S2, S3, nape, F0, F1] = [s.S0!, s.S1!, s.S2!, s.S3!, s.nape!, s.F0!, s.F1!];
+  let [B0, B1, B2, B4, B6, F1, F3] = [s.B0!, s.B1!, s.B2!, s.B4!, s.B6!, s.F1!, s.F3!];
   let nutTop = new Pt(0, p.neck!.nutHeight);
-  let flatTop = at(F0, F0.start);
+  let flatTop = at(F1, F1.start);
   let outer = arcs[crossing.index];
   return [
     pathFromLine(new Pt(0, 0), nutTop),
     pathFromLine(nutTop, flatTop),
-    arc(F0),
-    pathFromLine(at(F0, F0.end), at(F1, F1.end)),
-    backward(F1),
+    arc(F1),
+    pathFromLine(at(F1, F1.end), at(F3, F3.end)),
+    backward(F3),
     ...(outer.end - crossing.angle > 1e-9 ? [arcPathData(outer, outer.r, crossing.angle, outer.end)] : []),
     ...arcs.slice(crossing.index + 1).map(arc),
-    arc(S0), arc(S1), arc(S2),
-    pathFromLine(at(S2, S2.end), at(S3, S3.end)),
-    backward(S3),
-    pathFromLine(at(S3, S3.start), at(nape, nape.end)),
-    backward(nape),
+    arc(B0), arc(B1), arc(B2),
+    pathFromLine(at(B2, B2.end), at(B4, B4.end)),
+    backward(B4),
+    pathFromLine(at(B4, B4.start), at(B6, B6.end)),
+    backward(B6),
   ];
 }
 
@@ -1273,7 +1273,7 @@ export function defineNeckTemplate(p: ViolinFamilyParams, n: NeckSolve, s: Scrol
   let m: Matrix2D = calcScrollOnNeck(p, n);
   let { interior, whole, crossing } = interiorSpiral(s);
   let edge = scrollOutline(p, s, crossing);
-  let backTop = applyMatrix(m, pointOnCircle(s.nape!, s.nape!.start));
+  let backTop = applyMatrix(m, pointOnCircle(s.B6!, s.B6!.start));
   let outline = unifyConnectedSvgPaths([...edge.map(d => transformPath(d, m)), ...neckOutline(p, n, backTop)]);
 
   // what else a slot could break through to: the next turn of the spiral, or the outline's other

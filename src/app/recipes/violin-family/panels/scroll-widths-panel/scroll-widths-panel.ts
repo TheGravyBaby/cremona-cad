@@ -421,7 +421,7 @@ export function calcDuckTailRadius(p: ViolinFamilyParams): number {
 
 // the round's top, where the path starts
 export function calcDuckTailRoundTop(p: ViolinFamilyParams, s: ScrollSolve): number {
-  return pointOnCircle(s.S3!, s.S3!.start).y + calcDuckTailRadius(p);
+  return pointOnCircle(s.B4!, s.B4!.start).y + calcDuckTailRadius(p);
 }
 
 // where the pegbox is widest. A violin's hips sit on the round's top; a cello's on the pegbox's
@@ -447,10 +447,10 @@ function calcLevelOnArc(arc: Arc, angle: number): number | null {
 }
 
 function buildScrollPath(p: ViolinFamilyParams, s: ScrollSolve): ScrollPath {
-  let backFoot = pointOnCircle(s.S3!, s.S3!.end);
-  let backTop = pointOnCircle(s.S2!, s.S2!.end);
-  let rise = joinedRun([arcRun(s.S3!, 'ccw'), straightRun(backFoot, backTop)]);
-  let crownArcs = [s.S2!, s.S1!, s.S0!];
+  let backFoot = pointOnCircle(s.B4!, s.B4!.end);
+  let backTop = pointOnCircle(s.B2!, s.B2!.end);
+  let rise = joinedRun([arcRun(s.B4!, 'ccw'), straightRun(backFoot, backTop)]);
+  let crownArcs = [s.B2!, s.B1!, s.B0!];
   let whole = joinedRun([rise, ...crownArcs.map(a => arcRun(a, 'cw')), ...s.spiral!.map(a => arcRun(a, 'cw'))]);
 
   // the path starts where the back first rises to the foot, the straight above the round's top
@@ -488,26 +488,26 @@ function buildScrollPath(p: ViolinFamilyParams, s: ScrollSolve): ScrollPath {
 }
 
 function buildScrollFront(p: ViolinFamilyParams, s: ScrollSolve): Run {
-  let [F0, F1] = [s.F0!, s.F1!];
-  let flatTop = pointOnCircle(F0, F0.start);
+  let [F1, F3] = [s.F1!, s.F3!];
+  let flatTop = pointOnCircle(F1, F1.start);
   return joinedRun([
-    straightRun(new Pt(flatTop.x, flatTop.y - p.scroll!.flat), flatTop),
-    arcRun(F0, 'ccw'),
-    straightRun(pointOnCircle(F0, F0.end), pointOnCircle(F1, F1.end)),
-    arcRun(F1, 'cw'),
+    straightRun(new Pt(flatTop.x, flatTop.y - p.scroll!.F0Length), flatTop),
+    arcRun(F1, 'ccw'),
+    straightRun(pointOnCircle(F1, F1.end), pointOnCircle(F3, F3.end)),
+    arcRun(F3, 'cw'),
   ]);
 }
 
 // the pegbox's front is marked on the blank as straight lines and sawn through, so its width goes by
 // height: the nut's up to the nut's top, out to the hips' from there, then tapering to the throat's
-// at the foot of the front's straight, and on up F1 at the same slope. Hips at 0 are none, the
+// at the foot of the front's straight, and on up F3 at the same slope. Hips at 0 are none, the
 // cheeks tapering from the nut's edges; below the nut's top they leave no run out from the nut, and
 // hold the hips' width down to the foot
 export function pegboxWidthAt(p: ViolinFamilyParams, s: ScrollSolve, y: number): number {
   let { nutWidth, nutHeight } = p.neck!;
   let { hip, throat: throatWidth } = p.scroll!.widths;
   let hipWidth = p.scroll!.hipHeight === 0 ? nutWidth : hip;
-  let taperEnd = pointOnCircle(s.F1!, s.F1!.end).y;
+  let taperEnd = pointOnCircle(s.F3!, s.F3!.end).y;
   // hips up at the throat leave no taper, and the width steps there
   let hipY = Math.min(calcPegboxHipHeight(p), taperEnd);
   if (y > hipY) return taperEnd - hipY > 1e-9 ? Math.max(hipWidth + (throatWidth - hipWidth) * (y - hipY) / (taperEnd - hipY), 0) : throatWidth;
@@ -736,7 +736,7 @@ export function buildScrollCompassWalk(p: ViolinFamilyParams, s: ScrollSolve, st
 // front view each is the straight line the saw cut
 export function calcScrollFrontWidths(p: ViolinFamilyParams, s: ScrollSolve): CubicSpan[] {
   let front = buildScrollFront(p, s);
-  let hipY = Math.min(calcPegboxHipHeight(p), pointOnCircle(s.F1!, s.F1!.end).y);
+  let hipY = Math.min(calcPegboxHipHeight(p), pointOnCircle(s.F3!, s.F3!.end).y);
   let knots = [p.neck!.nutHeight, hipY].map(y => riseAlongRun(front, y, front.length)).sort((a, b) => a - b);
   let ends = [0, ...knots, front.length].filter((at, i, all) => at >= 0 && at <= front.length && (i === 0 || at - all[i - 1] > 1e-6));
   return ends.slice(1).map((end, i) => calcHermiteSpan(at => {
@@ -799,7 +799,7 @@ export function calcScrollWidthStations(p: ViolinFamilyParams, s: ScrollSolve): 
     { key: 'neck', at: new Pt(0, 0), width: p.neck!.topWidth },
     { key: 'nut', at: new Pt(0, p.neck!.nutHeight), width: p.neck!.nutWidth },
     { key: 'hip', at: hip, width: pegboxWidthAt(p, s, hip.y) },
-    { key: 'throat', at: pointOnCircle(s.F1!, s.F1!.end), width: w.throat },
+    { key: 'throat', at: pointOnCircle(s.F3!, s.F3!.end), width: w.throat },
     { key: 'duckTail', at: path.at(-path.straight), width: w.duckTail },
     { key: 'foot', at: path.at(0), width: w.foot },
     ...(path.poll === null ? [] : [{ key: 'poll' as const, at: path.at(path.poll), width: w.poll }]),
@@ -819,9 +819,9 @@ const NUT_WALL_LEAN = 15 * TURN.degree;
 // Null where a wall never reaches the floor
 export function calcPegboxCavity(p: ViolinFamilyParams, s: ScrollSolve): Pt[] | null {
   let v = p.scroll!;
-  let backFoot = pointOnCircle(s.S3!, s.S3!.end);
-  let backTop = pointOnCircle(s.S2!, s.S2!.end);
-  let back = joinedRun([arcRun(s.S3!, 'ccw'), straightRun(backFoot, backTop), arcRun(s.S2!, 'cw')]);
+  let backFoot = pointOnCircle(s.B4!, s.B4!.end);
+  let backTop = pointOnCircle(s.B2!, s.B2!.end);
+  let back = joinedRun([arcRun(s.B4!, 'ccw'), straightRun(backFoot, backTop), arcRun(s.B2!, 'cw')]);
 
   // the floor is the back carried in by its thickness, a point every quarter millimetre. Going up
   // the back the front is on the right
@@ -837,7 +837,7 @@ export function calcPegboxCavity(p: ViolinFamilyParams, s: ScrollSolve): Pt[] | 
   }
 
   let nutTop = new Pt(0, p.neck!.nutHeight);
-  let frontEnd = calcScrollLines(p, s).frontStraight[1];
+  let frontEnd = calcScrollLines(p, s).F2[1];
   let underNut = rayPolylineIntersection(nutTop, TURN.half - NUT_WALL_LEAN, floor);
   let underThroat = rayPolylineIntersection(frontEnd, TURN.half, floor);
   if (!underNut || !underThroat || underNut.index > underThroat.index) return null;
@@ -869,7 +869,7 @@ export function solveScrollWidths(p: ViolinFamilyParams): ScrollWidthsSolve | nu
   else if (!(v.duckTailStraight >= 0)) failures.push(buildMiss(needsZeroOrMore('Scroll widths', 'straight'), ['duckTailStraight']));
   else if (!(v.wall > 0)) failures.push(buildMiss(needsAboveZero('Scroll widths', 'pegbox wall'), ['wall']));
   else {
-    let duckTail = pointOnCircle(scroll.S3!, scroll.S3!.start).y - p.neck!.nutHeight;
+    let duckTail = pointOnCircle(scroll.B4!, scroll.B4!.start).y - p.neck!.nutHeight;
     if (v.hipHeight < duckTail) failures.push(buildMiss(tooSmall('Scroll widths', 'hip Y', duckTail), ['hipHeight']));
     let order: [keyof ScrollWidths, keyof ScrollWidths, string][] = [
       ['duckTail', 'foot', 'foot width'],

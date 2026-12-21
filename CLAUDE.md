@@ -169,14 +169,18 @@ Layer/image visibility is one `scope` field (`panel-scope.ts`), with no separate
 
 ## Scroll vocabulary
 
-Defined nowhere else yet. **Hang**: how far the duck tail drops below the nut's lower edge; S3's
+Defined nowhere else yet. **Hang**: how far the duck tail drops below the nut's lower edge; B4's
 end angle is solved from it. **Duck tail**: the round where the pegbox's flat back dives into the
-neck (`widths.duckTail` is its diameter). **Nape**: the arc joining the duck tail to the neck's
-back. **Hips**: the pegbox's widest point beside the nut (`hipHeight`, up from the nut's top; 0 =
+neck (`widths.duckTail` is its diameter). **Nape**: B6, the arc joining the duck tail's line (B5) to the
+neck's back. **Hips**: the pegbox's widest point beside the nut (`hipHeight`, up from the nut's top; 0 =
 none). **Throat**: the front's width at the foot of its straight. **Poll**: the back of the head,
 its furthest reach. **Foot**: the back's width at the round's top. The front goes by height (sawn
-straight); the back goes by distance along the path (carved off the volute). S0–S3 are the back's
-arcs, F0–F1 the front's.
+straight); the back goes by distance along the path (carved off the volute). Parts are numbered in the order they're
+solved, straights included: V0… the spiral's arcs from the eye out (held outermost first on the
+solve); B0–B2 the arcs over the head, B3 the back's straight, B4 the arc down to the duck tail, B5
+its line, B6 the nape; F0 the flat, F1 the front's arc, F2 its straight, F3 the arc up into the
+spiral. A straight's param is its `Length` (`B5Angle` for B5), and the straights aren't on the
+solve: `calcScrollLines()` reads them off.
 
 ## Code taste
 

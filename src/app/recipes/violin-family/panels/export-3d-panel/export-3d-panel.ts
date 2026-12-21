@@ -1194,7 +1194,7 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let n = setup.neck;
     let scroll = solveScroll(p);
     let boardEnd = setup.fingerboardEnd;
-    if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.S0 || !scroll.nape || !scroll.F1 || !boardEnd || setup.failures.some(f => f.unsolved.includes('fingerboard'))) {
+    if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.B0 || !scroll.B6 || !scroll.F3 || !boardEnd || setup.failures.some(f => f.unsolved.includes('fingerboard'))) {
       return buildMiss(drawFirst('Mesh', 'neck, scroll and fingerboard'), ['mesh']);
     }
     let ss = p.stringSetup;

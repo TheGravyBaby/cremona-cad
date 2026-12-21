@@ -270,7 +270,7 @@ export function planExport(p: ViolinFamilyParams, settings: DevExportSettings, b
     }
     case 'scroll': {
       let n = solveNeck(p), s = solveScroll(p);
-      if (!n?.heel || !s?.S0 || !s.nape || !s.F1) return null;
+      if (!n?.heel || !s?.B0 || !s.B6 || !s.F3) return null;
       let g = settings.scroll;
       let toolpaths = scrollToolpaths(p, n, s, bit, g, fine);
       let outline = sideOutline(p, n, s).d;
@@ -908,35 +908,35 @@ export function sideOutline(p: ViolinFamilyParams, n: NeckSolve, s: ScrollSolve)
   let toScroll = (q: Pt): Pt => new Pt(a * (q.x - tx) + b * (q.y - ty), c * (q.x - tx) + d * (q.y - ty));
   let lean = Math.atan2(b, a);
   let at = pointOnCircle;
-  let [S0, S1, S2, S3, nape, F0, F1, heel] = [s.S0!, s.S1!, s.S2!, s.S3!, s.nape!, s.F0!, s.F1!, n.heel!];
+  let [B0, B1, B2, B4, B6, F1, F3, heel] = [s.B0!, s.B1!, s.B2!, s.B4!, s.B6!, s.F1!, s.F3!, n.heel!];
   let foot = new Pt(0, toScroll(n.bottomFront!).y);
   let heelStart = toScroll(at(heel, heel.start)), heelEnd = toScroll(at(heel, heel.end)), tip = toScroll(n.tip!);
-  let crossing = at(F1, F1.start);
+  let crossing = at(F3, F3.start);
   let spiral = s.spiral!;
   let on = spiral.map(arc => Math.abs(dist(arc, crossing) - arc.r) + (angleWithinSweep(angleFromCenter(arc, crossing), arc.start, arc.end) ? 0 : 1));
   let j = on.indexOf(Math.min(...on));
   let heelC = toScroll(heel);
   let pieces: Piece[] = [
-    line(foot, at(F0, F0.start)),
-    arcPiece(F0), line(at(F0, F0.end), at(F1, F1.end)), arcPiece(F1, true),
+    line(foot, at(F1, F1.start)),
+    arcPiece(F1), line(at(F1, F1.end), at(F3, F3.end)), arcPiece(F3, true),
     { kind: 'arc', c: spiral[j], r: spiral[j].r, from: angleFromCenter(spiral[j], crossing), to: spiral[j].end, cw: false },
     ...spiral.slice(0, j).reverse().map(arc => arcPiece(arc)),
-    arcPiece(S0), arcPiece(S1), arcPiece(S2),
-    line(at(S2, S2.end), at(S3, S3.end)), arcPiece(S3, true),
-    line(at(S3, S3.start), at(nape, nape.end)), arcPiece(nape, true),
-    line(at(nape, nape.start), heelStart),
+    arcPiece(B0), arcPiece(B1), arcPiece(B2),
+    line(at(B2, B2.end), at(B4, B4.end)), arcPiece(B4, true),
+    line(at(B4, B4.start), at(B6, B6.end)), arcPiece(B6, true),
+    line(at(B6, B6.start), heelStart),
     { kind: 'arc', c: heelC, r: heel.r, from: heel.start - lean, to: heel.end - lean, cw: normalizeRadians(heel.end - heel.start) > TURN.half },
     ...(dist(heelEnd, tip) > 1e-9 ? [line(heelEnd, tip)] : []),
     line(tip, new Pt(tip.x, foot.y)), line(new Pt(tip.x, foot.y), foot),
   ];
-  let napeStart = at(nape, nape.start);
+  let napeStart = at(B6, B6.start);
   let back = (f: number) => new Pt(napeStart.x + (heelStart.x - napeStart.x) * f, napeStart.y + (heelStart.y - napeStart.y) * f);
-  let S2end = at(S2, S2.end), S3end = at(S3, S3.end);
+  let B2end = at(B2, B2.end), B4end = at(B4, B4.end);
   return {
     pieces,
     front: [1, 3],
     spiral: [4, 5 + j],
-    stations: [back(1 / 3), back(2 / 3), new Pt((S2end.x + S3end.x) / 2, (S2end.y + S3end.y) / 2), at(S1, S1.start + normalizeRadians(S1.end - S1.start) / 2)],
+    stations: [back(1 / 3), back(2 / 3), new Pt((B2end.x + B4end.x) / 2, (B2end.y + B4end.y) / 2), at(B1, B1.start + normalizeRadians(B1.end - B1.start) / 2)],
     d: `${piecesD(pieces)} Z`,
   };
 }

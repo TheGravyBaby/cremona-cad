@@ -60,7 +60,7 @@
     <div class="input-group basic-row field-row" role="group">
         @for (i of arcs; track i) {
         <label class="field-cell field-cell--arc">
-            <span class="field-title">{{ arcEnd(i) }} Radius</span>
+            <span class="field-title">V{{ i }} Radius</span>
             <input type="number" class="basic-input" step="0.25" min="0.25" [style.border-color]="arcInk(i)"
                 [(ngModel)]="v.arcRadii[i]" (input)="recordEditAndRedraw()" (focus)="highlightPart(i, arcInk(i))" (blur)="clearHighlight()" />
         </label>
@@ -74,14 +74,14 @@
     <div class="ui-group-title">Crown</div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">S0 Radius</span>
+            <span class="field-title">B0 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(3)"
-                [(ngModel)]="v.S0R" (input)="recordEditAndRedraw()" (focus)="highlightPart('S0', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B0R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B0', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.S0Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('S0', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B0Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B0', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
         </label>
           <label class="field-cell">
             <span class="field-title">Height</span>
@@ -90,14 +90,14 @@
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">S1 Radius</span>
+            <span class="field-title">B1 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1)"
-                [(ngModel)]="v.S1R" (input)="recordEditAndRedraw()" (focus)="highlightPart('S1', pal.ink(1))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B1R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B1', pal.ink(1))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.S1Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('S1', pal.ink(1))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B1Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B1', pal.ink(1))" (blur)="clearHighlight()" />
         </label>
          <label class="field-cell">
             <span class="field-title">Width</span>
@@ -106,14 +106,14 @@
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">S2 Radius</span>
+            <span class="field-title">B2 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(-3)"
-                [(ngModel)]="v.S2R" (input)="recordEditAndRedraw()" (focus)="highlightPart('S2', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B2R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B2', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.S2Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('S2', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B2Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B2', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
         </label>
           <label class="field-cell">
             <span class="field-title">H to W</span>

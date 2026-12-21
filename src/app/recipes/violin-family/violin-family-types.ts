@@ -466,10 +466,11 @@ export interface CornerBlockParams extends BlockParams {
 // the scroll in its own side view: the nut at the origin on the neck's front, up the neck +y,
 // toward the back -x. The volute is a style's spiral about the eye, run out two turns to its front;
 // with Fit to Neck on, the eye's x is solved to bring that front flush with the neck's front, and the
-// typed x waits until it's off. The back runs on from the spiral: S0 to S2 tangent each to the last,
-// each through its own sweep (degrees), a straight, then S3 turning back down to hang below the
-// nut, and the nape into the neck's back. The front runs up from the nut: a flat, F0 through its
-// sweep, a straight, and F1 curving back until it meets the spiral. Radii in mm
+// typed x waits until it's off. The spiral's arcs are V0 at the eye outward. The back runs on from
+// the spiral: B0 to B2 tangent each to the last, each through its own sweep (degrees), the straight
+// B3, then B4 turning back down to hang below the nut, the line B5 off the duck tail, and the nape
+// B6 into the neck's back. The front runs up from the nut: the flat F0, F1 through its sweep, the
+// straight F2, and F3 curving back until it meets the spiral. Radii and lengths in mm
 export type VoluteStyle = 'fourPoint' | 'archimedean' | 'serlio' | 'salviati' | 'goldmann' | 'kelly';
 
 export interface ScrollParams {
@@ -481,23 +482,23 @@ export interface ScrollParams {
   seedLength: number;
   arcRadii: number[];
   // each back arc turns on counterclockwise from the last through its own sweep, in degrees
-  S0R: number;
-  S0Sweep: number;
-  S1R: number;
-  S1Sweep: number;
-  S2R: number;
-  S2Sweep: number;
-  backStraight: number;
-  S3R: number;
+  B0R: number;
+  B0Sweep: number;
+  B1R: number;
+  B1Sweep: number;
+  B2R: number;
+  B2Sweep: number;
+  B3Length: number;
+  B4R: number;
   hang: number;
-  napeR: number;
   // the line from the duck tail to the nape, in degrees off square, rising toward the neck's back
-  napeAngle: number;
-  flat: number;
-  F0R: number;
-  F0Sweep: number;
-  frontStraight: number;
+  B5Angle: number;
+  B6R: number;
+  F0Length: number;
   F1R: number;
+  F1Sweep: number;
+  F2Length: number;
+  F3R: number;
   widths: ScrollWidths;
   // where the pegbox's front is widest, up from the nut's top, 0 none; how far the duck tail's round
   // runs on straight up to the foot, by height, 0 none; the wood left round the pegbox's hollow

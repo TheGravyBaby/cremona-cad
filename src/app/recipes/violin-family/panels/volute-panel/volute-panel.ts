@@ -32,7 +32,7 @@ import { calcDuckTailRoundTop } from '../scroll-widths-panel/scroll-widths-panel
 import { calcNeckTaper } from '../neck-panel/neck-panel';
 import { fourPointRadii, needsAboveZero, needsValue, outOfRange, spiralCannotDraw } from '../../../../docs/messages';
 
-export type VoluteHighlightKey = number | 'S0' | 'S1' | 'S2';
+export type VoluteHighlightKey = number | 'B0' | 'B1' | 'B2';
 
 
 @Component({
@@ -45,11 +45,10 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showModuleGuides', 'showVoluteConstruction', 'showScrollMeasurements'];
   protected readonly pal = ThemeService.getPalette('stones');
   protected readonly styles = Object.entries(VOLUTE_STYLE_LABELS).map(([id, label]) => ({ id, label }));
-  protected readonly arcEnd = (i: number) => formatTurnsLabel((i + 1) / 4);
   protected readonly nearestFraction = nearestFraction;
   
   // after Stradivari's Betts on a 350 mm body, scaled by body length. The whole scroll is seeded
-  // here, its widths too, so the later scroll panels only reveal. F0 shares S3's centre, as on the
+  // here, its widths too, so the later scroll panels only reveal. F1 shares B4's centre, as on the
   // Betts, so its radius and the flat are read off the solved back; the eye is placed flush with
   // the neck, and the hips on the duck tail's round. The four point's radii are Kelly's, which land
   // its centres on his
@@ -65,18 +64,18 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
       pitch: Math.round(1.9 * eyeRadius * 10) / 10,
       seedLength: eyeRadius,
       arcRadii: solveKellySpiral(eyeRadius, eyeRadius).reverse().map(a => Math.round(a.r * 100) / 100),
-      S0R: Math.round(21 * k), S0Sweep: 80,
-      S1R: Math.round(28 * k), S1Sweep: 85,
-      S2R: Math.round(35 * k), S2Sweep: 50,
-      backStraight: Math.round(25 * k),
-      S3R: Math.round(35 * k),
+      B0R: Math.round(21 * k), B0Sweep: 80,
+      B1R: Math.round(28 * k), B1Sweep: 85,
+      B2R: Math.round(35 * k), B2Sweep: 50,
+      B3Length: Math.round(25 * k),
+      B4R: Math.round(35 * k),
       hang: 0,
-      napeR: Math.round(10 * k),
-      napeAngle: 0,
-      flat: 0,
-      F0R: Math.round(60 * k), F0Sweep: 45,
-      frontStraight: Math.round(18 * k),
-      F1R: Math.round(9 * k),
+      B5Angle: 0,
+      B6R: Math.round(10 * k),
+      F0Length: 0,
+      F1R: Math.round(60 * k), F1Sweep: 45,
+      F2Length: Math.round(18 * k),
+      F3R: Math.round(9 * k),
       // placeholders about a Stradivari head, to be set from the scroll being copied: hips a little
       // proud of the nut, the first turn wide enough that the pegbox runs in under it out of sight,
       // and the duck tail's round the neck's width
@@ -88,8 +87,8 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
     p.scroll = scroll;
     let s = solveScroll(p)!;
     scroll.eye.x = s.eye!.x;
-    scroll.F0R = Math.round(-s.S3!.x);
-    scroll.flat = Math.round(s.S3!.y - p.neck.nutHeight);
+    scroll.F1R = Math.round(-s.B4!.x);
+    scroll.F0Length = Math.round(s.B4!.y - p.neck.nutHeight);
     scroll.hipHeight = calcDuckTailRoundTop(p, s) - p.neck.nutHeight;
   }
 
@@ -97,7 +96,7 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
   s!: ScrollSolve;
   extent: { height: number; width: number } | null = null;
 
-  // the four point's fields four to a row, a turn of the spiral each
+  // the four point's fields, V0 at the eye, four to a row, a turn of the spiral each
   get arcRows(): number[][] {
     let rows: number[][] = [];
     this.params.scroll!.arcRadii.forEach((_, i) => i % 4 === 0 ? rows.push([i]) : rows.at(-1)!.push(i));
@@ -122,8 +121,8 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
     let s = solveScroll(p)!;
-    this.s = { ...s, failures: s.failures.filter(f => f.unsolved.some(k => k === 'spiral' || k === 'S0' || k === 'S1' || k === 'S2')) };
-    this.extent = s.S2 ? calcScrollExtent(s) : null;
+    this.s = { ...s, failures: s.failures.filter(f => f.unsolved.some(k => k === 'spiral' || k === 'B0' || k === 'B1' || k === 'B2')) };
+    this.extent = s.B2 ? calcScrollExtent(s) : null;
     let key = this.highlightedPart?.key ?? null;
     let arc = key === null ? null : typeof key === 'number' ? s.spiral?.[s.spiral.length - 1 - key] ?? null : s[key];
     // the rest of the scroll for context, under the volute's own arcs, once it all solves
@@ -135,13 +134,6 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
     return layers;
   }
 }
-
-// a count of turns in quarters, as the luthier says it
-const formatTurnsLabel = (turns: number) => {
-  let whole = Math.floor(turns);
-  let quarter = Math.round(turns * 4) % 4;
-  return `${whole || ''}${['', '¼', '½', '¾'][quarter]}`;
-};
 
 // a scroll arc runs counterclockwise from start to end, so one past a half turn is the long way round
 export const isLongArc = (arc: Arc) => normalizeRadians(arc.end - arc.start) > TURN.half;
@@ -157,7 +149,7 @@ export const calcNutThickness = (p: ViolinFamilyParams) => {
 };
 
 // the nut on its seat and the neck's end below the scroll, for context: the neck's front up to the
-// nut and its back up to where the nape meets it. Module guides box the head once S2 has solved: the
+// nut and its back up to where the nape meets it. Module guides box the head once B2 has solved: the
 // nut up to the crown's top, and the neck's front back to the scroll's furthest reach
 export const renderScrollNeck = (p: ViolinFamilyParams, s: ScrollSolve, pal: PanelPalette, showGuides: boolean) => (g: any, ui: any): void => {
   let { upperThickness: thickness, nutHeight } = p.neck!;
@@ -167,17 +159,17 @@ export const renderScrollNeck = (p: ViolinFamilyParams, s: ScrollSolve, pal: Pan
   renderSegment(new Pt(0, -stub), new Pt(0, 0), pal.neutral.faint(5), STROKE_WEIGHT.section)(g, ui);
   // the neck's back, leaning with the taper, runs on up to where the nape meets it, or to the nut's
   // level while it's unsolved
-  let backTop = s.nape ? pointOnCircle(s.nape, s.nape.start) : new Pt(-thickness, 0);
+  let backTop = s.B6 ? pointOnCircle(s.B6, s.B6.start) : new Pt(-thickness, 0);
   let backFoot = new Pt(-thickness - calcNeckTaper(p) * stub, -stub);
   if (backTop.y > -stub) renderSegment(backFoot, backTop, pal.neutral.faint(5), STROKE_WEIGHT.section)(g, ui);
 
-  if (!showGuides || !s.S2) return;
+  if (!showGuides || !s.B2) return;
   let { height, width } = calcScrollExtent(s);
   let corners = [new Pt(0, 0), new Pt(0, height), new Pt(-width, height), new Pt(-width, 0)];
   for (let i = 0; i < 4; i++) renderDashLine(corners[i], corners[(i + 1) % 4], pal.ink(1).faint(4), STROKE_WEIGHT.guide)(g, ui);
 };
 
-// the eye, the spiral and the back as far as the head reaches (S0 to S2). The construction toggle adds the figure the spiral's
+// the eye, the spiral and the back as far as the head reaches (B0 to B2). The construction toggle adds the figure the spiral's
 // centres are found on
 export const renderVolute = (
   p: ViolinFamilyParams,
@@ -202,18 +194,18 @@ export const renderVolute = (
   let inward = [...s.spiral].reverse();
   if (fancy) {
     for (let i = 0; i < inward.length; i++) renderArcFromArcFancy(inward[i], i % 2 ? pal.ink(2).faint(1) : pal.ink(2).faint(-3), isLongArc(inward[i]))(g, ui);
-    if (s.S0) renderArcFromArcFancy(s.S0, pal.ink(1).faint(3), isLongArc(s.S0))(g, ui);
-    if (s.S1) renderArcFromArcFancy(s.S1, pal.ink(1), isLongArc(s.S1))(g, ui);
-    if (s.S2) renderArcFromArcFancy(s.S2, pal.ink(1).faint(-3), isLongArc(s.S2))(g, ui);
+    if (s.B0) renderArcFromArcFancy(s.B0, pal.ink(1).faint(3), isLongArc(s.B0))(g, ui);
+    if (s.B1) renderArcFromArcFancy(s.B1, pal.ink(1), isLongArc(s.B1))(g, ui);
+    if (s.B2) renderArcFromArcFancy(s.B2, pal.ink(1).faint(-3), isLongArc(s.B2))(g, ui);
   } else {
     for (let i = 0; i < inward.length; i++) renderArcFromArc(inward[i], i % 2 ? pal.ink(2).faint(1) : pal.ink(2).faint(-3), STROKE_WEIGHT.trace, isLongArc(inward[i]))(g, ui);
-    if (s.S0) renderArcFromArc(s.S0, pal.ink(1).faint(3), STROKE_WEIGHT.trace, isLongArc(s.S0))(g, ui);
-    if (s.S1) renderArcFromArc(s.S1, pal.ink(1), STROKE_WEIGHT.trace, isLongArc(s.S1))(g, ui);
-    if (s.S2) renderArcFromArc(s.S2, pal.ink(1).faint(-3), STROKE_WEIGHT.trace, isLongArc(s.S2))(g, ui);
+    if (s.B0) renderArcFromArc(s.B0, pal.ink(1).faint(3), STROKE_WEIGHT.trace, isLongArc(s.B0))(g, ui);
+    if (s.B1) renderArcFromArc(s.B1, pal.ink(1), STROKE_WEIGHT.trace, isLongArc(s.B1))(g, ui);
+    if (s.B2) renderArcFromArc(s.B2, pal.ink(1).faint(-3), STROKE_WEIGHT.trace, isLongArc(s.B2))(g, ui);
   }
 };
 
-// the curve from the eye's back, under the eye and out round the spiral to the end of S2, at the
+// the curve from the eye's back, under the eye and out round the spiral to the end of B2, at the
 // angle each arc reads it, wound on: 0 at the eye's front, the spiral's front two turns out at 4π.
 // Null off either end. Every arc on it is tangent to the last and turns the same way, so the curve
 // runs plumb at each multiple of π and level at each half. The Salviati and the Archimedean leave
@@ -223,7 +215,7 @@ export function voluteAt(s: ScrollSolve, theta: number): Pt | null {
   let underEye = new Arc(eye.x, eye.y, eye.r, -TURN.half, 0);
   // the solve holds the spiral outermost first; the curve runs it from the eye out
   let spiralOutward = [...s.spiral!].reverse();
-  let curve = [underEye, ...spiralOutward, s.S0, s.S1, s.S2];
+  let curve = [underEye, ...spiralOutward, s.B0, s.B1, s.B2];
 
   let to = -TURN.half;
   for (let arc of curve) {
@@ -271,7 +263,7 @@ export function buildVoluteMeasures(p: ViolinFamilyParams, s: ScrollSolve): Shee
 // the readouts, off the back as far as it solved: the nut up to the crown's top, and the neck's
 // front back to the scroll's furthest reach
 export function calcScrollExtent(s: ScrollSolve): { height: number; width: number } {
-  let back = [s.S0, s.S1, s.S2, s.S3].filter((a): a is Arc => !!a);
+  let back = [s.B0, s.B1, s.B2, s.B4].filter((a): a is Arc => !!a);
   return {
     height: Math.max(...back.flatMap(a => arcReach(a, TURN.quarter)).map(pt => pt.y)),
     width: -Math.min(...back.flatMap(a => arcReach(a, TURN.half)).map(pt => pt.x)),
@@ -511,8 +503,8 @@ export function calcVoluteConstruction(p: ViolinFamilyParams, s: ScrollSolve): P
   }
 }
 
-export const ALL_SCROLL_KEYS: ScrollKey[] = ['spiral', 'S0', 'S1', 'S2', 'S3', 'nape', 'backStraight', 'F0', 'F1', 'flat', 'frontStraight'];
-export const BACK_KEYS: ScrollKey[] = ['S0', 'S1', 'S2', 'S3', 'nape', 'backStraight'];
+export const ALL_SCROLL_KEYS: ScrollKey[] = ['spiral', 'B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'F0', 'F1', 'F2', 'F3'];
+export const BACK_KEYS: ScrollKey[] = ['B0', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6'];
 
 // a part of the back or front that isn't a radius, or doesn't sweep on from where the last ended by
 // up to a full turn; a run stops there, everything after it unsolved
@@ -521,13 +513,13 @@ export const buildBadArcMiss = (section: string, key: ScrollKey, r: number, unso
   unsolved, circles: [], segments: [],
 });
 
-// the volute and the back from S0 to S2, which the Pegbox panel's solve runs on from. The eye's x, while the fit
+// the volute and the back from B0 to B2, which the Pegbox panel's solve runs on from. The eye's x, while the fit
 // is on, is solved to bring the spiral's front flush with the neck's front, held to a hundredth as
 // the field shows it. Returns and never writes to the params
 export function solveVolute(p: ViolinFamilyParams): ScrollSolve | null {
   if (!p.scroll || !p.neck) return null;
   let v = p.scroll;
-  let s: ScrollSolve = { eye: null, spiral: null, S0: null, S1: null, S2: null, S3: null, nape: null, F0: null, F1: null, failures: [] };
+  let s: ScrollSolve = { eye: null, spiral: null, B0: null, B1: null, B2: null, B4: null, B6: null, F1: null, F3: null, failures: [] };
 
   solveSection(s.failures, 'Volute', ALL_SCROLL_KEYS, () => {
     if (!(v.eye.r > 0)) return buildMiss(needsAboveZero('Volute', 'eye radius'), ALL_SCROLL_KEYS);
@@ -549,26 +541,26 @@ export function solveVolute(p: ViolinFamilyParams): ScrollSolve | null {
   });
   if (!s.spiral) return s;
 
-  // S0 to S2 run on tangent from the spiral's front, each through its own sweep
+  // B0 to B2 run on tangent from the spiral's front, each through its own sweep
   solveSection(s.failures, 'Back', BACK_KEYS, () => {
     let outer = s.spiral![0];
     let joint = pointOnCircle(outer, outer.end);
-    let S0End = v.S0Sweep * TURN.degree;
-    if (!(v.S0R > 0) || !(S0End > 0) || S0End > TURN.full) return buildBadArcMiss('Back', 'S0', v.S0R, BACK_KEYS);
-    let S0 = placeCircleOnPointAtAngle(v.S0R, joint, 0);
-    s.S0 = new Arc(S0.x, S0.y, S0.r, 0, S0End);
-    joint = pointOnCircle(s.S0, S0End);
+    let B0End = v.B0Sweep * TURN.degree;
+    if (!(v.B0R > 0) || !(B0End > 0) || B0End > TURN.full) return buildBadArcMiss('Back', 'B0', v.B0R, BACK_KEYS);
+    let B0 = placeCircleOnPointAtAngle(v.B0R, joint, 0);
+    s.B0 = new Arc(B0.x, B0.y, B0.r, 0, B0End);
+    joint = pointOnCircle(s.B0, B0End);
 
-    let S1Sweep = v.S1Sweep * TURN.degree;
-    if (!(v.S1R > 0) || !(S1Sweep > 0) || S1Sweep > TURN.full) return buildBadArcMiss('Back', 'S1', v.S1R, BACK_KEYS.slice(1));
-    let S1 = placeCircleOnPointAtAngle(v.S1R, joint, S0End);
-    s.S1 = new Arc(S1.x, S1.y, S1.r, S0End, S0End + S1Sweep);
-    joint = pointOnCircle(s.S1, s.S1.end);
+    let B1Sweep = v.B1Sweep * TURN.degree;
+    if (!(v.B1R > 0) || !(B1Sweep > 0) || B1Sweep > TURN.full) return buildBadArcMiss('Back', 'B1', v.B1R, BACK_KEYS.slice(1));
+    let B1 = placeCircleOnPointAtAngle(v.B1R, joint, B0End);
+    s.B1 = new Arc(B1.x, B1.y, B1.r, B0End, B0End + B1Sweep);
+    joint = pointOnCircle(s.B1, s.B1.end);
 
-    let S2Sweep = v.S2Sweep * TURN.degree;
-    if (!(v.S2R > 0) || !(S2Sweep > 0) || S2Sweep > TURN.full) return buildBadArcMiss('Back', 'S2', v.S2R, BACK_KEYS.slice(2));
-    let S2 = placeCircleOnPointAtAngle(v.S2R, joint, s.S1.end);
-    s.S2 = new Arc(S2.x, S2.y, S2.r, s.S1.end, s.S1.end + S2Sweep);
+    let B2Sweep = v.B2Sweep * TURN.degree;
+    if (!(v.B2R > 0) || !(B2Sweep > 0) || B2Sweep > TURN.full) return buildBadArcMiss('Back', 'B2', v.B2R, BACK_KEYS.slice(2));
+    let B2 = placeCircleOnPointAtAngle(v.B2R, joint, s.B1.end);
+    s.B2 = new Arc(B2.x, B2.y, B2.r, s.B1.end, s.B1.end + B2Sweep);
     return null;
   });
   return s;

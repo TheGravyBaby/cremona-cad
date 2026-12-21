@@ -5,33 +5,33 @@
     <div class="ui-group-title">Back</div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">Straight</span>
+            <span class="field-title">B3 Length</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(-3)"
-                [(ngModel)]="v.backStraight" (input)="recordEditAndRedraw()" (focus)="highlightPart('backStraight', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B3Length" (input)="recordEditAndRedraw()" (focus)="highlightPart('B3', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">S3 Radius</span>
+            <span class="field-title">B4 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(-1)"
-                [(ngModel)]="v.S3R" (input)="recordEditAndRedraw()" (focus)="highlightPart('S3', pal.ink(1).faint(-1))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B4R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B4', pal.ink(1).faint(-1))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Hang</span>
             <input type="number" class="basic-input" step="1"
-                [(ngModel)]="v.hang" (input)="recordEditAndRedraw()" (focus)="highlightPart('S3', pal.ink(1).faint(-1))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.hang" (input)="recordEditAndRedraw()" (focus)="highlightPart('B4', pal.ink(1).faint(-1))" (blur)="clearHighlight()" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">Nape Radius</span>
-            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(5)"
-                [(ngModel)]="v.napeR" (input)="recordEditAndRedraw()" (focus)="highlightPart('nape', pal.ink(1).faint(5))" (blur)="clearHighlight()" />
+            <span class="field-title">B5 Angle <span class="unit-label">°</span></span>
+            <input type="number" class="basic-input" step="0.5" min="-89.5" max="89.5"
+                [(ngModel)]="v.B5Angle" (input)="recordEditAndRedraw()" (focus)="highlightPart('B5', pal.ink(1).faint(5))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
-            <span class="field-title">Nape Angle <span class="unit-label">°</span></span>
-            <input type="number" class="basic-input" step="0.5" min="-89.5" max="89.5"
-                [(ngModel)]="v.napeAngle" (input)="recordEditAndRedraw()" (focus)="highlightPart('napeAngle', pal.ink(1).faint(5))" (blur)="clearHighlight()" />
+            <span class="field-title">B6 Radius</span>
+            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(5)"
+                [(ngModel)]="v.B6R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B6', pal.ink(1).faint(5))" (blur)="clearHighlight()" />
         </label>
     </div>
 </section>
@@ -40,33 +40,33 @@
     <div class="ui-group-title">Front</div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
-            <span class="field-title">Flat</span>
+            <span class="field-title">F0 Length</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(3).faint(-3)"
-                [(ngModel)]="v.flat" (input)="recordEditAndRedraw()" (focus)="highlightPart('flat', pal.ink(3).faint(-3))" (blur)="clearHighlight()" />
-        </label>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
-        <label class="field-cell">
-            <span class="field-title">F0 Radius</span>
-            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(3)"
-                [(ngModel)]="v.F0R" (input)="recordEditAndRedraw()" (focus)="highlightPart('F0', pal.ink(3))" (blur)="clearHighlight()" />
-        </label>
-        <label class="field-cell">
-            <span class="field-title">Sweep <span class="unit-label">°</span></span>
-            <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.F0Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('F0', pal.ink(3))" (blur)="clearHighlight()" />
-        </label>
-        <label class="field-cell">
-            <span class="field-title">Straight</span>
-            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(3)"
-                [(ngModel)]="v.frontStraight" (input)="recordEditAndRedraw()" (focus)="highlightPart('frontStraight', pal.ink(3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.F0Length" (input)="recordEditAndRedraw()" (focus)="highlightPart('F0', pal.ink(3).faint(-3))" (blur)="clearHighlight()" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">F1 Radius</span>
+            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(3)"
+                [(ngModel)]="v.F1R" (input)="recordEditAndRedraw()" (focus)="highlightPart('F1', pal.ink(3))" (blur)="clearHighlight()" />
+        </label>
+        <label class="field-cell">
+            <span class="field-title">Sweep <span class="unit-label">°</span></span>
+            <input type="number" class="basic-input" step="1" min="0" max="360"
+                [(ngModel)]="v.F1Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('F1', pal.ink(3))" (blur)="clearHighlight()" />
+        </label>
+        <label class="field-cell">
+            <span class="field-title">F2 Length</span>
+            <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(3)"
+                [(ngModel)]="v.F2Length" (input)="recordEditAndRedraw()" (focus)="highlightPart('F2', pal.ink(3))" (blur)="clearHighlight()" />
+        </label>
+    </div>
+    <div class="input-group basic-row field-row" role="group">
+        <label class="field-cell">
+            <span class="field-title">F3 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(3).faint(-3)"
-                [(ngModel)]="v.F1R" (input)="recordEditAndRedraw()" (focus)="highlightPart('F1', pal.ink(3).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.F3R" (input)="recordEditAndRedraw()" (focus)="highlightPart('F3', pal.ink(3).faint(-3))" (blur)="clearHighlight()" />
         </label>
     </div>
 </section>

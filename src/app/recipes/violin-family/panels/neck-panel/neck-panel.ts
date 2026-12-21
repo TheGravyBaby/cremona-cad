@@ -115,7 +115,7 @@ export const renderNeck = (
   if (!n.root || !n.neckTop || !n.backNut || !n.backRoot || !n.bottomFront || !n.lowerThickness || !n.tip) return;
   let nk = p.neck!;
   let onNeck = opts.scroll ? calcScrollOnNeck(p, n) : null;
-  let backTop = onNeck ? applyMatrix(onNeck, pointOnCircle(opts.scroll!.nape!, opts.scroll!.nape!.start)) : n.backNut;
+  let backTop = onNeck ? applyMatrix(onNeck, pointOnCircle(opts.scroll!.B6!, opts.scroll!.B6!.start)) : n.backNut;
   let buttonInk = opts.ground ? pal.neutral : pal.ink(1);
   let footInk = opts.ground ? pal.neutral : pal.ink(0).faint(-3);
   let heelInk = opts.ground ? pal.neutral : pal.ink(3);

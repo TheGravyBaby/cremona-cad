@@ -822,8 +822,8 @@ describe('the scroll side profile toolpaths', () => {
   const mirror = (pt: Pt) => ({ x: -pt.x, y: pt.y });
   // an index over an open run with no phantom segment closing it: the run is laid back on itself
   const runIndex = (run: Pt[]) => buildPolylineIndex([...run, ...[...run].reverse()]);
-  const F1 = s.F1!;
-  const throat = pointOnCircle(F1, F1.start + normalizeRadians(F1.end - F1.start) / 2);
+  const F3 = s.F3!;
+  const throat = pointOnCircle(F3, F3.start + normalizeRadians(F3.end - F3.start) / 2);
   const crown = profile.reduce((a, b) => (b.y > a.y ? b : a));
   const poll = profile.reduce((a, b) => (b.x < a.x ? b : a));
 

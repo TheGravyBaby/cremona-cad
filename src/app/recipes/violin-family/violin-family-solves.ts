@@ -374,21 +374,22 @@ export interface StringSetupSolve {
   failures: StringSetupFailure[];
 }
 
-export type ScrollKey = 'spiral' | 'S0' | 'S1' | 'S2' | 'S3' | 'nape' | 'backStraight' | 'F0' | 'F1' | 'flat' | 'frontStraight';
+export type ScrollKey = 'spiral' | 'B0' | 'B1' | 'B2' | 'B3' | 'B4' | 'B5' | 'B6' | 'F0' | 'F1' | 'F2' | 'F3';
 export type ScrollFailure = SolveFailure<ScrollKey>;
 
-// the scroll's side profile, every arc placed, the spiral outermost first. An arc whose section
-// failed is null, and so is everything solved after it
+// the scroll's side profile, every arc placed, the spiral (V0 at the eye) held outermost first. The
+// straights between arcs (B3, B5, F0, F2) aren't held: calcScrollLines() reads them off. An arc
+// whose section failed is null, and so is everything solved after it
 export interface ScrollSolve {
   eye: Circle | null;
   spiral: Arc[] | null;
-  S0: Arc | null;
-  S1: Arc | null;
-  S2: Arc | null;
-  S3: Arc | null;
-  nape: Arc | null;
-  F0: Arc | null;
+  B0: Arc | null;
+  B1: Arc | null;
+  B2: Arc | null;
+  B4: Arc | null;
+  B6: Arc | null;
   F1: Arc | null;
+  F3: Arc | null;
   failures: ScrollFailure[];
 }
 

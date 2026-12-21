@@ -44,7 +44,7 @@ describe('the scroll widths', () => {
   it('seed the hips on the duck tail\'s round, the path starting on its top', () => {
     const p = seeded();
     const s = whole(p);
-    const round = pointOnCircle(s.S3!, s.S3!.start).y + p.scroll!.widths.duckTail / 2;
+    const round = pointOnCircle(s.B4!, s.B4!.start).y + p.scroll!.widths.duckTail / 2;
     expect(calcPegboxHipHeight(p)).toBeCloseTo(round, 9);
     expect(calcScrollPathStretches(p, s).back[0][0].y).toBeCloseTo(round, 3);
   });
@@ -54,7 +54,7 @@ describe('the scroll widths', () => {
     p.scroll!.duckTailStraight = 6;
     const s = whole(p);
     const r = p.scroll!.widths.duckTail / 2;
-    const round = pointOnCircle(s.S3!, s.S3!.start).y + r;
+    const round = pointOnCircle(s.B4!, s.B4!.start).y + r;
     expect(calcScrollPathStretches(p, s).back[0][0].y).toBeCloseTo(round + 6, 3);
     expect(calcScrollWidthStations(p, s).find(st => st.key === 'duckTail')!.at.y).toBeCloseTo(round, 3);
     const straight = samplePathToPolyline(buildScrollBackStrip(p, s).d, 0.1).filter(pt => Math.abs(pt.x - r) < 1e-6).map(pt => pt.y);
@@ -67,7 +67,7 @@ describe('the scroll widths', () => {
     const w = p.scroll!.widths;
     expect(pegboxWidthAt(p, s, p.neck!.nutHeight)).toBe(p.neck!.nutWidth);
     expect(pegboxWidthAt(p, s, calcPegboxHipHeight(p))).toBeCloseTo(w.hip, 9);
-    expect(pegboxWidthAt(p, s, pointOnCircle(s.F1!, s.F1!.end).y)).toBeCloseTo(w.throat, 9);
+    expect(pegboxWidthAt(p, s, pointOnCircle(s.F3!, s.F3!.end).y)).toBeCloseTo(w.throat, 9);
   });
 
   it('mark each width at its station, the back\'s up the path in order', () => {

@@ -30,8 +30,8 @@ import { buildBadArcMiss, buildVoluteMeasures, isLongArc, renderScrollNeck, rend
 import { calcNeckTaper } from '../neck-panel/neck-panel';
 import { needsValue, needsZeroOrMore, tooFarFromZero, tooLarge, tooSmall } from '../../../../docs/messages';
 
-export type PegboxHighlightKey = 'S3' | 'nape' | 'napeAngle' | 'F0' | 'F1' | 'backStraight' | 'flat' | 'frontStraight' | 'upperThickness';
-export type ScrollLine = 'napeLine' | 'backStraight' | 'flat' | 'frontStraight';
+export type PegboxHighlightKey = 'B3' | 'B4' | 'B5' | 'B6' | 'F0' | 'F1' | 'F2' | 'F3' | 'upperThickness';
+export type ScrollLine = 'B3' | 'B5' | 'F0' | 'F2';
 
 @Component({
   selector: 'app-vf-pegbox-panel',
@@ -55,14 +55,14 @@ export class PegboxPanel extends PanelComponentBase<PegboxHighlightKey> {
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
     let s = this.s = solveScroll(p)!;
-    this.extent = s.S3 ? calcScrollExtent(s) : null;
+    this.extent = s.B4 ? calcScrollExtent(s) : null;
     let key = this.highlightedPart?.key;
     let color = this.highlightedPart?.color ?? '';
-    let line = (key === 'backStraight' || key === 'flat' || key === 'frontStraight') && !isUnsolved(s, key) ? calcScrollLines(p, s)[key]
-      : key === 'napeAngle' && s.nape ? calcScrollLines(p, s).napeLine
+    let line = (key === 'B3' || key === 'F0' || key === 'F2') && !isUnsolved(s, key) ? calcScrollLines(p, s)[key]
+      : key === 'B5' && s.B6 ? calcScrollLines(p, s).B5
       : key === 'upperThickness' ? [new Pt(0, 0), new Pt(-p.neck!.upperThickness, 0)] as [Pt, Pt]
       : null;
-    let arc = key === 'S3' || key === 'nape' || key === 'F0' || key === 'F1' ? s[key] : null;
+    let arc = key === 'B4' || key === 'B6' || key === 'F1' || key === 'F3' ? s[key] : null;
     // the volute as plain profile, so only what this panel edits is in colour. The profile needs
     // the whole scroll solved, so a miss falls back to the volute's own render
     let layers = [
@@ -85,8 +85,8 @@ const renderScrollLine = ([a, b]: [Pt, Pt], color: string) => (g: any, ui: any):
   if (dist(a, b) > 1e-9) renderSegment(a, b, color, STROKE_WEIGHT.trace)(g, ui);
 };
 
-// the back from S2's end down to the nape, and the front up from the nut. The back's straight takes
-// S2's colour, the others their arc's, the nape's line the nape's
+// the back from B2's end down to the nape, and the front up from the nut. The back's straight takes
+// B2's colour, the others their arc's, the nape's line the nape's
 export const renderPegbox = (
   p: ViolinFamilyParams,
   s: ScrollSolve,
@@ -101,22 +101,22 @@ export const renderPegbox = (
   if (highlightedLine) renderSegmentHalo(...highlightedLine.line, highlightedLine.color)(g, ui);
 
   if (fancy) {
-    if (s.S3) renderArcFromArcFancy(s.S3, pal.ink(1).faint(-1), isLongArc(s.S3))(g, ui);
-    if (s.nape) renderArcFromArcFancy(s.nape, pal.ink(1).faint(5), isLongArc(s.nape))(g, ui);
-    if (s.F0) renderArcFromArcFancy(s.F0, pal.ink(3), isLongArc(s.F0))(g, ui);
-    if (s.F1) renderArcFromArcFancy(s.F1, pal.ink(3).faint(-3), isLongArc(s.F1))(g, ui);
+    if (s.B4) renderArcFromArcFancy(s.B4, pal.ink(1).faint(-1), isLongArc(s.B4))(g, ui);
+    if (s.B6) renderArcFromArcFancy(s.B6, pal.ink(1).faint(5), isLongArc(s.B6))(g, ui);
+    if (s.F1) renderArcFromArcFancy(s.F1, pal.ink(3), isLongArc(s.F1))(g, ui);
+    if (s.F3) renderArcFromArcFancy(s.F3, pal.ink(3).faint(-3), isLongArc(s.F3))(g, ui);
   } else {
-    if (s.S3) renderArcFromArc(s.S3, pal.ink(1).faint(-1), STROKE_WEIGHT.trace, isLongArc(s.S3))(g, ui);
-    if (s.nape) renderArcFromArc(s.nape, pal.ink(1).faint(5), STROKE_WEIGHT.trace, isLongArc(s.nape))(g, ui);
-    if (s.F0) renderArcFromArc(s.F0, pal.ink(3), STROKE_WEIGHT.trace, isLongArc(s.F0))(g, ui);
-    if (s.F1) renderArcFromArc(s.F1, pal.ink(3).faint(-3), STROKE_WEIGHT.trace, isLongArc(s.F1))(g, ui);
+    if (s.B4) renderArcFromArc(s.B4, pal.ink(1).faint(-1), STROKE_WEIGHT.trace, isLongArc(s.B4))(g, ui);
+    if (s.B6) renderArcFromArc(s.B6, pal.ink(1).faint(5), STROKE_WEIGHT.trace, isLongArc(s.B6))(g, ui);
+    if (s.F1) renderArcFromArc(s.F1, pal.ink(3), STROKE_WEIGHT.trace, isLongArc(s.F1))(g, ui);
+    if (s.F3) renderArcFromArc(s.F3, pal.ink(3).faint(-3), STROKE_WEIGHT.trace, isLongArc(s.F3))(g, ui);
   }
 
   let lines = calcScrollLines(p, s);
-  if (s.S2 && !isUnsolved(s, 'backStraight')) renderScrollLine(lines.backStraight, pal.ink(1).faint(-3))(g, ui);
-  if (s.nape) renderScrollLine(lines.napeLine, pal.ink(1).faint(5))(g, ui);
-  if (!isUnsolved(s, 'flat')) renderScrollLine(lines.flat, pal.ink(3).faint(-3))(g, ui);
-  if (s.F0 && !isUnsolved(s, 'frontStraight')) renderScrollLine(lines.frontStraight, pal.ink(3))(g, ui);
+  if (s.B2 && !isUnsolved(s, 'B3')) renderScrollLine(lines.B3, pal.ink(1).faint(-3))(g, ui);
+  if (s.B6) renderScrollLine(lines.B5, pal.ink(1).faint(5))(g, ui);
+  if (!isUnsolved(s, 'F0')) renderScrollLine(lines.F0, pal.ink(3).faint(-3))(g, ui);
+  if (s.F1 && !isUnsolved(s, 'F2')) renderScrollLine(lines.F2, pal.ink(3))(g, ui);
 };
 
 // the lines aren't solved as parts: each runs between solved arcs, so it is read off here. A line
@@ -124,40 +124,40 @@ export const renderPegbox = (
 export function calcScrollLines(p: ViolinFamilyParams, s: ScrollSolve): Record<ScrollLine, [Pt, Pt]> {
   let v = p.scroll!;
   let nutTop = new Pt(0, p.neck!.nutHeight);
-  let backTop = s.S2 ? pointOnCircle(s.S2, s.S2.end) : nutTop;
-  let frontTop = s.F0 ? pointOnCircle(s.F0, s.F0.end) : nutTop;
-  let S2End = s.S2?.end ?? 0;
-  let F0End = s.F0?.end ?? 0;
+  let backTop = s.B2 ? pointOnCircle(s.B2, s.B2.end) : nutTop;
+  let frontTop = s.F1 ? pointOnCircle(s.F1, s.F1.end) : nutTop;
+  let B2End = s.B2?.end ?? 0;
+  let F1End = s.F1?.end ?? 0;
   return {
-    napeLine: s.S3 && s.nape ? [pointOnCircle(s.S3, s.S3.start), pointOnCircle(s.nape, s.nape.end)] : [nutTop, nutTop],
-    backStraight: [backTop, stepAlong(backTop, vecAtAngle(S2End + TURN.quarter), v.backStraight)],
-    flat: [nutTop, new Pt(nutTop.x, nutTop.y + v.flat)],
-    frontStraight: [frontTop, stepAlong(frontTop, vecAtAngle(F0End + TURN.quarter), v.frontStraight)],
+    B5: s.B4 && s.B6 ? [pointOnCircle(s.B4, s.B4.start), pointOnCircle(s.B6, s.B6.end)] : [nutTop, nutTop],
+    B3: [backTop, stepAlong(backTop, vecAtAngle(B2End + TURN.quarter), v.B3Length)],
+    F0: [nutTop, new Pt(nutTop.x, nutTop.y + v.F0Length)],
+    F2: [frontTop, stepAlong(frontTop, vecAtAngle(F1End + TURN.quarter), v.F2Length)],
   };
 }
 
 // the scroll's side profile off a scroll solved whole: the back from the eye's back under the eye and
 // out round the spiral and down to where the nape meets the neck's back, then the front up from the
-// nut. S3, the nape and F1 are solved counterclockwise but turn clockwise along the edge, so they're
+// nut. B4, the nape and F3 are solved counterclockwise but turn clockwise along the edge, so they're
 // drawn end to start to keep every piece running on from the last
 export function defineSideScrollPath(p: ViolinFamilyParams, s: ScrollSolve): string {
   let v = p.scroll!;
-  let [S0, S1, S2, S3, nape, F0, F1] = [s.S0!, s.S1!, s.S2!, s.S3!, s.nape!, s.F0!, s.F1!];
-  let flatTop = pointOnCircle(F0, F0.start);
+  let [B0, B1, B2, B4, B6, F1, F3] = [s.B0!, s.B1!, s.B2!, s.B4!, s.B6!, s.F1!, s.F3!];
+  let flatTop = pointOnCircle(F1, F1.start);
   let back = [
     arcPathData(s.eye!, s.eye!.r, -TURN.half, 0),
     ...[...s.spiral!].reverse().map(a => arcPathData(a, a.r, a.start, a.end)),
-    arcPathData(S0, S0.r, S0.start, S0.end), arcPathData(S1, S1.r, S1.start, S1.end), arcPathData(S2, S2.r, S2.start, S2.end),
-    pathFromLine(pointOnCircle(S2, S2.end), pointOnCircle(S3, S3.end)),
-    arcPathData(S3, S3.r, S3.end, S3.start, true),
-    pathFromLine(pointOnCircle(S3, S3.start), pointOnCircle(nape, nape.end)),
-    arcPathData(nape, nape.r, nape.end, nape.start, true),
+    arcPathData(B0, B0.r, B0.start, B0.end), arcPathData(B1, B1.r, B1.start, B1.end), arcPathData(B2, B2.r, B2.start, B2.end),
+    pathFromLine(pointOnCircle(B2, B2.end), pointOnCircle(B4, B4.end)),
+    arcPathData(B4, B4.r, B4.end, B4.start, true),
+    pathFromLine(pointOnCircle(B4, B4.start), pointOnCircle(B6, B6.end)),
+    arcPathData(B6, B6.r, B6.end, B6.start, true),
   ];
   let front = [
-    pathFromLine(new Pt(flatTop.x, flatTop.y - v.flat), flatTop),
-    arcPathData(F0, F0.r, F0.start, F0.end),
-    pathFromLine(pointOnCircle(F0, F0.end), pointOnCircle(F1, F1.end)),
-    arcPathData(F1, F1.r, F1.end, F1.start, true),
+    pathFromLine(new Pt(flatTop.x, flatTop.y - v.F0Length), flatTop),
+    arcPathData(F1, F1.r, F1.start, F1.end),
+    pathFromLine(pointOnCircle(F1, F1.end), pointOnCircle(F3, F3.end)),
+    arcPathData(F3, F3.r, F3.end, F3.start, true),
   ];
   return combinePathStrings([...back, ...front]);
 }
@@ -168,9 +168,9 @@ export function defineSideScrollPath(p: ViolinFamilyParams, s: ScrollSolve): str
 export function calcSideScrollBounds(p: ViolinFamilyParams, s: ScrollSolve) {
   let eye = s.eye!;
   let underEye = new Arc(eye.x, eye.y, eye.r, -TURN.half, 0);
-  let flatTop = pointOnCircle(s.F0!, s.F0!.start);
-  let flatFoot = new Pt(flatTop.x, flatTop.y - p.scroll!.flat);
-  return arcsBounds([underEye, ...s.spiral!, s.S0!, s.S1!, s.S2!, s.S3!, s.nape!, s.F0!, s.F1!], [flatFoot]);
+  let flatTop = pointOnCircle(s.F1!, s.F1!.start);
+  let flatFoot = new Pt(flatTop.x, flatTop.y - p.scroll!.F0Length);
+  return arcsBounds([underEye, ...s.spiral!, s.B0!, s.B1!, s.B2!, s.B4!, s.B6!, s.F1!, s.F3!], [flatFoot]);
 }
 
 // a cleared field is null, which passes `>= 0`, so it is asked for first
@@ -182,7 +182,7 @@ function calcSweepBackTo(a: number, end: number): number {
   return normalizeRadians(end - a) || TURN.full;
 }
 
-// the scroll's side solved whole, the volute's solve run on: the back from S2's end down to the nape, the
+// the scroll's side solved whole, the volute's solve run on: the back from B2's end down to the nape, the
 // front up from the nut. A run stops at the first bad part, everything after it unsolved. A later
 // panel reads the scroll by calling this; it returns and never writes to the params
 export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
@@ -194,85 +194,85 @@ export function solveScroll(p: ViolinFamilyParams): ScrollSolve | null {
   let lean = Math.atan(taper);
   let nutTop = new Pt(0, p.neck!.nutHeight);
 
-  if (s.S2) solveSection(s.failures, 'Back', ['S3', 'nape', 'backStraight'], () => {
-    let S2 = s.S2!;
-    if (!Number.isFinite(v.backStraight) || v.backStraight < 0) return buildBadLengthMiss('Back', 'straight', ['S3', 'nape', 'backStraight']);
-    let foot = stepAlong(pointOnCircle(S2, S2.end), vecAtAngle(S2.end + TURN.quarter), v.backStraight);
+  if (s.B2) solveSection(s.failures, 'Back', ['B3', 'B4', 'B5', 'B6'], () => {
+    let B2 = s.B2!;
+    if (!Number.isFinite(v.B3Length) || v.B3Length < 0) return buildBadLengthMiss('Back', 'B3 length', ['B3', 'B4', 'B5', 'B6']);
+    let foot = stepAlong(pointOnCircle(B2, B2.end), vecAtAngle(B2.end + TURN.quarter), v.B3Length);
 
-    // S3 turns back clockwise, so as a counterclockwise sweep it runs from the duck tail to the foot
-    let S3end = S2.end - TURN.half;
-    if (!(v.S3R > 0)) return buildBadArcMiss('Back', 'S3', v.S3R, ['S3', 'nape']);
+    // B4 turns back clockwise, so as a counterclockwise sweep it runs from the duck tail to the foot
+    let B4end = B2.end - TURN.half;
+    if (!(v.B4R > 0)) return buildBadArcMiss('Back', 'B4', v.B4R, ['B4', 'B5', 'B6']);
     // negative lifts the duck tail above the nut; only a missing number is refused
     if (!Number.isFinite(v.hang))
-      return buildMiss(needsValue('Back', 'hang'), ['S3', 'nape']);
-    let S3 = placeCircleOnPointAtAngle(v.S3R, foot, S3end);
+      return buildMiss(needsValue('Back', 'hang'), ['B4', 'B5', 'B6']);
+    let B4 = placeCircleOnPointAtAngle(v.B4R, foot, B4end);
     // the duck tail comes down to its hang below the nut's lower edge: of the two angles on the
-    // circle at that height, the one the shortest sweep to S3's foot reaches first
-    let level = (-v.hang - S3.y) / S3.r;
+    // circle at that height, the one the shortest sweep to B4's foot reaches first
+    let level = (-v.hang - B4.y) / B4.r;
     if (Math.abs(level) > 1)
-      return { ...buildMiss(tooSmall('Back', 'S3 radius'), ['S3', 'nape']), circles: [S3] };
+      return { ...buildMiss(tooSmall('Back', 'B4 radius'), ['B4', 'B5', 'B6']), circles: [B4] };
     let below = Math.asin(level);
-    s.S3 = new Arc(S3.x, S3.y, S3.r, S3end - Math.min(calcSweepBackTo(below, S3end), calcSweepBackTo(TURN.half - below, S3end)), S3end);
+    s.B4 = new Arc(B4.x, B4.y, B4.r, B4end - Math.min(calcSweepBackTo(below, B4end), calcSweepBackTo(TURN.half - below, B4end)), B4end);
 
-    let duckTail = pointOnCircle(s.S3, s.S3.start);
-    if (!(v.napeR > 0)) return buildBadArcMiss('Back', 'nape', v.napeR, ['nape']);
+    let duckTail = pointOnCircle(s.B4, s.B4.start);
+    if (!(v.B6R > 0)) return buildBadArcMiss('Back', 'B6', v.B6R, ['B5', 'B6']);
 
-    if (!Number.isFinite(v.napeAngle))
-      return buildMiss(needsValue('Back', 'nape angle'), ['nape']);
+    if (!Number.isFinite(v.B5Angle))
+      return buildMiss(needsValue('Back', 'B5 angle'), ['B5', 'B6']);
 
-    // a line leaves the duck tail at the nape angle off square, rising toward the neck's back,
-    // and the nape fillets the corner it makes there. Its centre is a radius below the line and a
+    // B5 leaves the duck tail at its angle off square, rising toward the neck's back, and the
+    // nape, B6, fillets the corner it makes there. Its centre is a radius below the line and a
     // radius off the back, which puts it on x = taper * y + offset
-    let tilt = v.napeAngle * TURN.degree;
+    let tilt = v.B5Angle * TURN.degree;
     let dir = new Pt(Math.cos(tilt), Math.sin(tilt));
-    let inset = new Pt(duckTail.x + Math.sin(tilt) * v.napeR, duckTail.y - Math.cos(tilt) * v.napeR);
-    let offset = -p.neck!.upperThickness - v.napeR * Math.hypot(1, taper);
+    let inset = new Pt(duckTail.x + Math.sin(tilt) * v.B6R, duckTail.y - Math.cos(tilt) * v.B6R);
+    let offset = -p.neck!.upperThickness - v.B6R * Math.hypot(1, taper);
     let closing = dir.x - taper * dir.y;
     if (!(closing > 1e-9))
-      return buildMiss(tooFarFromZero('Back', 'nape angle'), ['nape']);
+      return buildMiss(tooFarFromZero('Back', 'B5 angle'), ['B5', 'B6']);
     let run = (taper * inset.y + offset - inset.x) / closing;
     let center = new Pt(inset.x + dir.x * run, inset.y + dir.y * run);
     if (run < 0)
       return {
         message: tooLarge('Back', 'nape radius'),
-        unsolved: ['nape'],
-        circles: [{ x: center.x, y: center.y, r: v.napeR }],
+        unsolved: ['B5', 'B6'],
+        circles: [{ x: center.x, y: center.y, r: v.B6R }],
         segments: [[duckTail, new Pt(duckTail.x + dir.x * run, duckTail.y + dir.y * run)]],
       };
-    s.nape = new Arc(center.x, center.y, v.napeR, -lean, TURN.quarter + tilt);
+    s.B6 = new Arc(center.x, center.y, v.B6R, -lean, TURN.quarter + tilt);
     return null;
   });
 
-  solveSection(s.failures, 'Front', ['F0', 'F1', 'flat', 'frontStraight'], () => {
-    if (!Number.isFinite(v.flat) || v.flat < 0) return buildBadLengthMiss('Front', 'flat', ['F0', 'F1', 'flat', 'frontStraight']);
-    let top = new Pt(nutTop.x, nutTop.y + v.flat);
+  solveSection(s.failures, 'Front', ['F0', 'F1', 'F2', 'F3'], () => {
+    if (!Number.isFinite(v.F0Length) || v.F0Length < 0) return buildBadLengthMiss('Front', 'F0 length', ['F0', 'F1', 'F2', 'F3']);
+    let top = new Pt(nutTop.x, nutTop.y + v.F0Length);
 
-    let F0End = v.F0Sweep * TURN.degree;
-    if (!(v.F0R > 0) || !(F0End > 0) || F0End > TURN.full) return buildBadArcMiss('Front', 'F0', v.F0R, ['F0', 'F1', 'frontStraight']);
-    let F0 = placeCircleOnPointAtAngle(v.F0R, top, 0);
-    s.F0 = new Arc(F0.x, F0.y, F0.r, 0, F0End);
+    let F1End = v.F1Sweep * TURN.degree;
+    if (!(v.F1R > 0) || !(F1End > 0) || F1End > TURN.full) return buildBadArcMiss('Front', 'F1', v.F1R, ['F1', 'F2', 'F3']);
+    let F1 = placeCircleOnPointAtAngle(v.F1R, top, 0);
+    s.F1 = new Arc(F1.x, F1.y, F1.r, 0, F1End);
 
-    if (!Number.isFinite(v.frontStraight) || v.frontStraight < 0) return buildBadLengthMiss('Front', 'straight', ['F1', 'frontStraight']);
-    let foot = stepAlong(pointOnCircle(s.F0, s.F0.end), vecAtAngle(s.F0.end + TURN.quarter), v.frontStraight);
+    if (!Number.isFinite(v.F2Length) || v.F2Length < 0) return buildBadLengthMiss('Front', 'F2 length', ['F2', 'F3']);
+    let foot = stepAlong(pointOnCircle(s.F1, s.F1.end), vecAtAngle(s.F1.end + TURN.quarter), v.F2Length);
 
-    // F1 curves back clockwise until it first crosses a drawn arc of the spiral
-    if (!(v.F1R > 0)) return buildBadArcMiss('Front', 'F1', v.F1R, ['F1']);
-    let F1end = s.F0.end + TURN.half;
-    let F1 = placeCircleOnPointAtAngle(v.F1R, foot, F1end);
+    // F3 curves back clockwise until it first crosses a drawn arc of the spiral
+    if (!(v.F3R > 0)) return buildBadArcMiss('Front', 'F3', v.F3R, ['F3']);
+    let F3end = s.F1.end + TURN.half;
+    let F3 = placeCircleOnPointAtAngle(v.F3R, foot, F3end);
     let sweep = Infinity;
     for (let arc of s.spiral!) {
-      for (let crossing of circleCircleIntersections(F1, arc)) {
+      for (let crossing of circleCircleIntersections(F3, arc)) {
         if (!angleWithinSweep(angleFromCenter(arc, crossing), arc.start, arc.end)) continue;
-        let a = normalizeRadians(F1end - angleFromCenter(F1, crossing));
+        let a = normalizeRadians(F3end - angleFromCenter(F3, crossing));
         if (a > 1e-9 && a < sweep) sweep = a;
       }
     }
     if (sweep === Infinity)
       return {
-        message: tooSmall('Front', 'F1 radius'),
-        unsolved: ['F1'], circles: [F1], segments: [],
+        message: tooSmall('Front', 'F3 radius'),
+        unsolved: ['F3'], circles: [F3], segments: [],
       };
-    s.F1 = new Arc(F1.x, F1.y, F1.r, F1end - sweep, F1end);
+    s.F3 = new Arc(F3.x, F3.y, F3.r, F3end - sweep, F3end);
     return null;
   });
   return s;
