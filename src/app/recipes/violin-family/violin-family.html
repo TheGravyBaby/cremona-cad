@@ -25,12 +25,17 @@
             <div class="panel-select-wrap">
                 <select id="panel-selector" class="panel-select" [ngModel]="openPanel"
                     (ngModelChange)="onPanelSelect($event)">
-                    @for (panel of panelOrder; track panel.id) {
+                    @for (panel of panelOrder; track panel.id; let i = $index) {
                     <option [value]="panel.id" [disabled]="!isPanelEnabled(panel.id)">
-                        {{ panel.label }}@if (!isPanelEnabled(panel.id)) { (Locked) }
+                        {{ i + 1 }} - {{ panel.label }}@if (!isPanelEnabled(panel.id)) { (Locked) }
                     </option>
                     }
                 </select>
+                @for (panel of panelOrder; track panel.id) {
+                @if (panel.id === openPanel) {
+                <span class="panel-select-label">{{ panel.label }}</span>
+                }
+                }
                 <span class="panel-select-caret" aria-hidden="true">
                     <svg icon="chevron-down" width="12" height="12" stroke-width="2.4"></svg>
                 </span>

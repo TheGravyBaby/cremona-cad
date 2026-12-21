@@ -282,6 +282,28 @@ select {
   -webkit-appearance: none;
 }
 
+/* the closed select shows the bare label; the numbered options only appear in the open list */
+.panel-select {
+  color: transparent;
+}
+
+.panel-select option {
+  color: var(--ui-text-primary);
+  background: var(--ui-bg-panel);
+}
+
+.panel-select-label {
+  position: absolute;
+  left: 9px;
+  right: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--ui-text-primary);
+  pointer-events: none;
+}
+
 .panel-select:focus-visible {
   outline: none;
   border-color: var(--ui-focus-border);
