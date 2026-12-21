@@ -413,7 +413,8 @@
           "volute",
           "pegbox",
           "scrollWidths",
-          "devExport"
+          "devExport",
+          "export"
         ]
       },
       "credit": {

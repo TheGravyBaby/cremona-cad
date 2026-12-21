@@ -19,6 +19,7 @@ import historyV0880 from './history/v0.8.8.0.md';
 import historyV090 from './history/v0.9.0.md';
 import historyV0901 from './history/v0.9.0.1.md';
 import historyV0902 from './history/v0.9.0.2.md';
+import historyV0903 from './history/v0.9.0.3.md';
 import wikiOverview from './wiki/overview.md';
 import wikiCanvasControls from './wiki/cremonaCad/controls.md';
 import wikiCanvasImages from './wiki/cremonaCad/images.md';
@@ -109,6 +110,7 @@ const HISTORY: PageFile[] = [
   page('history/v0.9.0.md', historyV090),
   page('history/v0.9.0.1.md', historyV0901),
   page('history/v0.9.0.2.md', historyV0902),
+  page('history/v0.9.0.3.md', historyV0903),
 ];
 
 export const PAGE_SOURCES: Record<string, string> = Object.fromEntries(

@@ -12,7 +12,7 @@ import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { HighlightedArc, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { MainBoutFailure, MainBoutsSolve, ViolNeckCap, ViolNeckJoin } from '../../violin-family-solves';
-import { SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
+import { FAMILY_STANDARDS, SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { renderCornerCircles, renderCorners, solveCorners } from '../corners-panel/corners-panel';
 
 // The main bouts: the upper and lower bouts' three arcs each, set by their widths and radii, and the
@@ -52,18 +52,18 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
 
       let CBW = Math.round(LBW * SEED_RATIOS.CBWtoLBW);
       let C0R = Math.round(LBWI * SEED_RATIOS.C0toLBW);
-      
+
       // we want the midpoint between the upper and lower bout box
       let upperBoutLow = p.body.height - UBW
       let lowerBoutHigh = p.body.width
-      let C0Y = lowerBoutHigh + (upperBoutLow - lowerBoutHigh) / 2 
-      
+      let C0Y = lowerBoutHigh + (upperBoutLow - lowerBoutHigh) / 2
+
       p.bouts = { UBW, U0R, U1R, U2R, UJoinY: 0, L0R, L1R, L2R, LJoinY: 0, useViolNeck: false, viol: null, CBW, C0R, C0Y, useKellyC0: false };
     }
 
     if (p.bouts.useViolNeck && !p.bouts.viol) {
       p.bouts.viol = {
-        width: p.bouts.UBW * .1,
+        width: FAMILY_STANDARDS.find(f => f.family == 'violin')?.neck.rootWidth ?? p.bouts.UBW * .12,
         V0R: p.bouts.UBW / 5,
         joinTurn: 81,
         V0Sweep: 60,
@@ -135,12 +135,12 @@ export const renderMainBoutCircles = (m: MainBoutsSolve, pal: PanelPalette) => (
     // U0 only leaves the centreline to follow a viol neck
     renderCircle(m.U0, pal.ink(1), !!m.V0)(g, ui);
     renderCircle(m.U1, pal.ink(1).faint(-2), true)(g, ui);
-    if (m.U2) renderCircle(m.U2, pal.ink(1).faint(-2), true)(g, ui);
+    if (m.U2) renderCircle(m.U2, pal.ink(1), true)(g, ui);
   }
   if (m.L0 && m.L1) {
     renderCircle(m.L0, pal.ink(0))(g, ui);
     renderCircle(m.L1, pal.ink(0).faint(-2), true)(g, ui);
-    if (m.L2) renderCircle(m.L2, pal.ink(0).faint(-2), true)(g, ui);
+    if (m.L2) renderCircle(m.L2, pal.ink(0), true)(g, ui);
   }
 };
 
@@ -166,6 +166,20 @@ export const renderMainBouts = (
   let L2 = p.corners?.useViolCornerLC ? null : m.L2;
   let moduleArcs = (currentModule && flags.showModuleArcs) || flags.showAllArcs;
 
+  // the outline at offset d out from the rib line: 0 is the rib, unless the module arcs stand in
+  // for it, and the inset is the plate's edge
+  // each bout's ink and its side arc's, read once; the outline takes them only on this panel's own module
+  let upper = pal.ink(1);
+  let upperSide = upper.faint(-2);
+  let lower = pal.ink(0);
+  let lowerSide = lower.faint(-2);
+  let top = currentModule ? upper : pal.neutral;
+  let topSide = currentModule ? upperSide : pal.neutral;
+  let bottom = currentModule ? lower : pal.neutral;
+  let bottomSide = currentModule ? lowerSide : pal.neutral;
+  let offsets = [...(moduleArcs ? [] : [0]), ...(flags.renderOuterPath ? [inset] : [])];
+
+
   if (highlighted) {
     renderArcHalo(highlighted.arc, highlighted.color)(g, ui);
     renderArcHalo(flipArcAboutY(highlighted.arc), highlighted.color)(g, ui);
@@ -173,30 +187,23 @@ export const renderMainBouts = (
 
   if (moduleArcs) {
     if (viol) {
-      renderMirroredArcFancy(m.V0!, pal.ink(1))(g, ui);
-      if (m.violCap) renderViolNeckFace(m.violCap, pal.ink(1))(g, ui);
+      renderMirroredArcFancy(m.V0!, upper)(g, ui);
+      if (m.violCap) renderViolNeckFace(m.violCap, upper)(g, ui);
     }
     if (m.U0 && m.U1) {
       // the upper bout's top arc runs across the centreline, unless the neck has taken that ground
-      if (viol) renderMirroredArcFancy(m.U0, pal.ink(1))(g, ui);
-      else renderArcFromArcFancy(spanArcAboutY(m.U0), pal.ink(1))(g, ui);
-      renderMirroredArcFancy(m.U1, pal.ink(1).faint(-2))(g, ui);
-      if (U2) renderMirroredArcFancy(U2, pal.ink(1).faint(-2))(g, ui);
+      if (viol) renderMirroredArcFancy(m.U0, upper)(g, ui);
+      else renderArcFromArcFancy(spanArcAboutY(m.U0), upper)(g, ui);
+      renderMirroredArcFancy(m.U1, upperSide)(g, ui);
+      if (U2) renderMirroredArcFancy(U2, upper)(g, ui);
     }
     if (m.L0 && m.L1) {
-      renderArcFromArcFancy(spanArcAboutY(m.L0), pal.ink(0))(g, ui);
-      renderMirroredArcFancy(m.L1, pal.ink(0).faint(-2))(g, ui);
-      if (L2) renderMirroredArcFancy(L2, pal.ink(0).faint(-2))(g, ui);
+      renderArcFromArcFancy(spanArcAboutY(m.L0), lower)(g, ui);
+      renderMirroredArcFancy(m.L1, lowerSide)(g, ui);
+      if (L2) renderMirroredArcFancy(L2, lower)(g, ui);
     }
   }
 
-  // the outline at offset d out from the rib line: 0 is the rib, unless the module arcs stand in
-  // for it, and the inset is the plate's edge
-  let top = currentModule ? pal.ink(1) : pal.neutral;
-  let topSide = currentModule ? pal.ink(1).faint(-2) : pal.neutral;
-  let bottom = currentModule ? pal.ink(0) : pal.neutral;
-  let bottomSide = currentModule ? pal.ink(0).faint(-2) : pal.neutral;
-  let offsets = [...(moduleArcs ? [] : [0]), ...(flags.renderOuterPath ? [inset] : [])];
 
   for (let d of offsets) {
     // V0 run on or trimmed back to the face, then the face: the same neck the outer trace will draw
@@ -211,12 +218,12 @@ export const renderMainBouts = (
       if (viol) renderMirroredArc(offsetArcRadius(m.U0, d), top, STROKE_WEIGHT.trace)(g, ui);
       else renderArcFromArc(offsetArcRadius(spanArcAboutY(m.U0), d), top, STROKE_WEIGHT.trace)(g, ui);
       renderMirroredArc(offsetArcRadius(m.U1, d), topSide, STROKE_WEIGHT.trace)(g, ui);
-      if (U2) renderMirroredArc(offsetArcRadius(U2, d), topSide, STROKE_WEIGHT.trace)(g, ui);
+      if (U2) renderMirroredArc(offsetArcRadius(U2, d), top, STROKE_WEIGHT.trace)(g, ui);
     }
     if (m.L0 && m.L1) {
       renderArcFromArc(offsetArcRadius(spanArcAboutY(m.L0), d), bottom, STROKE_WEIGHT.trace)(g, ui);
       renderMirroredArc(offsetArcRadius(m.L1, d), bottomSide, STROKE_WEIGHT.trace)(g, ui);
-      if (L2) renderMirroredArc(offsetArcRadius(L2, d), bottomSide, STROKE_WEIGHT.trace)(g, ui);
+      if (L2) renderMirroredArc(offsetArcRadius(L2, d), bottom, STROKE_WEIGHT.trace)(g, ui);
     }
   }
 };

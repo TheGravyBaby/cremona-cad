@@ -162,7 +162,8 @@
         "except": [
           "fluting",
           "longArching",
-          "crossArching"
+          "crossArching",
+          "export"
         ]
       },
       "href": "https://tile.loc.gov/image-services/iiif/public:music:musihas-200154815:musihas-200154815.0002/full/pct:100.0/0/default.jpg",

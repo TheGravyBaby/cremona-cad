@@ -49,8 +49,8 @@
             <label class='field-cell'>
                 <span class="field-title">U2 Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.U2R" (input)="recordEditAndRedraw()"
-                    [style.borderColor]="pal.ink(1).faint(-2)"
-                    (focus)="highlightPart('U2', pal.ink(1).faint(-2))" (blur)="clearHighlight()" />
+                    [style.borderColor]="pal.ink(1)"
+                    (focus)="highlightPart('U2', pal.ink(1))" (blur)="clearHighlight()" />
             </label>
             <!-- <label class='field-cell'>
                 <span class="field-title">Join Height</span>
@@ -152,8 +152,8 @@
             <label class='field-cell'>
                 <span class="field-title">L2 Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.L2R" (input)="recordEditAndRedraw()"
-                    [style.borderColor]="pal.ink(0).faint(-2)"
-                    (focus)="highlightPart('L2', pal.ink(0).faint(-2))" (blur)="clearHighlight()" />
+                    [style.borderColor]="pal.ink(0)"
+                    (focus)="highlightPart('L2', pal.ink(0))" (blur)="clearHighlight()" />
             </label>
             <!-- <label class='field-cell'>
                 <span class="field-title">Join Height</span>

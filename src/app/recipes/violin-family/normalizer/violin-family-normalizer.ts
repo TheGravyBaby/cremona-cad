@@ -72,14 +72,20 @@ function from090(file: any): any {
 }
 
 // 0.9.0.1 to 0.9.0.3. The channel's takeoffs arrived, each 0, where every corner begins, wherever the
-// file has none; the corner gouge went
+// file has none; the corner gouge went. The C bout's width always counts now, so a channel that had its
+// toggle off takes its own width there, as it was drawn
 function from0901(file: any): any {
   let f = file.params?.fluting;
   if (!f) return file;
   let { cornerGouge, ...kept } = f;
   let t = f.takeoff;
   let takeoff = { upperBout: t?.upperBout ?? 0, upperCBout: t?.upperCBout ?? 0, lowerBout: t?.lowerBout ?? 0, lowerCBout: t?.lowerCBout ?? 0 };
-  return { ...file, params: { ...file.params, fluting: { ...kept, takeoff } } };
+  return { ...file, params: { ...file.params, fluting: { ...kept, takeoff, top: foldCBoutToggle(f.top), back: foldCBoutToggle(f.back) } } };
+}
+
+function foldCBoutToggle(channel: any): any {
+  let { useCBoutGouge, ...kept } = channel;
+  return useCBoutGouge === false ? { ...kept, cBoutWidth: kept.width } : kept;
 }
 
 // an image or layer listed for the Center Bout panel is listed for Main Bouts, where the same

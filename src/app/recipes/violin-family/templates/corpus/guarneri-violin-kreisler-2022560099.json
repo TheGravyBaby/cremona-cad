@@ -411,7 +411,8 @@
         "except": [
           "volute",
           "pegbox",
-          "scrollWidths"
+          "scrollWidths",
+          "export"
         ]
       },
       "credit": {

@@ -98,6 +98,16 @@ describe('a 0.9.0.2 file', () => {
     expect(p.fluting).not.toHaveProperty('cornerGouge');
   });
 
+  it('keeps one width all the way round a channel whose C bout toggle was off', () => {
+    const file = file0902();
+    file.params.fluting.top.useCBoutGouge = false;
+    const { top, back } = normalizeViolinFamilyRecipe(file)!.params.fluting!;
+    expect(top.cBoutWidth).toBe(top.width);
+    expect(back.cBoutWidth).toBe(file.params.fluting.back.cBoutWidth);
+    expect(top).not.toHaveProperty('useCBoutGouge');
+    expect(back).not.toHaveProperty('useCBoutGouge');
+  });
+
   it('takes 0 for every takeoff it has no number for, and keeps the ones it has', () => {
     const file = file0902();
     file.params.fluting.takeoff = { upperBout: null, upperCBout: 4 };
