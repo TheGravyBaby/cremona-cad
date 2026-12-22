@@ -1,0 +1,88 @@
+// What a design holds and whether it draws: each stage's solve, its failures, and the readouts a
+// study reads first. Calls the panels' own solvers; computes nothing of its own but grams.
+
+import { ViolinFamilyParams, WoodPart } from '../src/app/recipes/violin-family/violin-family-types';
+import { solveMainBouts } from '../src/app/recipes/violin-family/panels/main-bouts-panel/main-bouts-panel';
+import { solveCorners } from '../src/app/recipes/violin-family/panels/corners-panel/corners-panel';
+import { solveMould } from '../src/app/recipes/violin-family/panels/mould-panel/mould-panel';
+import { solvedPlateContour } from '../src/app/recipes/violin-family/panels/plate-contour-panel/plate-contour-panel';
+import { solvedFluting } from '../src/app/recipes/violin-family/panels/fluting-panel/fluting-panel';
+import { solveLongArching } from '../src/app/recipes/violin-family/panels/long-arching-panel/long-arching-panel';
+import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
+import { solveFholeContours } from '../src/app/recipes/violin-family/panels/fhole-contours-panel/fhole-contours-panel';
+import { solveNeck } from '../src/app/recipes/violin-family/panels/neck-panel/neck-panel';
+import { solveScroll } from '../src/app/recipes/violin-family/panels/pegbox-panel/pegbox-panel';
+import { solveScrollWidths } from '../src/app/recipes/violin-family/panels/scroll-widths-panel/scroll-widths-panel';
+import { solveStringSetup } from '../src/app/recipes/violin-family/panels/string-setup-panel/string-setup-panel';
+import { solvedGraduation } from '../src/app/recipes/violin-family/panels/graduation-panel/graduation-panel';
+import { solveBassBar } from '../src/app/recipes/violin-family/panels/bassbar-panel/bassbar-panel';
+import { calcWood } from '../src/app/recipes/violin-family/panels/material-properties-panel/material-properties-panel';
+import { solvedWoodVolumes } from '../src/app/recipes/violin-family/panels/export-3d-panel/export-3d-panel';
+
+type StageSolve = { failures: { message: string; unsolved: string[] }[] } | null;
+
+// stage, the params it needs, its solver; in bench order
+const STAGES: [string, keyof ViolinFamilyParams, (p: ViolinFamilyParams) => StageSolve][] = [
+  ['mainBouts', 'bouts', solveMainBouts],
+  ['corners', 'corners', solveCorners],
+  ['mould', 'mould', solveMould],
+  ['plateContour', 'plateContour', solvedPlateContour],
+  ['fluting', 'fluting', solvedFluting],
+  ['longArching', 'arching', solveLongArching],
+  ['crossArching', 'arching', solvedCrossArching],
+  ['fHoleContours', 'fHoleContours', solveFholeContours],
+  ['neck', 'neck', solveNeck],
+  ['scroll', 'scroll', solveScroll],
+  ['scrollWidths', 'scroll', solveScrollWidths],
+  ['stringSetup', 'stringSetup', solveStringSetup],
+  ['graduation', 'graduation', solvedGraduation],
+  ['bassBar', 'bassBar', solveBassBar],
+];
+
+const WEIGHED: WoodPart[] = ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'];
+
+export interface Failure {
+  stage: string;
+  message: string;
+  unsolved: string[];
+}
+
+export function inspectDesign(p: ViolinFamilyParams) {
+  let stages: Record<string, { seeded: boolean; solves: boolean; failures: number }> = {};
+  let failures: Failure[] = [];
+  for (let [stage, key, solve] of STAGES) {
+    let seeded = p[key] !== undefined;
+    let s = seeded ? solve(p) : null;
+    let own = (s?.failures ?? []).map(f => ({ stage, message: f.message, unsolved: [...f.unsolved] }));
+    failures.push(...own);
+    stages[stage] = { seeded, solves: !!s && own.length === 0, failures: own.length };
+  }
+  return { stages, failures, readouts: calcReadouts(p) };
+}
+
+function calcReadouts(p: ViolinFamilyParams) {
+  let a = p.arching;
+  let plate = (side: 'top' | 'back') => a && {
+    long: { type: a[side].long.type, height: a[side].long.height, peak: a[side].long.peak },
+    cross: { type: a[side].cross.type, stations: a[side].cross.stations.length },
+    thickness: a[side].thickness,
+  };
+  let readings = (side: 'top' | 'back') => {
+    let t = (p.graduation?.[side].points ?? []).map(pt => pt.thickness);
+    return { points: t.length, min: t.length ? Math.min(...t) : null, max: t.length ? Math.max(...t) : null };
+  };
+  let grams: Partial<Record<WoodPart, number | null>> | null = null;
+  if (a) {
+    let volumes = solvedWoodVolumes(p);
+    grams = Object.fromEntries(WEIGHED.map(part => {
+      let v = volumes[part];
+      return [part, v === null ? null : Math.round(v * calcWood(p, part).density * 1e-5) / 10];
+    }));
+  }
+  return {
+    body: { height: p.body.height, width: p.body.width },
+    arching: a ? { ribHeightLower: a.ribHeightLower, ribHeightUpper: a.ribHeightUpper, top: plate('top'), back: plate('back') } : null,
+    graduation: p.graduation ? { top: readings('top'), back: readings('back') } : null,
+    grams,
+  };
+}

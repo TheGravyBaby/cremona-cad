@@ -3,11 +3,16 @@
   "version": "0.9.0.3",
   "author": "Andrew Argraves",
   "license": "GPL-3.0-only",
+  "bin": {
+    "cremona": "cli/cremona.mjs"
+  },
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
+    "cremona": "node cli/cremona.mjs",
+    "test:cli": "vitest run --config cli/vitest.config.ts",
     "test": "ng test",
     "test:fast": "ng test --watch=false --exclude \"src/app/recipes/violin-family/panels/{export,export-3d,dev-export,dev-graduation}-panel/*.spec.ts\"",
     "test:outline": "ng test --watch=false --include \"src/app/recipes/violin-family/panels/{base-measurements,main-bouts,corners,plate-contour,fhole-placement,fhole-contours,mould,neck,volute,pegbox,scroll-widths,string-setup,dev-fingerboard,dev-graduation,dev-bassbar,material-properties}-panel/*.spec.ts\" --include \"src/app/recipes/violin-family/templates/*.spec.ts\"",
