@@ -56,6 +56,11 @@ export const HELP = {
       summary:
         'Change the working design. A value is read as JSON when it parses, and as a string otherwise, so `arching.top.long.height=15` is a number and `\'"15"\'` a string. All the paths are one step for `undo`. The reply lists each old and new value, and the failures raised and cleared.',
     },
+    graduate: {
+      usage: 'graduate <plate> <step> [<step> ...]',
+      summary:
+        'Lay out or change the readings of the `top` or `back`, step after step: `layout zones`, `layout grid <mm>`, `scale <k>`, `offset <mm>` and `zone <Name>=<mm>`, as in `graduate back layout zones scale 1.05`. A zone is named as the panel names it, such as `Island` or `Lower edge` for both its sides; quote a name with a space. A design with no graduation is seeded first, as opening the panel seeds it. The steps are one change for `undo`.',
+    },
     diff: {
       usage: 'diff [<a>] [<b>]',
       summary: 'The paths that differ between two designs, each `original`, `working` or a snapshot. One name is compared with the working design, and none compares the original with it.',
@@ -122,6 +127,16 @@ export const ERRORS = {
   typeChange: (d: Detail) =>
     `\`${d['path']}\` holds ${d['from']}, and the new value is ${d['to']}. A change can't turn one into the other. Write a ${d['from']}${d['from'] === 'string' ? ', in quotes' : ''}.`,
   nothingToUndo: (d: Detail) => `Workspace \`${d['workspace']}\` has nothing to undo.`,
+  needsPlate: () => 'Name a plate, `top` or `back`, as in `cremona graduate top scale 0.9`.',
+  noSuchPlate: (d: Detail) => `There is no plate \`${d['plate']}\`. Name \`top\` or \`back\`.`,
+  needsStep: () => 'Name a step, such as `layout zones`, `scale 0.9` or `zone Island=3.4`.',
+  unknownStep: (d: Detail) => `There is no step \`${d['step']}\`. The steps are \`layout\`, \`scale\`, \`offset\` and \`zone\`.`,
+  badStepValue: (d: Detail) =>
+    `\`${d['step']}\` can't take ${d['value'] === null ? 'nothing' : `\`${d['value']}\``}. Write \`layout zones\`, \`layout grid <mm>\`, \`scale <k>\` or \`zone <Name>=<mm>\` with a number above zero, or \`offset <mm>\` with any number.`,
+  noSuchZone: (d: Detail) => `The ${d['plate']} has no zone \`${d['zone']}\`. Its zones are ${(d['zones'] as string[]).map(z => `\`${z}\``).join(', ')}.`,
+  zoneNotLaid: (d: Detail) => `No reading on the ${d['plate']} sits on the zone \`${d['zone']}\`. Lay the zones out first, with \`layout zones\`.`,
+  thicknessNotPositive: (d: Detail) => `\`${d['step']}\` would leave a reading on the ${d['plate']} at zero or less. Use a smaller change.`,
+  cannotGraduate: () => 'This design has no plate contour to graduate. Draw it in the app first.',
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
   needsPath: () => 'Name a param path, such as `arching.top.long`.',
   cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
@@ -144,6 +159,11 @@ export const TABLE = {
   snapshotted: (name: string) => `Snapshot \`${name}\` saved.`,
   between: (a: string, b: string) => `\`${a}\` against \`${b}\``,
   differs: (n: number) => (n === 1 ? '1 path differs' : `${n} paths differ`),
+  readings: (label: string, n: number, min: number | null, max: number | null) =>
+    min === null ? `${label}: no readings` : `${label}: \`${n}\` readings, \`${min}\` to \`${max}\` mm`,
+  before: 'before',
+  after: 'after',
+  seededGraduation: 'Graduation was not drawn yet, so it was seeded, with both plates laid out in zones.',
   raised: 'raised',
   cleared: 'cleared',
   discarded: 'The changes made since the last checkout were replaced.',

@@ -2,6 +2,7 @@
 // study reads first. Calls the panels' own solvers; computes nothing of its own but grams.
 
 import { Failure } from './change';
+import { calcReadingRange } from './graduate';
 import { ViolinFamilyParams, WoodPart } from '../src/app/recipes/violin-family/violin-family-types';
 import { solveMainBouts } from '../src/app/recipes/violin-family/panels/main-bouts-panel/main-bouts-panel';
 import { solveCorners } from '../src/app/recipes/violin-family/panels/corners-panel/corners-panel';
@@ -62,10 +63,6 @@ function calcReadouts(p: ViolinFamilyParams) {
     cross: { type: a[side].cross.type, stations: a[side].cross.stations.length },
     thickness: a[side].thickness,
   };
-  let readings = (side: 'top' | 'back') => {
-    let t = (p.graduation?.[side].points ?? []).map(pt => pt.thickness);
-    return { points: t.length, min: t.length ? Math.min(...t) : null, max: t.length ? Math.max(...t) : null };
-  };
   let grams: Partial<Record<WoodPart, number | null>> | null = null;
   if (a) {
     let volumes = solvedWoodVolumes(p);
@@ -77,7 +74,7 @@ function calcReadouts(p: ViolinFamilyParams) {
   return {
     body: { height: p.body.height, width: p.body.width },
     arching: a ? { ribHeightLower: a.ribHeightLower, ribHeightUpper: a.ribHeightUpper, top: plate('top'), back: plate('back') } : null,
-    graduation: p.graduation ? { top: readings('top'), back: readings('back') } : null,
+    graduation: p.graduation ? { top: calcReadingRange(p, 'top'), back: calcReadingRange(p, 'back') } : null,
     grams,
   };
 }

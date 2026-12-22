@@ -7,6 +7,7 @@ import '@angular/compiler';
 import { Args, parseArgs } from './args';
 import { basename } from 'node:path';
 import { applyAssignments, compareFailures, diffParams, parseAssignments } from './change';
+import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
 import { calcProvenance, CliError, loadDesign, valueAtPath } from './design';
 import {
   checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readParams, readWorking, resolveWorkspace,
@@ -20,7 +21,7 @@ import { ink, paint, paintHeader, paintJson, paintSyntax, plain } from './ink';
 // what a command answers: JSON as it stands, or a table of the same
 type Reply = Record<string, unknown>;
 
-const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'snapshots', 'save', 'set', 'diff', 'undo', 'log']);
+const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'snapshots', 'save', 'set', 'diff', 'undo', 'log', 'graduate']);
 
 // the workspace a command acts on, held for the length of the command
 function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Reply {
@@ -104,6 +105,22 @@ function run(args: Args): Reply {
         return { ...describeWorkspace(root, name), changes, ...compareFailures(before, failures), failures };
       });
     }
+    case 'graduate': {
+      let plate = checkPlate(word);
+      let steps = parseSteps(args.positional.slice(1));
+      return onWorkspace(args, root, name => {
+        let before = inspectDesign(readWorking(root, name).params).failures;
+        let design = readWorking(root, name);
+        let seeded = seedGraduation(design.params);
+        let was = calcReadingRange(design.params, plate);
+        applySteps(design.params, plate, steps);
+        writeWorking(root, name, design);
+        let after = readWorking(root, name).params;
+        let failures = inspectDesign(after).failures;
+        logCommand(root, name, { command: 'graduate', args: args.positional, paths: seeded ? ['graduation'] : [`graduation.${plate}.points`] });
+        return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(after, plate), ...compareFailures(before, failures), failures };
+      });
+    }
     case 'diff':
       return onWorkspace(args, root, name => {
         let between = args.positional.length > 1 ? [args.positional[0], args.positional[1]] : [args.positional[0] ?? ORIGINAL, WORKING];
@@ -163,6 +180,10 @@ function printTable(reply: Record<string, any>): void {
     if (!reply[list]) continue;
     if (!reply[list].length) lines.push(ink('dim', none));
     for (let item of reply[list]) lines.push(`${item.current || item.checkedOut ? ink('ok', '*') : ' '} ${ink('path', item.name)}${item.differs === undefined ? '' : '  ' + paint(TABLE.differs(item.differs))}`);
+  }
+  if (reply['seeded']) lines.push(TABLE.seededGraduation);
+  if (reply['plate']) {
+    for (let side of ['before', 'after'] as const) lines.push(paint(TABLE.readings(TABLE[side], reply[side].points, reply[side].min, reply[side].max)));
   }
   if (reply['between']) lines.push(paint(TABLE.between(reply['between'][0], reply['between'][1])));
   for (let c of reply['changes'] ?? []) lines.push(`  ${ink('path', c.path)}  ${paintJson(c.from)} ${ink('dim', '→')} ${paintJson(c.to)}`.replace(/\s*\n\s*/g, ' '));

@@ -254,5 +254,15 @@ describe('the command, run as a caller would', () => {
     expect(working()).toBe(first);
     expect(cli('undo').reply.error).toBe('nothingToUndo');
     expect(cli('log').reply.log.map((e: { command: string }) => e.command)).toEqual(['new', 'snapshot', 'checkout', 'save', 'set', 'undo']);
-  }, 60000);
+
+    const scaled = cli('graduate', 'top', 'scale', '0.9');
+    expect(scaled.reply).toMatchObject({ plate: 'top', seeded: false, changed: true });
+    expect(scaled.reply.after.points).toBe(scaled.reply.before.points);
+    expect(scaled.reply.after.max).toBeCloseTo(scaled.reply.before.max * 0.9, 3);
+    const graduated = working();
+    expect(cli('graduate', 'top', 'scale', '0.9', 'offset', '-50').reply.error).toBe('thicknessNotPositive');
+    expect(working()).toBe(graduated);
+    cli('undo');
+    expect(working()).toBe(first);
+  }, 90000);
 });
