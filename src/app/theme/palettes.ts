@@ -64,17 +64,18 @@ export const CANVAS_COLORS = {
   highlighter: '#fde047',
 } as const;
 
-// a plate's thickness map, after Loen's: each colour stands for the same millimetres on every
-// instrument so two maps compare, wood under 2 mm goes grey, and the thick runs violet through blue
-// and teal to a pale glow. Fixed in both modes, since a remapped stop would read as another thickness
+// a plate's thickness map, after Loen's but inverted: each colour stands for the same millimetres on
+// every instrument so two maps compare. Wood under 2 mm is a pale glow, and the thick runs teal
+// through blue and violet to grey, so darker reads as thicker. Fixed in both modes, since a
+// remapped stop would read as another thickness
 export const THICKNESS_SCALE = [
-  { mm: 1.6, color: '#8b8e94' },
-  { mm: 2.0, color: '#8a7fc4' },
-  { mm: 2.5, color: '#5f87d6' },
+  { mm: 1.6, color: '#d9f2e2' },
+  { mm: 2.0, color: '#8fdab6' },
+  { mm: 2.5, color: '#3db8a6' },
   { mm: 3.0, color: '#3fa2c6' },
-  { mm: 3.5, color: '#3db8a6' },
-  { mm: 4.5, color: '#8fdab6' },
-  { mm: 5.5, color: '#d9f2e2' },
+  { mm: 3.5, color: '#5f87d6' },
+  { mm: 4.5, color: '#8a7fc4' },
+  { mm: 5.5, color: '#8b8e94' },
 ] as const;
 
 // how far each part of a plate moves in a mode, even steps from the furthest one way, through the
