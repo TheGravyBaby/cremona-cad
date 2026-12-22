@@ -222,7 +222,7 @@ describe.skipIf(noCcx)('a solved instrument', () => {
   it('moves whole in six ways that keep every point as far from every other, neck, body and all, then bends', () => {
     const dir = temp();
     writeModes(design, options('instrument', { step: '8', modes: '2' }), { dir, force: false }, {});
-    expect(readdirSync(dir)).toEqual(['instrument.modes.json']);
+    expect(readdirSync(dir)).toEqual(['instrument.modes.json', 'instrument.modes.svg']);
     const { points, rigid, modes, warnings } = JSON.parse(readFileSync(join(dir, 'instrument.modes.json'), 'utf8')) as { points: number[][]; rigid: { shape: number[][] }[]; modes: { hz: number; shape: number[][] }[]; warnings: string[] };
     // a node meant to be glued that finds nothing to hold to is a warning
     expect(warnings).toEqual([]);

@@ -69,7 +69,7 @@ export const HELP = {
     modes: {
       usage: 'modes <part> [--with <path>=<value> ...] [--modes <n>] [--step <mm>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
       summary:
-        'Find how the `top`, `back`, `garland`, `neck` or the whole `instrument` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part.',
+        'Find how the `top`, `back`, `garland`, `neck` or the whole `instrument` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate and the whole instrument it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part.',
     },
     export: {
       usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
@@ -232,5 +232,8 @@ export const TABLE = {
 export const PICTURE = {
   title: (design: string, plate: string) => `${design}, ${plate}`,
   key: 'Red and blue move opposite ways. Grey stays still.',
+  instrument: 'whole instrument',
+  instrumentKey: 'Red moves toward the front as blue moves toward the back. Grey does neither. The solid lines are bent the way the mode moves, far more than it does, and the dashed ones are at rest.',
+  views: ['front', 'side', 'back'],
   mode: (n: number, hz: number) => `mode ${n}, ${hz.toFixed(1)} Hz`,
 };

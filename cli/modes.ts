@@ -1,6 +1,7 @@
 // A part's modes: its mesh solved by CalculiX in a folder that is thrown away, and one file of
 // results that stands without the app, the frequencies and each mode's shape read at the same points
-// of the part whatever the mesh, so two runs line up point for point. A plate's shapes are drawn too.
+// of the part whatever the mesh, so two runs line up point for point. A plate's shapes are drawn
+// too, and the whole instrument's.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { join } from 'node:path';
 import { CliError } from './design';
 import { buildMesh, hashParams, MeshOptions, MeshPart } from './mesh';
 import { checkFree, Output, writeOutput } from './output';
-import { buildShapesSvg } from './shapes';
+import { buildInstrumentSvg, buildShapesSvg } from './shapes';
 import { FemSolve, GarlandFemSolve, NeckFemSolve, InstrumentFemSolve } from '../src/app/recipes/violin-family/violin-family-solves';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { dist, lerpVec, pointInPolygon, signedPolygonArea, TURN } from '../src/app/helpers/math/simpleGeometry';
@@ -265,14 +266,14 @@ function surveyPart(p: ViolinFamilyParams, part: MeshPart, mesh: unknown): Surve
   return { points: points.map(q => [q.x, q.y]), readings: points.map(q => calcReading(mesh as FemSolve, q)) };
 }
 
-// solves the part and writes `<part>.modes.json`, and for a plate `<part>.modes.svg`, or nothing when
-// the mesh has failures
+// solves the part and writes `<part>.modes.json`, and for a plate or the whole instrument
+// `<part>.modes.svg`, or nothing when the mesh has failures
 export function writeModes(design: ViolinFamilyRecipe, o: MeshOptions, out: Output, about: Record<string, unknown>) {
   let p = design.params;
   // a plate moves square to itself, near enough; anything else moves every way
   let square = o.part === 'top' || o.part === 'back';
   let name = `${out.name ?? o.part}.modes`;
-  checkFree(out, square ? [`${name}.json`, `${name}.svg`] : [`${name}.json`]);
+  checkFree(out, square || o.part === 'instrument' ? [`${name}.json`, `${name}.svg`] : [`${name}.json`]);
   let ccx = readCcxVersion();
   let { mesh, deck } = buildMesh(p, o);
   let failures = mesh.failures.map(f => ({ stage: 'mesh', message: f.message, unsolved: [...f.unsolved] }));
@@ -299,6 +300,7 @@ export function writeModes(design: ViolinFamilyRecipe, o: MeshOptions, out: Outp
   let result = { ...about, ccx, options: o, paramsHash: hashParams(p), warnings, parts, points: points.map(q => q.map(v => Number(v.toFixed(3)))), rigid, modes, design: drawn };
   let texts: [string, string][] = [[`${name}.json`, JSON.stringify(result)]];
   if (square) texts.push([`${name}.svg`, buildShapesSvg(design, o, points, modes, POINT_SPACING)]);
+  if (o.part === 'instrument') texts.push([`${name}.svg`, buildInstrumentSvg(design, points, parts!, modes, POINT_SPACING)]);
   let [file, picture] = writeOutput(out, texts);
   return { failures, nodes: mesh.nodes.length, frequencies: modes.map(m => m.hz), warnings, files: { modes: file, ...(picture && { shapes: picture }) } };
 }

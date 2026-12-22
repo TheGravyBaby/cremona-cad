@@ -244,6 +244,12 @@ This finds 20 modes and writes `research/base.modes.json`. Without `--modes` it 
 
 For the top and the back it also writes `research/base.modes.svg`, a picture of every mode like the ones sand makes on a Chladni plate. Red and blue move opposite ways, and grey stays still, which is where the sand would gather. The plate is seen from outside with the neck end up, and the top shows its bass bar. Each mode is coloured on its own scale, so compare the patterns, not how strong the colours are between modes. Red in one file may be blue in another, as a mode moves both ways.
 
+The whole instrument gets a picture too, with three views of every mode: the front, the side and the back.
+
+- **Colour.** Red moves toward the front as blue moves toward the back, in every view. Where the top and the back are the same colour, the body moves as one there. Where one is red and the other blue, the body swells or narrows between them.
+- **Solid lines.** They show the instrument bent the way the mode moves it, far more than it really moves. The dashed lines are where it stands at rest. A neck that swings sideways shows here and not in the colour.
+- **The side view.** The body is cut down the centre joint, so a plate that moves off the joint doesn't show in it.
+
 To see what a change does, run `modes` again with the change, under another name:
 
 ```

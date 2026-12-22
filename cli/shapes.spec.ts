@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CliError, loadDesign } from './design';
 import { readMeshOptions } from './mesh';
-import { calcPoints, Mode, writeModes } from './modes';
-import { buildField, buildShapesSvg, calcBandStarts } from './shapes';
+import { calcPoints, Mode, surveyInstrument, writeModes } from './modes';
+import { buildField, buildInstrumentSvg, buildShapesSvg, calcBandStarts } from './shapes';
 import { MOTION_SCALE } from '../src/app/theme/palettes';
+import { solvedFemInstrument, solvedFemNeck } from '../src/app/recipes/violin-family/panels/export-3d-panel/export-3d-panel';
 import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
 
 const SPACING = 5;
@@ -63,6 +64,49 @@ describe('the picture', () => {
   it('reads as SVG whatever the design is called', () => {
     const svg = buildShapesSvg({ ...design, fileName: 'Tom & <Jerry>' }, options('back'), points, modes.slice(0, 1), SPACING);
     expect(svg).not.toMatch(/&(?!amp;|lt;)|<Jerry/);
+  });
+});
+
+describe('the picture of the whole instrument', () => {
+  const survey = surveyInstrument(p, solvedFemInstrument(p, 8, false, false)!, solvedFemNeck(p, 8)!);
+  const moving = (move: (q: number[]) => [number, number, number]): Mode => ({ hz: 100, shape: survey.points.map(move) });
+  const draw = (...modes: Mode[]) => buildInstrumentSvg(design, survey.points, survey.parts!, modes, SPACING);
+  const loop = (svg: string, id: string): number[][] => {
+    const numbers = svg.match(new RegExp(`<path d="([^"]*)" id="${id}"`))![1].match(/-?[\d.]+/g)!.map(Number);
+    return numbers.flatMap((v, i) => (i % 2 ? [] : [[v, numbers[i + 1]]]));
+  };
+  // how far each point of an outline is drawn from where it rests
+  const shifts = (svg: string, piece: string) => {
+    const rest = loop(svg, `${piece}-rest`), bent = loop(svg, `${piece}-1`);
+    expect(bent).toHaveLength(rest.length);
+    return bent.map(([x, y], i) => [x - rest[i][0], y - rest[i][1]]);
+  };
+
+  it('slides every outline alike when the whole of it slides, and colours none of it', () => {
+    const svg = draw(moving(() => [0.3, 0, 0]));
+    const [far] = shifts(svg, 'top')[0];
+    expect(far).toBeGreaterThan(1);
+    for (const piece of ['top', 'back', 'neck']) {
+      for (const [x, y] of shifts(svg, piece)) {
+        expect(Math.abs(x - far), piece).toBeLessThan(0.25);
+        expect(Math.abs(y), piece).toBeLessThan(0.15);
+      }
+    }
+    expect(svg).not.toContain(`fill="${MOTION_SCALE.at(-1)}"`);
+  });
+
+  it('leaves the outlines of the front and back where they rest when it moves only in and out', () => {
+    const svg = draw(moving(([, y]) => [0, 0, Math.sin(y / 100)]));
+    for (const piece of ['top', 'back', 'neck']) expect(Math.max(...shifts(svg, piece).flat().map(Math.abs)), piece).toBeLessThan(0.15);
+    expect(svg).toContain(`fill="${MOTION_SCALE.at(-1)}"`);
+  });
+
+  it('draws one that doesn\'t move, with a number at every point and every id its own', () => {
+    const svg = draw(moving(() => [0, 0, 0]), moving(() => [0, 0, 0]));
+    expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+    const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const [, used] of svg.matchAll(/#([\w-]+)[")]/g)) if (!/^[0-9a-f]{6}$/i.test(used)) expect(ids).toContain(used);
   });
 });
 
