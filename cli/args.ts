@@ -18,7 +18,7 @@ const SHORT: Record<string, string> = { d: 'design', h: 'help', o: 'output', w: 
 const SWITCHES = new Set(['json', 'table', 'help', 'version', 'force', 'bar', 'post']);
 
 // flags that need a value
-const VALUED = new Set(['design', 'workspace', 'root', 'output', 'step', 'modes']);
+const VALUED = new Set(['design', 'workspace', 'root', 'output', 'name', 'step', 'modes']);
 
 export function parseArgs(argv: string[]): Args {
   let positional: string[] = [];

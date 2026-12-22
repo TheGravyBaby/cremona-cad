@@ -3,9 +3,8 @@
 // mid-surface position, the plate's outline and joint, the options, and where the design came from.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { CliError } from './design';
+import { checkFree, Output, writeOutput } from './output';
 import { ViolinFamilyParams } from '../src/app/recipes/violin-family/violin-family-types';
 import { FemSolve } from '../src/app/recipes/violin-family/violin-family-solves';
 import { polylineCrossingsAtY } from '../src/app/helpers/math/vibeMath';
@@ -74,9 +73,11 @@ export function hashParams(p: unknown): string {
   return createHash('sha256').update(JSON.stringify(p)).digest('hex');
 }
 
-// writes `<part>.inp` and `<part>.json` into `dir`, or nothing when the mesh has failures; the
-// sidecar takes the deck's name, as CalculiX names its `.dat` and `.frd`, so parts share a folder
-export function writeMesh(p: ViolinFamilyParams, fileName: string, o: MeshOptions, dir: string, about: Record<string, unknown>) {
+// writes `<part>.inp` and `<part>.json`, or nothing when the mesh has failures; the sidecar takes the
+// deck's name, as CalculiX names its `.dat` and `.frd`, so parts share a folder
+export function writeMesh(p: ViolinFamilyParams, fileName: string, o: MeshOptions, out: Output, about: Record<string, unknown>) {
+  let name = out.name ?? o.part;
+  checkFree(out, [`${name}.inp`, `${name}.json`]);
   let { mesh, deck } = buildMesh(p, o);
   let failures = mesh.failures.map(f => ({ stage: 'mesh', message: f.message, unsolved: [...f.unsolved] }));
   if (failures.length) return { failures, nodes: mesh.nodes.length, files: null };
@@ -98,10 +99,6 @@ export function writeMesh(p: ViolinFamilyParams, fileName: string, o: MeshOption
     outline: outline?.map(q => [q.x, q.y]) ?? null,
     joint: along.length ? [[0, Math.min(...along)], [0, Math.max(...along)]] : null,
   };
-  mkdirSync(dir, { recursive: true });
-  let deckFile = join(dir, `${o.part}.inp`);
-  let sidecarFile = join(dir, `${o.part}.json`);
-  writeFileSync(deckFile, text);
-  writeFileSync(sidecarFile, JSON.stringify(sidecar));
+  let [deckFile, sidecarFile] = writeOutput(out, [[`${name}.inp`, text], [`${name}.json`, JSON.stringify(sidecar)]]);
   return { failures, nodes: mesh.nodes.length, files: { deck: deckFile, sidecar: sidecarFile } };
 }

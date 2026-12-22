@@ -65,13 +65,19 @@ export function seedGraduation(p: ViolinFamilyParams): boolean {
 export function applySteps(p: ViolinFamilyParams, plate: GraduationPlate, steps: Step[]): void {
   let gr = p.graduation![plate];
   for (let s of steps) {
-    if (s.step === 'layout') gr.points = s.style === 'zones' ? zonePoints(p, plate) : gridPoints(p, s.spacing, plate);
-    else if (s.step === 'scale' || s.step === 'offset') {
+    if (s.step === 'layout') {
+      let laid = s.style === 'zones' ? zonePoints(p, plate) : gridPoints(p, s.spacing, plate);
+      // both come back empty where the boundary doesn't draw, which would wipe the readings
+      if (!laid.length) throw new CliError('plateNotDrawn', { plate });
+      gr.points = laid;
+    } else if (s.step === 'scale' || s.step === 'offset') {
       let by = s.by;
       gr.points = gr.points.map(pt => ({ ...pt, thickness: round(s.step === 'scale' ? pt.thickness * by : pt.thickness + by) }));
     } else {
-      let zones = matchZones(calcZones(p, plate), s.zone);
-      if (!zones.length) throw new CliError('noSuchZone', { plate, zone: s.zone, zones: calcZones(p, plate).map(z => z.zone) });
+      let all = calcZones(p, plate);
+      if (!all.length) throw new CliError('plateNotDrawn', { plate });
+      let zones = matchZones(all, s.zone);
+      if (!zones.length) throw new CliError('noSuchZone', { plate, zone: s.zone, zones: all.map(z => z.zone) });
       let hits = gr.points.filter(pt => zones.some(z => Math.abs(z.point.x - pt.x) < ON_ZONE && Math.abs(z.point.y - pt.y) < ON_ZONE));
       if (!hits.length) throw new CliError('zoneNotLaid', { plate, zone: s.zone });
       for (let pt of hits) pt.thickness = s.thickness;

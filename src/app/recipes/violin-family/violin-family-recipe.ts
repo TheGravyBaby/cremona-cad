@@ -206,7 +206,7 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
       case 'stringSetup': return !!p.neck;
       case 'devFingerboard': return isLocalHost() && !!p.neck;
       case 'graduation': return isLocalHost() && !!p.arching;
-      case 'bassBar': return isLocalHost() && !!p.graduation;
+      case 'bassBar': return isLocalHost() && !!p.graduation && !!p.fHoles;
       case 'materials': return isLocalHost() && !!p.arching;
       case 'devExport': return isLocalHost() && !!p.mould;
       default: return false;

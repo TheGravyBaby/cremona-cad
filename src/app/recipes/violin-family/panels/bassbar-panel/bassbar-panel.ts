@@ -62,7 +62,7 @@ export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
   protected readonly bottomInk = BOTTOM_INK;
 
   static seed(p: ViolinFamilyParams): void {
-    if (p.bassBar || !p.graduation) return;
+    if (p.bassBar || !p.graduation || !p.fHoles) return;
     let h = p.body.height;
     p.bassBar = {
       length: Math.round(h * SEED_LENGTH_SHARE),

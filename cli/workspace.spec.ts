@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -239,6 +239,34 @@ describe('the lock', () => {
 });
 
 describe('the command, run as a caller would', () => {
+  it('writes into the folder last named for its workspace, and where it is run until one is named', () => {
+    const root = temp();
+    // a process sees its folder with symlinks resolved, as the temp folder's is on a Mac
+    const here = realpathSync(temp());
+    const elsewhere = realpathSync(temp());
+    const cli = (cwd: string, ...argv: string[]) => {
+      const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv, '--json'], { cwd, env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
+      return JSON.parse(r.stdout);
+    };
+    cli(here, 'new', 'one');
+    cli(here, 'new', 'two');
+    const inner = (cwd: string, ...argv: string[]) => cli(cwd, 'export', 'innerContour', ...argv);
+    expect(inner(here, '-w', 'one', '--name', 'a').files.innerContour).toBe(join(here, 'a-innerContour.svg'));
+    expect(cli(here, 'status', '-w', 'one').output).toBeNull();
+
+    expect(inner(here, '-w', 'one', '--name', 'a', '--output', 'research').files.innerContour).toBe(join(here, 'research/a-innerContour.svg'));
+    expect(inner(elsewhere, '-w', 'one', '--name', 'b').files.innerContour).toBe(join(here, 'research/b-innerContour.svg'));
+    expect(cli(elsewhere, 'status', '-w', 'one').output).toBe(join(here, 'research'));
+    expect(inner(elsewhere, '-w', 'one', '--name', 'b').error).toBe('outputExists');
+    expect(inner(elsewhere, '-w', 'one', '--name', '../b').error).toBe('badFileName');
+
+    // another workspace, and a design with none, keep out of it
+    expect(inner(elsewhere, '-w', 'two', '--name', 'c').files.innerContour).toBe(join(elsewhere, 'c-innerContour.svg'));
+    expect(inner(elsewhere, '-d', 'blank', '--name', 'd', '--output', 'once').files.innerContour).toBe(join(elsewhere, 'once/d-innerContour.svg'));
+    expect(inner(elsewhere, '-w', 'one', '--name', 'e').files.innerContour).toBe(join(here, 'research/e-innerContour.svg'));
+    expect(readdirSync(root).sort()).toEqual(['current', 'workspaces']);
+  }, 90000);
+
   it('answers in JSON naming the workspace and the snapshot, and its files open as the original did', () => {
     const root = temp();
     const cli = (...argv: string[]) => {

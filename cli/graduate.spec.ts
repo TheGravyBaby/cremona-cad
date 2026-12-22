@@ -102,6 +102,20 @@ describe('the steps', () => {
   });
 });
 
+describe('a plate that does not draw', () => {
+  it('keeps its readings when a layout or a zone is asked for, and can still be scaled', () => {
+    const p = fresh();
+    p.corners!.U3R = 0.1;
+    const before = structuredClone(p.graduation);
+    for (const words of [['layout', 'zones'], ['layout', 'grid', '30'], ['zone', 'Island=3']]) {
+      expect(code(() => applySteps(p, 'top', parseSteps(words))), words.join(' ')).toBe('plateNotDrawn');
+      expect(p.graduation).toEqual(before);
+    }
+    applySteps(p, 'top', parseSteps(['scale', '0.9']));
+    expect(p.graduation!.top.points.length).toBe(before!.top.points.length);
+  });
+});
+
 describe('a design with no graduation', () => {
   it('is seeded as opening the panel seeds it, and only once', () => {
     const p = fresh();

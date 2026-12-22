@@ -43,11 +43,7 @@ const BENCH_SEEDS = [
 // says which; a stage already drafted is left as it is
 export function seedDesign(d: ViolinFamilyRecipe): string[] {
   let drafted = new Set(Object.keys(d.params));
-  for (let panel of BENCH_SEEDS) {
-    // the bar is placed off the f-holes, and its seed reads them unchecked
-    if (panel === BassBarPanel && !d.params.fHoles) continue;
-    panel.seed(d.params);
-  }
+  for (let panel of BENCH_SEEDS) panel.seed(d.params);
   return Object.keys(d.params).filter(stage => !drafted.has(stage));
 }
 

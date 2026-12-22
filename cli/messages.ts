@@ -37,7 +37,7 @@ export const HELP = {
     },
     status: {
       usage: 'status',
-      summary: 'The workspace, the snapshot checked out, whether the working design differs from it, and its failures.',
+      summary: 'The workspace, the snapshot checked out, whether the working design differs from it, the folder its files go in once `--output` has named one, and its failures.',
     },
     snapshot: {
       usage: 'snapshot <name>',
@@ -62,9 +62,14 @@ export const HELP = {
         'Lay out or change the readings of the `top` or `back`, step after step: `layout zones`, `layout grid <mm>`, `scale <k>`, `offset <mm>` and `zone <Name>=<mm>`, as in `graduate back layout zones scale 1.05`. A zone is named as the panel names it, such as `Island` or `Lower edge` for both its sides; quote a name with a space. A design with no graduation is seeded first, as opening the panel seeds it. The steps are one change for `undo`.',
     },
     mesh: {
-      usage: 'mesh <part> [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [-o <dir>]',
+      usage: 'mesh <part> [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
       summary:
-        'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `violin`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the violin. The files go in `meshes/<workspace>/<snapshot>`, or in `-o <dir>`. A mesh with failures writes nothing.',
+        'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `violin`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the violin. `--name` names the files in place of the part. A mesh with failures writes nothing.',
+    },
+    export: {
+      usage: 'export <sheet> [<sheet> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
+      summary:
+        'Write sheets as SVG files, `<design>-<sheet>.svg`, as the Export panel draws them, one unit to the millimetre. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three, less any the design can\'t draw yet. `--name` stands in for the design\'s name.',
     },
     diff: {
       usage: 'diff [<a>] [<b>]',
@@ -98,8 +103,9 @@ export const HELP = {
   options: {
     '-d, --design <file|blank>': 'Act on a saved design, or on `blank`, the default instrument seeded at every stage, with no workspace.',
     '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
-    '--root <dir>': 'Keep workspaces and results in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
-    '-o, --output <dir>': 'Write what the command makes into this folder.',
+    '--root <dir>': 'Keep workspaces in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
+    '-o, --output <dir>': 'Write files into this folder, and keep using it for this workspace until you name another. Until you name one, files go in the folder you are in.',
+    '--name <name>': 'Name the files a command writes.',
     '--force': 'Replace a file that already exists.',
     '--table': 'Print for people. What a terminal gets unless it asks for `--json`.',
     '--json': "Print JSON, for a program. What a pipe or an agent's shell gets unless it asks for `--table`.",
@@ -128,6 +134,8 @@ export const ERRORS = {
   noSuchSnapshot: (d: Detail) => `Workspace \`${d['workspace']}\` has no snapshot \`${d['snapshot']}\`. \`cremona snapshots\` lists them.`,
   snapshotExists: (d: Detail) => `Workspace \`${d['workspace']}\` already has a snapshot \`${d['snapshot']}\`. Pick another name.`,
   fileExists: (d: Detail) => `\`${d['file']}\` already exists. Pick another name, or add \`--force\` to replace it.`,
+  outputExists: (d: Detail) => `\`${d['file']}\` already exists, so nothing was written. Give another name with \`--name\`, or add \`--force\` to replace it.`,
+  badFileName: (d: Detail) => `\`${d['name']}\` can't name a file. Use letters, digits, dots, dashes and underscores, and start with a letter or a digit.`,
   cannotWriteFile: (d: Detail) => `Can't write \`${d['file']}\`. Check the folder is there.`,
   needsAssignment: () => 'Name a path and a value, as in `cremona set arching.top.long.height=15`.',
   badAssignment: (d: Detail) => `Can't read \`${d['word']}\` as a change. Write a param path, an \`=\` and a value, as in \`arching.top.long.height=15\`.`,
@@ -146,10 +154,14 @@ export const ERRORS = {
   noSuchZone: (d: Detail) => `The ${d['plate']} has no zone \`${d['zone']}\`. Its zones are ${(d['zones'] as string[]).map(z => `\`${z}\``).join(', ')}.`,
   zoneNotLaid: (d: Detail) => `No reading on the ${d['plate']} sits on the zone \`${d['zone']}\`. Lay the zones out first, with \`layout zones\`.`,
   thicknessNotPositive: (d: Detail) => `\`${d['step']}\` would leave a reading on the ${d['plate']} at zero or less. Use a smaller change.`,
+  plateNotDrawn: (d: Detail) => `The ${d['plate']} can't be drawn, so its readings were left as they are. \`cremona status\` shows what to fix first.`,
   cannotGraduate: () => 'This design has no plate contour to graduate. Draw it in the app first.',
   needsPart: () => 'Name a part, as in `cremona mesh top`. The parts are `top`, `back`, `garland`, `neck` and `violin`.',
   noSuchPart: (d: Detail) => `There is no part \`${d['part']}\`. The parts are \`top\`, \`back\`, \`garland\`, \`neck\` and \`violin\`.`,
   badOption: (d: Detail) => `\`${d['flag']}\` can't take \`${d['value']}\`. Give a number above zero${d['flag'] === '--modes' ? ', a whole one' : ''}.`,
+  needsSheet: () => 'Name a sheet, as in `cremona export topPlate`. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three.',
+  noSuchSheet: (d: Detail) => `There is no sheet \`${d['sheet']}\`. The sheets are \`topPlate\`, \`backPlate\` and \`innerContour\`, and \`contours\` is all three.`,
+  sheetNotDrawn: (d: Detail) => `This design can't draw the sheet \`${d['sheet']}\`, so nothing was written. \`cremona inspect\` shows which stages don't draw.`,
   needsGraduation: () => 'This design has no graduation, and a mesh takes its thickness from the readings. Lay them out with `cremona graduate top layout zones`.',
   needsNeck: (d: Detail) => `The \`${d['part']}\` mesh needs the neck, the scroll and the string setup drawn. Draw them in the app first.`,
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
@@ -181,6 +193,8 @@ export const TABLE = {
   seededGraduation: 'Graduation was not drawn yet, so it was seeded, with both plates laid out in zones.',
   mesh: (part: string, step: number, modes: number, nodes: number) => `\`${part}\` at \`${step}\` mm, \`${modes}\` modes, \`${nodes}\` nodes`,
   wrote: (file: string) => `Wrote \`${file}\`.`,
+  output: (dir: string) => `Files go in \`${dir}\`.`,
+  skipped: (sheets: string[]) => `Skipped, as the design can't draw them yet: ${sheets.map(s => `\`${s}\``).join(', ')}.`,
   defaults: (stages: string[]) => `Not in the file, so started at the app's defaults: ${stages.map(s => `\`${s}\``).join(', ')}.`,
   raised: 'raised',
   cleared: 'cleared',

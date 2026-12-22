@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -24,7 +24,7 @@ let made: ReturnType<typeof writeMesh>;
 beforeAll(() => {
   blank = loadDesign('blank');
   dir = temp();
-  made = writeMesh(blank.params, blank.fileName, readMeshOptions(blank.params, 'top', {}), dir, { workspace: 'w' });
+  made = writeMesh(blank.params, blank.fileName, readMeshOptions(blank.params, 'top', {}), { dir, force: false }, { workspace: 'w' });
 }, 60000);
 
 describe('the mesh options', () => {
@@ -89,15 +89,24 @@ describe('a mesh', () => {
     expect(hashParams(structuredClone(blank.params))).toBe(hashParams(blank.params));
   });
 
+  it('refuses to replace either of its files before it meshes', () => {
+    const p = blank.params;
+    const out = { dir: temp(), name: 'x-13', force: false };
+    writeFileSync(join(out.dir, 'x-13.json'), 'mine');
+    // a step this fine fails the mesh, so the refusal has to come first
+    expect(code(() => writeMesh(p, '', readMeshOptions(p, 'top', { step: '0.1' }), out, {}))).toBe('outputExists');
+    expect(readdirSync(out.dir)).toEqual(['x-13.json']);
+  });
+
   it('writes nothing when the mesh fails, and refuses a design with no graduation', () => {
     const out = join(temp(), 'fine');
     const p = blank.params;
-    const fine = writeMesh(p, blank.fileName, readMeshOptions(p, 'back', { step: '0.1' }), out, {});
+    const fine = writeMesh(p, blank.fileName, readMeshOptions(p, 'back', { step: '0.1' }), { dir: out, force: false }, {});
     expect(fine.failures.length).toBeGreaterThan(0);
     expect(fine.files).toBeNull();
     expect(existsSync(out)).toBe(false);
     const bare = structuredClone(p);
     delete bare.graduation;
-    expect(code(() => writeMesh(bare, '', readMeshOptions(bare, 'top', {}), out, {}))).toBe('needsGraduation');
+    expect(code(() => writeMesh(bare, '', readMeshOptions(bare, 'top', {}), { dir: out, force: false }, {}))).toBe('needsGraduation');
   });
 });

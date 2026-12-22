@@ -5,14 +5,16 @@
 // the panels carry Angular decorators; with the JIT compiler loaded they are declared, never built
 import '@angular/compiler';
 import { Args, checkFlags, parseArgs } from './args';
-import { basename, join, resolve } from 'node:path';
+import { basename } from 'node:path';
 import { applyAssignments, compareFailures, diffParams, Failure, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
 import { readMeshOptions, writeMesh } from './mesh';
+import { readSheets, writeSheets } from './export';
+import { Output, readOutput } from './output';
 import { calcProvenance, CliError, loadDesign, openDesign, parseDesign, valueAtPath } from './design';
 import {
-  checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readParams, readWorking, resolveWorkspace,
-  saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
+  checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readOutputDir, readParams, readWorking,
+  rememberOutputDir, resolveWorkspace, saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
 } from './workspace';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { inspectDesign, inspectUnweighed } from './inspect';
@@ -36,6 +38,26 @@ function onDesign(args: Args, root: string, read: (p: ViolinFamilyParams) => Rep
   if (design === undefined) return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), ...read(readWorking(root, name).params) }));
   let opened = openDesign(design as string);
   return { design, defaults: opened.defaults, ...read(opened.design.params) };
+}
+
+// a command that writes files from a design. `--output` stays the workspace's folder until another
+// is named, even when this command writes nothing, so a second try goes where the first was sent.
+// `sidecar` is what a file keeps that the reply leaves out
+function onOutput(args: Args, root: string, write: (design: ViolinFamilyRecipe, out: Output, about: Reply, sidecar: Reply) => Reply): Reply {
+  let file = args.flags['design'] as string | undefined;
+  if (file !== undefined) {
+    let out = readOutput(args.flags);
+    let { design, defaults } = openDesign(file);
+    let about = { design: file, defaults };
+    return { ...about, ...write(design, out, about, {}) };
+  }
+  return onWorkspace(args, root, name => {
+    let out = readOutput(args.flags, readOutputDir(root, name));
+    if (args.flags['output'] !== undefined) rememberOutputDir(root, name, out.dir);
+    let state = describeWorkspace(root, name);
+    let diff = diffParams(readParams(root, name, ORIGINAL), readParams(root, name, WORKING));
+    return { ...state, ...write(readWorking(root, name), out, { ...state }, { diff }) };
+  });
 }
 
 function begin(root: string, name: string, design: ViolinFamilyRecipe, defaults: string[], args: Args): Reply {
@@ -91,7 +113,7 @@ function run(args: Args): Reply {
       return onWorkspace(args, root, name => {
         let state = describeWorkspace(root, name);
         let differs = diffParams(readParams(root, name, state.checkedOut), readParams(root, name, WORKING)).length;
-        return { ...state, differs, failures: inspectUnweighed(readWorking(root, name).params).failures };
+        return { ...state, differs, output: readOutputDir(root, name), failures: inspectUnweighed(readWorking(root, name).params).failures };
       });
     case 'snapshot': {
       let snapshot = checkName(word);
@@ -140,25 +162,14 @@ function run(args: Args): Reply {
         return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(params, plate), raised, cleared, failures };
       });
     }
-    case 'mesh': {
-      let output = args.flags['output'] as string | undefined;
-      let mesh = (design: ViolinFamilyRecipe, about: Reply, sidecar: Reply, dir: string): Reply => {
+    case 'mesh':
+      return onOutput(args, root, (design, out, about, sidecar) => {
         let options = readMeshOptions(design.params, word, args.flags);
-        let made = writeMesh(design.params, design.fileName, options, output ? resolve(output) : dir, { ...about, ...sidecar, provenance: calcProvenance() });
-        return { ...about, ...made, options };
-      };
-      let file = args.flags['design'] as string | undefined;
-      if (file !== undefined) {
-        let { design, defaults } = openDesign(file);
-        return mesh(design, { design: file, defaults }, {}, join(root, 'meshes', basename(file).replace(/\.json$/i, '')));
-      }
-      return onWorkspace(args, root, name => {
-        let state = describeWorkspace(root, name);
-        // a working design changed since its checkout is no snapshot, so it doesn't take that one's folder
-        let folder = state.changed ? `${state.checkedOut}+working` : state.checkedOut;
-        let diff = diffParams(readParams(root, name, ORIGINAL), readParams(root, name, WORKING));
-        return mesh(readWorking(root, name), { ...state }, { diff }, join(root, 'meshes', name, folder));
+        return { ...writeMesh(design.params, design.fileName, options, out, { ...about, ...sidecar, provenance: calcProvenance() }), options };
       });
+    case 'export': {
+      let sheets = readSheets(args.positional);
+      return onOutput(args, root, (design, out) => writeSheets(design.params, design.fileName, sheets, out));
     }
     case 'diff':
       return onWorkspace(args, root, name => {
@@ -223,6 +234,7 @@ function printTable(reply: Record<string, any>): void {
   }
   if (reply['options']) lines.push(paint(TABLE.mesh(reply['options'].part, reply['options'].step, reply['options'].modes, reply['nodes'])));
   for (let file of Object.values<string>(reply['files'] ?? {})) lines.push(paint(TABLE.wrote(file)));
+  if (reply['skipped']?.length) lines.push(paint(TABLE.skipped(reply['skipped'])));
   if (reply['seeded']) lines.push(TABLE.seededGraduation);
   if (reply['plate']) {
     for (let side of ['before', 'after'] as const) lines.push(paint(TABLE.readings(TABLE[side], reply[side].points, reply[side].min, reply[side].max)));
@@ -234,6 +246,7 @@ function printTable(reply: Record<string, any>): void {
   }
   for (let entry of reply['log'] ?? []) lines.push(`${ink('dim', entry.at)}  ${ink('command', entry.command)} ${(entry.args ?? []).join(' ')}`);
   if (reply['differs'] !== undefined) lines.push(paint(TABLE.differs(reply['differs'])));
+  if (reply['output']) lines.push(paint(TABLE.output(reply['output'])));
   if ('value' in reply) lines.push(paintJson(reply['value']));
   if (reply['stages']) {
     let width = Math.max(...Object.keys(reply['stages']).map(s => s.length)) + 2;

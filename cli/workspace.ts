@@ -11,7 +11,7 @@ import { ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-fami
 export const ORIGINAL = 'original';
 export const WORKING = 'working';
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+export const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export interface WorkspaceState {
   workspace: string;
@@ -39,6 +39,7 @@ function snapshotFile(root: string, name: string, snapshot: string): string {
 }
 const workingFile = (root: string, name: string) => join(dirOf(root, name), 'working.json');
 const originalFile = (root: string, name: string) => join(dirOf(root, name), 'original.json');
+const outputFile = (root: string, name: string) => join(dirOf(root, name), 'output');
 const headFile = (root: string, name: string) => join(dirOf(root, name), 'head');
 const readHead = (root: string, name: string) => readFileSync(headFile(root, name), 'utf8').trim();
 
@@ -143,6 +144,15 @@ export function startWorkspace(root: string, name: string, design: ViolinFamilyR
     writeAtomic(headFile(root, name), ORIGINAL);
     setCurrent(root, name);
   });
+}
+
+// the folder the caller last named for this workspace's files, in full, or null before they name one
+export function readOutputDir(root: string, name: string): string | null {
+  return existsSync(outputFile(root, name)) ? readFileSync(outputFile(root, name), 'utf8') : null;
+}
+
+export function rememberOutputDir(root: string, name: string, dir: string): void {
+  writeAtomic(outputFile(root, name), dir);
 }
 
 export function useWorkspace(root: string, name: string): void {

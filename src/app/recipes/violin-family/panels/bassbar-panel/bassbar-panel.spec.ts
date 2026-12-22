@@ -42,6 +42,18 @@ describe('the bass bar', () => {
     expect(solveBassBar(p)!.failures).toEqual([]);
   });
 
+  it('waits for the f-holes it is placed off', () => {
+    const p = seeded();
+    const { fHoles, bassBar } = p;
+    delete p.fHoles;
+    delete p.bassBar;
+    BassBarPanel.seed(p);
+    expect(p.bassBar).toBeUndefined();
+    p.fHoles = fHoles;
+    BassBarPanel.seed(p);
+    expect(p.bassBar).toEqual(bassBar);
+  });
+
   it('never writes to the params', () => {
     const p = seeded();
     const snapshot = JSON.stringify(p);
