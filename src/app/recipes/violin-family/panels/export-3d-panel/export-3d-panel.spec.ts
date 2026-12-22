@@ -88,15 +88,27 @@ describe('the plate as shell elements', () => {
     expect(back.web).toEqual([]);
   });
 
-  it('stands every plate node half its thickness in from the outside, square to it', () => {
+  it('stands every corner node half its thickness in from the outside, square to it, and every midside node halfway between its edge\'s ends in plan', () => {
     const surface = solveCrossArching(p)!.back!;
-    for (let n = 0; n < back.nodes.length; n += 37) {
+    for (let n = 0; n < back.corners; n += 7) {
       const at = back.plan[n], mid = back.nodes[n], normal = back.normals[n];
       const z = surfaceZAt(surface, at.x, at.y, rowAt(surface, at.y)) ?? 0;
       const off = { x: at.x - mid.x, y: at.y - mid.y, z: z - mid.z };
       expect(Math.hypot(off.x, off.y, off.z)).toBeCloseTo(back.thickness[n] / 2, 9);
       expect(off.x * normal.x + off.y * normal.y + off.z * normal.z).toBeCloseTo(back.thickness[n] / 2, 9);
     }
+    for (const tri of back.triangles) {
+      for (let k = 0; k < 3; k++) {
+        const [a, b, mid] = [tri[k], tri[(k + 1) % 3], tri[3 + k]].map(n => back.nodes[n]);
+        expect(mid.x).toBeCloseTo((a.x + b.x) / 2, 9);
+        expect(mid.y).toBeCloseTo((a.y + b.y) / 2, 9);
+      }
+    }
+  });
+
+  // a fine mesh stands midside nodes on the channel's wall, where the plate is steepest
+  it.each([['top', 3.5], ['top', 4], ['back', 4]] as const)('folds no element of the %s over at an element size of %s', (plate, size) => {
+    expect(solvedFem(p, { plate, step: size, bar: true })!.failures).toEqual([]);
   });
 
   it('hangs the bar from the plate\'s own nodes, plumb, down to its underside', () => {

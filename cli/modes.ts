@@ -55,7 +55,9 @@ function runCcx(deck: string): { dat: string; frd: string; warnings: string[] } 
   let dir = mkdtempSync(join(tmpdir(), 'cremona-ccx-'));
   try {
     writeFileSync(join(dir, 'part.inp'), deck);
-    let ran = spawnSync('ccx', ['part'], { cwd: dir, encoding: 'utf8', maxBuffer: Infinity });
+    // on more than one thread CalculiX can find other modes from one run to the next, and says nothing
+    let env = { ...process.env, OMP_NUM_THREADS: '1' };
+    let ran = spawnSync('ccx', ['part'], { cwd: dir, encoding: 'utf8', maxBuffer: Infinity, env });
     if (ran.error || ran.status !== 0) throw new CliError('ccxFailed', { reason: readNotes(ran.stdout ?? '', 'ERROR')[0] ?? `it stopped with ${ran.signal ?? `status ${ran.status}`}` });
     return { dat: readFileSync(join(dir, 'part.dat'), 'utf8'), frd: readFileSync(join(dir, 'part.frd'), 'latin1'), warnings: readNotes(ran.stdout, 'WARNING') };
   } finally {
@@ -263,19 +265,21 @@ export function writeModes(design: ViolinFamilyRecipe, o: ModesOptions, out: Out
   let { dat, frd, warnings } = runCcx(deck(design.fileName.trim() || 'violin-family').replace('\n*NODE FILE\n', '\n*NODE FILE, OUTPUT=2D\n'));
   let frequencies = readFrequencies(dat);
   let shapes = readShapes(frd);
-  let rigid = frequencies.filter(hz => hz < RIGID_BELOW).length;
+  let whole = frequencies.filter(hz => hz < RIGID_BELOW).length;
   if (frequencies.length !== o.modes + RIGID_COUNT || shapes.length !== frequencies.length) throw new CliError('ccxFailed', { reason: `it found ${frequencies.length} modes of the ${o.modes + RIGID_COUNT} asked for` });
-  if (rigid !== RIGID_COUNT) throw new CliError('ccxFailed', { reason: `the part moves whole in ${rigid} ways, not ${RIGID_COUNT}` });
+  if (whole !== RIGID_COUNT) throw new CliError('ccxFailed', { reason: `the part moves whole in ${whole} ways, not ${RIGID_COUNT}` });
 
   let { points, readings, parts } = surveyPart(p, o.part, mesh);
-  let modes: Mode[] = frequencies.slice(RIGID_COUNT).map((hz, k) => {
-    let moved = shapes[k + RIGID_COUNT];
+  let all: Mode[] = frequencies.map((hz, k) => {
+    let moved = shapes[k];
     let along = (reading: Reading, axis: number) => Number((readAt(reading, n => moved.get(n + 1)![axis]) / ROOT_KG_PER_TONNE).toPrecision(5));
-    return { hz, shape: readings.map(r => (square ? along(r, 2) : [along(r, 0), along(r, 1), along(r, 2)])) };
+    return { hz: k < RIGID_COUNT ? 0 : hz, shape: readings.map(r => (square ? along(r, 2) : [along(r, 0), along(r, 1), along(r, 2)])) };
   });
+  // held nowhere, the part also answers a push by moving whole, so its response needs these six too
+  let rigid = all.slice(0, RIGID_COUNT), modes = all.slice(RIGID_COUNT);
   // the pictures a design is traced over say nothing here, and can outweigh the rest
   let { referenceImages: _, ...drawn } = design;
-  let result = { ...about, ccx, options: o, paramsHash: hashParams(p), warnings, parts, points: points.map(q => q.map(v => Number(v.toFixed(3)))), modes, design: drawn };
+  let result = { ...about, ccx, options: o, paramsHash: hashParams(p), warnings, parts, points: points.map(q => q.map(v => Number(v.toFixed(3)))), rigid, modes, design: drawn };
   let texts: [string, string][] = [[`${name}.json`, JSON.stringify(result)]];
   if (square) texts.push([`${name}.svg`, buildShapesSvg(design, o, points, modes, POINT_SPACING)]);
   let [file, picture] = writeOutput(out, texts);

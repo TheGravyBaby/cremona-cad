@@ -1508,21 +1508,23 @@ export interface RowSampledField<R> {
 // a height field's surface carried in square to itself by a depth read where it's carried from, as
 // a shell's inside stands under its outside: the inside's height over (x, y), or null off the field.
 // The carried point lands beside the one it left, so the start is walked back by each miss; on the
-// slopes of a carved plate the miss is under a millimetre and a few steps settle it
-export function normalOffsetZAt(zAt: (x: number, y: number) => number | null, depthAt: (x: number, y: number) => number, x: number, y: number, h = 0.25, tolerance = 1e-3, maxSteps = 8): number | null {
-  let ux = x, uy = y, innerZ: number | null = null;
+// slopes of a carved plate the miss is under a millimetre and a few steps settle it. `normal` and
+// `depth` are the surface's where the start came to rest
+export function normalOffsetAt(zAt: (x: number, y: number) => number | null, depthAt: (x: number, y: number) => number, x: number, y: number, h = 0.25, tolerance = 1e-3, maxSteps = 8): { z: number; normal: Vec3; depth: number } | null {
+  let ux = x, uy = y, inner: { z: number; normal: Vec3; depth: number } | null = null;
   for (let step = 0; step < maxSteps; step++) {
     let z = zAt(ux, uy);
     if (z === null) return null;
-    let n = heightFieldNormalAt(zAt, ux, uy, z, h);
-    let carried = stepAlong3({ x: ux, y: uy, z }, n, -depthAt(ux, uy));
+    let normal = heightFieldNormalAt(zAt, ux, uy, z, h);
+    let depth = depthAt(ux, uy);
+    let carried = stepAlong3({ x: ux, y: uy, z }, normal, -depth);
     let missX = carried.x - x, missY = carried.y - y;
-    innerZ = carried.z;
+    inner = { z: carried.z, normal, depth };
     if (Math.hypot(missX, missY) < tolerance) break;
     ux -= missX;
     uy -= missY;
   }
-  return innerZ;
+  return inner;
 }
 
 // the unit normal, pointing up, by central differences; one-sided where a neighbour falls off the

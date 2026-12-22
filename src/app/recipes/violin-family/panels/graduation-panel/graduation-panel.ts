@@ -4,7 +4,7 @@ import { clipPolygonToHalfPlane, flipPointAboutY, pointInPolygon, segmentArcInte
 import { filletRightAngleCorner } from '../../../../helpers/math/draftMath';
 import { pathFromPolygon, pathFromPolyline, pathFromRect, samplePathToPolyline, translatePath } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, closestPointToPolylineIndexed, distPointToPolylineIndexed, minCostAssignment, pointAtPolylineLength, polylineCumulativeLengths, Reading, thinPlateSplineFitter } from '../../../../helpers/math/vibeMath';
-import { differenceFromManyPaths, fieldBands, flattenPath, intersectionFromTwoPaths, mirroredLoop, normalOffsetZAt } from '../../../../helpers/math/pathVibes';
+import { differenceFromManyPaths, fieldBands, flattenPath, intersectionFromTwoPaths, mirroredLoop, normalOffsetAt } from '../../../../helpers/math/pathVibes';
 import { renderFilledPath, renderPath, renderPointHalo, renderSolveFailures, renderText } from '../../../../helpers/renderFuncs';
 import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
 import { stepAmountForKey } from '../../../../helpers/stepSize';
@@ -844,10 +844,10 @@ export function calcLevelBridges(points: GraduationPoint[], holes: Pt[][], holeT
 export function innerSurfaceZAt(surface: PlateSurface, field: ThicknessField, x: number, y: number): number | null {
   // a row is the slow part of a surface read, and the slopes read three points on each
   let rows = new Map<number, SurfaceRow>();
-  return normalOffsetZAt((u, v) => {
+  return normalOffsetAt((u, v) => {
     let row = rows.get(v) ?? rows.set(v, rowAt(surface, v)).get(v)!;
     return surfaceZAt(surface, u, v, row);
-  }, field.at, x, y);
+  }, field.at, x, y)?.z ?? null;
 }
 
 // the land: the flat outside the boundary, left uncarved, so its thickness is whatever the outer

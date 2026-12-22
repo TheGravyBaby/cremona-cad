@@ -514,7 +514,8 @@ export interface WoodConstants {
 
 // one plate as shell elements. A node stands on the plate's mid-surface: `plan` is where it was
 // read on the outside, `nodes` that point carried in square to the outside by half the `thickness`
-// read there, along `normals`. The corner nodes come first, `corners` of them. `triangles` are the
+// read there, along `normals`. A midside node then slides to halfway between its edge's ends, and its
+// normal is the mean of theirs. The corner nodes come first, `corners` of them. `triangles` are the
 // plate's, six nodes each as an S6 takes them; `web` is the bass bar's, a row of eight-node
 // quadrilaterals standing on the bar's centreline and hanging to its underside, sharing the plate's
 // nodes along their upper edge. The volumes are in mm³: the bar's as it is carved, and the web's as

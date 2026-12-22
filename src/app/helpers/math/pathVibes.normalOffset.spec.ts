@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { normalOffsetZAt } from './pathVibes';
+import { normalOffsetAt } from './pathVibes';
 
 describe('a height field carried in along its normal', () => {
   it('moves a tilted plane square to itself, not straight down', () => {
     const tilt = 0.4, depth = 3;
     const plane = (x: number, _y: number) => Math.tan(tilt) * x;
     for (const [x, y] of [[0, 0], [12, -5], [-30, 40]]) {
-      expect(normalOffsetZAt(plane, () => depth, x, y)!).toBeCloseTo(plane(x, y) - depth / Math.cos(tilt), 6);
+      expect(normalOffsetAt(plane, () => depth, x, y)!.z).toBeCloseTo(plane(x, y) - depth / Math.cos(tilt), 6);
     }
   });
 
@@ -19,7 +19,7 @@ describe('a height field carried in along its normal', () => {
     };
     for (const [x, y] of [[0, 0], [30, 10], [-50, 60], [80, -20]]) {
       const inner = Math.sqrt((r - depth) ** 2 - x * x - y * y);
-      expect(normalOffsetZAt(dome, () => depth, x, y)!).toBeCloseTo(inner, 3);
+      expect(normalOffsetAt(dome, () => depth, x, y)!.z).toBeCloseTo(inner, 3);
     }
   });
 
@@ -28,7 +28,7 @@ describe('a height field carried in along its normal', () => {
     const plane = (x: number, _y: number) => Math.tan(tilt) * x;
     // a depth that grows across the slope: read at the landing point it would come out thinner
     const depthAt = (x: number, _y: number) => 2 + 0.05 * x;
-    const z = normalOffsetZAt(plane, depthAt, 10, 0)!;
+    const z = normalOffsetAt(plane, depthAt, 10, 0)!.z;
     const n = { x: -Math.sin(tilt), z: Math.cos(tilt) };
     // the outer point it came from: the one whose own depth, carried along the normal, lands on x = 10
     let u = 10;
@@ -38,6 +38,6 @@ describe('a height field carried in along its normal', () => {
 
   it('is nothing off the field', () => {
     const disc = (x: number, y: number) => (x * x + y * y < 100 ? 0 : null);
-    expect(normalOffsetZAt(disc, () => 1, 20, 0)).toBeNull();
+    expect(normalOffsetAt(disc, () => 1, 20, 0)).toBeNull();
   });
 });

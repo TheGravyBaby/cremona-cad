@@ -218,6 +218,7 @@ cremona modes top --modes 20 --name bar-out
 | Name | What it is |
 |---|---|
 | `modes` | Each mode's frequency, `hz`, and its `shape`: how each point moves. A shape lists its values in the order of `points`. |
+| `rigid` | The six ways the part moves whole, without bending, written like `modes` with an `hz` of 0. They aren't counted in `--modes`. |
 | `points` | Where the points are, in millimetres. |
 | `parts` | For the neck, how many of the points are on the neck and how many on the fingerboard, in that order. |
 | `options` | The part, the step, the number of modes, and whether the bass bar was on. |
@@ -236,7 +237,7 @@ The points are the same whatever the step. On the plates and the neck they chang
 
 Two shapes `a` and `b` are alike when `(a·b)² / ((a·a)(b·b))` is close to 1. Where a movement is three numbers, run them all together into one list first. A shape's sign means nothing: a mode moves both ways.
 
-The shapes are scaled to the part's mass, in kg^-½, so they also give its response. Push at one point and listen at another, and the velocity for each newton at a frequency ω (in radians a second) is the sum over the modes of `iω · a · b / (ωₙ² − ω² + iω·ωₙ/Q)`, in metres a second. Here `a` and `b` are the mode's values at the two points, ωₙ is its own frequency and Q is the damping, which you choose. Ask for modes well above the highest frequency you care about, as those above it still count.
+The shapes are scaled to the part's mass, in kg^-½, so they also give its response. Push at one point and listen at another, and the velocity for each newton at a frequency ω (in radians a second) is the sum over `rigid` and `modes` together of `iω · a · b / (ωₙ² − ω² + iω·ωₙ/Q)`, in metres a second. Here `a` and `b` are the mode's values at the two points, ωₙ is its own frequency and Q is the damping, which you choose. Don't leave out `rigid`: the part is held nowhere, so a push also moves it whole, and without those six the answer can be several times out. Ask for modes well above the highest frequency you care about, as those above it still count.
 
 ## Working on several instruments
 

@@ -1,7 +1,7 @@
 import { Component, Input, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
-import { angleFromCenter, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointAtDistanceToward, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
+import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, isShellFolded, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
+import { angleFromCenter, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointAtDistanceToward, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, unitVec3, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { distPointToPolyline, makeMonotoneSpline, pointAtPolylineLength, polylineCumulativeLengths, polylineSlice, projectOntoPolyline } from '../../../../helpers/math/vibeMath';
 import { applyMatrix, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { flattenPath, heightFieldNormalAt } from '../../../../helpers/math/pathVibes';
@@ -32,7 +32,7 @@ import { calcPegboxCavity, calcScrollPathWidths, calcScrollWidthStations, pegbox
 import { defineFingerboardInPlan, fingerboardRadiusAt, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { fingerboardSurfaceZAt, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { plateZAt } from '../export-panel/export-panel';
-import { blockOffRibs, drawFirst, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
+import { blockOffRibs, drawFirst, elementFolded, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The instrument as files in three dimensions: solids for a CNC or a printer, and, on localhost once
 // the plates are graduated, meshes for finite element analysis, each with a CalculiX deck asking for
@@ -548,11 +548,12 @@ function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: G
       return surfaceZAt(surface, x, y, row);
     };
     let edge = p.arching![plate].thickness;
+    let isPlumb = (n: number): boolean => s.seat[n] < -1 || s.seat[n] >= 0;
     mesh.nodes.forEach((q, n) => {
       // a node on the outline can read as just off the plate, where the land is level
       let z = zAt(q.x, q.y) ?? 0;
       s.plan.push(q);
-      if (s.seat[n] < -1 || s.seat[n] >= 0) {
+      if (isPlumb(n)) {
         // out at the edge the inside is the flat gluing face, an edge thickness under the outside's
         // edge, whatever the channel does above: the node stays plumb, over its seat if it has one
         s.normals.push({ x: 0, y: 0, z: 1 });
@@ -566,6 +567,21 @@ function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: G
       s.thickness.push(thickness);
       s.nodes.push(stepAlong3(new Pt3D(q.x, q.y, z), normal, -thickness / 2));
     });
+    // the channel's wall is narrower than an element, so a midside node can stand on it with both its
+    // edge's ends on the level, and leaning in alone it would fold the element. It slides along the
+    // plate's slope to halfway between the ends, and leans as they do between them
+    let slid = new Set<number>();
+    for (let tri of mesh.triangles) {
+      for (let k = 0; k < 3; k++) {
+        let mid = tri[3 + k], a = tri[k], b = tri[(k + 1) % 3];
+        if (isPlumb(mid) || slid.has(mid)) continue;
+        slid.add(mid);
+        let from = s.nodes[mid], slope = s.normals[mid];
+        let x = (s.nodes[a].x + s.nodes[b].x) / 2, y = (s.nodes[a].y + s.nodes[b].y) / 2;
+        s.nodes[mid] = new Pt3D(x, y, from.z + (slope.x * (from.x - x) + slope.y * (from.y - y)) / slope.z);
+        s.normals[mid] = unitVec3({ x: s.normals[a].x + s.normals[b].x, y: s.normals[a].y + s.normals[b].y, z: s.normals[a].z + s.normals[b].z });
+      }
+    }
     s.corners = mesh.corners;
     s.triangles = mesh.triangles;
     s.minAngle = mesh.minAngle;
@@ -579,6 +595,12 @@ function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: G
     if (mesh.lost.length) {
       let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
       miss.segments = mesh.lost;
+      return miss;
+    }
+    let folded = mesh.triangles.filter(tri => isShellFolded(tri, s.nodes, s.normals, s.thickness));
+    if (folded.length) {
+      let miss = buildMiss(elementFolded(s.plan[folded[0][0]]), ['mesh']);
+      miss.segments = folded.flatMap(([a, b, c]) => [[a, b], [b, c], [c, a]].map(([u, v]): [Pt, Pt] => [s.plan[u], s.plan[v]]));
       return miss;
     }
     return null;

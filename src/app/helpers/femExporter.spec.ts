@@ -1,12 +1,32 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildCalculixDeck, buildEdgeBand, buildTriangleMesh, FemDeck } from './femExporter';
+import { buildCalculixDeck, buildEdgeBand, buildTriangleMesh, FemDeck, isShellFolded } from './femExporter';
 import { Pt } from '../models/types';
 
 const square = (half: number, cx = 0, cy = 0): Pt[] => [
   new Pt(cx - half, cy - half), new Pt(cx + half, cy - half), new Pt(cx + half, cy + half), new Pt(cx - half, cy + half),
 ];
 const area = (a: Pt, b: Pt, c: Pt): number => ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+
+describe('a shell triangle', () => {
+  const corners = [{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }, { x: 0, y: 4, z: 0 }];
+  const flat = [...corners, { x: 2, y: 0, z: 0 }, { x: 2, y: 2, z: 0 }, { x: 0, y: 2, z: 0 }];
+  const up = flat.map(() => ({ x: 0, y: 0, z: 1 }));
+  const thick = flat.map(() => 3);
+  const tri = [0, 1, 2, 3, 4, 5];
+
+  it('is sound flat, and folded with its corners the wrong way round or a midside node carried across it', () => {
+    expect(isShellFolded(tri, flat, up, thick)).toBe(false);
+    expect(isShellFolded([0, 2, 1, 5, 4, 3], flat, up, thick)).toBe(true);
+    expect(isShellFolded(tri, flat.map((q, i) => (i === 4 ? { ...q, x: 0.3, y: 0.3 } : q)), up, thick)).toBe(true);
+  });
+
+  it('is folded where its normals cross within the thickness', () => {
+    const inward = flat.map(q => ({ x: 4 / 3 - q.x, y: 0, z: 1 }));
+    expect(isShellFolded(tri, flat, inward, thick)).toBe(true);
+    expect(isShellFolded(tri, flat, inward, thick.map(() => 0.5))).toBe(false);
+  });
+});
 
 describe('the triangle mesh', () => {
   const outer = square(50);

@@ -131,7 +131,7 @@ describe('a command that can\'t solve', () => {
 const noCcx = !!spawnSync('ccx', ['-v']).error;
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 describe.skipIf(noCcx)('a solved plate', () => {
-  interface Result { points: [number, number][]; modes: { hz: number; shape: number[] }[]; design: unknown; paramsHash: string }
+  interface Result { points: [number, number][]; rigid: { hz: number; shape: number[] }[]; modes: { hz: number; shape: number[] }[]; design: unknown; paramsHash: string }
   const dir = temp();
   const solve = (name: string, step: string): Result => {
     writeModes(design, options('back', { step, modes: '6' }), { dir, name, force: false }, {});
@@ -157,15 +157,28 @@ describe.skipIf(noCcx)('a solved plate', () => {
     });
   });
 
-  it('scales each shape so that the plate\'s own mass moving in it comes to one kilogram', () => {
-    // the plate's mass shared over the points by the wood under each. What it moves along itself is
-    // left out of the file, so the sum falls a little short
+  // the plate's mass shared over the points by the wood under each, kg
+  const calcShares = (): number[] => {
     const mesh = solvedFem(p, { plate: 'back', step: 9, bar: false })!;
     const wood = coarse.points.map(([x, y]) => calcReading(mesh, { x, y }).reduce((sum, [node, weight]) => sum + weight * mesh.thickness[node], 0));
     const kg = mesh.plateVolume * 1e-9 * calcWood(p, 'back').density;
     const total = wood.reduce((sum, t) => sum + t, 0);
+    return wood.map(t => kg * t / total);
+  };
+
+  it('keeps the six ways the plate moves whole, which together carry it as its own mass', () => {
+    expect(fine.rigid.map(m => m.hz)).toEqual([0, 0, 0, 0, 0, 0]);
+    const shares = calcShares();
+    // every point pushed by its own weight lifts the plate evenly: each point moves by one
+    const pushed = fine.rigid.map(m => dot(m.shape, shares));
+    fine.points.forEach((q, i) => expect(Math.abs(fine.rigid.reduce((sum, m, k) => sum + m.shape[i] * pushed[k], 0) - 1), `point ${q}`).toBeLessThan(0.05));
+  });
+
+  it('scales each shape so that the plate\'s own mass moving in it comes to one kilogram', () => {
+    // what it moves along itself is left out of the file, so the sum falls a little short
+    const shares = calcShares();
     for (const [i, m] of fine.modes.entries()) {
-      const moving = kg * m.shape.reduce((sum, v, k) => sum + v * v * wood[k], 0) / total;
+      const moving = m.shape.reduce((sum, v, k) => sum + v * v * shares[k], 0);
       expect(moving, `mode ${i + 1}`).toBeGreaterThan(0.85);
       expect(moving, `mode ${i + 1}`).toBeLessThan(1.05);
     }

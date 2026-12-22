@@ -4,7 +4,7 @@
 
 import { Delaunay } from 'd3';
 import { Pt, Pt3D, Vec3 } from '../models/types';
-import { pointInPolygon, signedPolygonArea } from './math/simpleGeometry';
+import { cross3, dot3, pointInPolygon, signedPolygonArea, stepAlong3 } from './math/simpleGeometry';
 import { buildPolylineIndex, distPointToPolylineIndexed, pointAtPolylineLength, polylineCumulativeLengths } from './math/vibeMath';
 
 // six-node triangles over a region in plan. The corner nodes come first, `corners` of them, then one
@@ -152,6 +152,33 @@ export function addMidsides(nodes: Pt[], corners: number[][]): { triangles: numb
     return [a, b, c, ...mids];
   });
   return { triangles, midsides };
+}
+
+// where a solver reads a six-node shell triangle, as shares of its second and third corners, and how
+// far through the thickness, from the middle at 0 to the faces at 1 and -1
+const READ_IN_PLANE = [[1 / 6, 1 / 6], [2 / 3, 1 / 6], [1 / 6, 2 / 3]];
+const READ_THROUGH = [-Math.sqrt(0.6), 0, Math.sqrt(0.6)];
+
+// whether a six-node shell triangle, given its thickness along its nodes' normals, is inside out
+// anywhere a solver reads it; CalculiX stops on one that is
+export function isShellFolded(tri: number[], nodes: Vec3[], normals: Vec3[], thickness: number[]): boolean {
+  return READ_IN_PLANE.some(([u, v]) => {
+    let w = 1 - u - v;
+    let shape = [w * (2 * w - 1), u * (2 * u - 1), v * (2 * v - 1), 4 * w * u, 4 * u * v, 4 * v * w];
+    let alongU = [1 - 4 * w, 4 * u - 1, 0, 4 * (w - u), 4 * v, -4 * v];
+    let alongV = [1 - 4 * w, 0, 4 * v - 1, -4 * u, 4 * u, 4 * (w - v)];
+    return READ_THROUGH.some(through => {
+      let du = { x: 0, y: 0, z: 0 }, dv = { x: 0, y: 0, z: 0 }, up = { x: 0, y: 0, z: 0 };
+      tri.forEach((n, k) => {
+        let half = thickness[n] / 2;
+        let at = stepAlong3(nodes[n], normals[n], through * half);
+        du = stepAlong3(du, at, alongU[k]);
+        dv = stepAlong3(dv, at, alongV[k]);
+        up = stepAlong3(up, normals[n], half * shape[k]);
+      });
+      return dot3(cross3(du, dv), up) <= 0;
+    });
+  });
 }
 
 // the band between a closed chain of nodes that already stand and the outline round them: the
@@ -341,7 +368,11 @@ export function buildCalculixDeck(deck: FemDeck): string {
     out.push('*NODAL THICKNESS');
     for (let n of [...nodal].sort((a, b) => a - b)) out.push(`${n + 1}, ${num(deck.thickness[n])}`);
   }
-  if (normals.length) out.push('*NORMAL', ...normals);
+  if (normals.length) {
+    out.push('*NORMAL');
+    // a fine mesh has more of these than one call takes arguments
+    for (let line of normals) out.push(line);
+  }
 
   for (let o of deck.orientations) {
     out.push(`*ORIENTATION, NAME=${o.name}, SYSTEM=RECTANGULAR`);

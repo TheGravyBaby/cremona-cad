@@ -170,6 +170,10 @@ export function leftOutOfMesh(section: string, part: string): string {
   return `${section}: the ${part} isn't drawn, so it is left out of the mesh.`;
 }
 
+export function elementFolded(at: { x: number; y: number }): string {
+  return `Mesh: an element folds over at x ${at.x.toFixed(0)}, y ${at.y.toFixed(0)}. Change the element size.`;
+}
+
 export function wrongBit(job: string, shape: string): string {
   return `Bit: ${job} needs a ${shape} bit.`;
 }
