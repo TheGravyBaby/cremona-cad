@@ -1,6 +1,7 @@
 // What a design holds and whether it draws: each stage's solve, its failures, and the readouts a
 // study reads first. Calls the panels' own solvers; computes nothing of its own but grams.
 
+import { Failure } from './change';
 import { ViolinFamilyParams, WoodPart } from '../src/app/recipes/violin-family/violin-family-types';
 import { solveMainBouts } from '../src/app/recipes/violin-family/panels/main-bouts-panel/main-bouts-panel';
 import { solveCorners } from '../src/app/recipes/violin-family/panels/corners-panel/corners-panel';
@@ -40,12 +41,6 @@ const STAGES: [string, keyof ViolinFamilyParams, (p: ViolinFamilyParams) => Stag
 ];
 
 const WEIGHED: WoodPart[] = ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'];
-
-export interface Failure {
-  stage: string;
-  message: string;
-  unsolved: string[];
-}
 
 export function inspectDesign(p: ViolinFamilyParams) {
   let stages: Record<string, { seeded: boolean; solves: boolean; failures: number }> = {};

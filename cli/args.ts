@@ -9,10 +9,10 @@ export interface Args {
 }
 
 // the one-letter forms, for typing
-const SHORT: Record<string, string> = { d: 'design', h: 'help', o: 'out', w: 'workspace' };
+const SHORT: Record<string, string> = { d: 'design', h: 'help', w: 'workspace' };
 
 // flags that are on or off, never given a value
-const SWITCHES = new Set(['json', 'table', 'help', 'version']);
+const SWITCHES = new Set(['json', 'table', 'help', 'version', 'force']);
 
 export function parseArgs(argv: string[]): Args {
   let positional: string[] = [];

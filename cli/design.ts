@@ -2,7 +2,7 @@
 // bench order. Also the provenance every reply carries, and param paths.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ErrorCode } from './messages';
@@ -62,7 +62,14 @@ export function loadDesign(source: string): ViolinFamilyRecipe {
   return d;
 }
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+// the folder holding package.json, found upward: the bundle sits in dist/cli, the source in cli
+export function findRepoRoot(): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(resolve(dir, 'package.json')) && dirname(dir) !== dir) dir = dirname(dir);
+  return dir;
+}
+
+const repoRoot = findRepoRoot();
 
 export function calcProvenance(): { version: string; commit: string | null } {
   let commit: string | null = null;
@@ -95,6 +102,6 @@ export function valueAtPath(root: unknown, path: string): unknown {
   return at;
 }
 
-function formatPath(keys: (string | number)[]): string {
+export function formatPath(keys: (string | number)[]): string {
   return keys.map((k, i) => (typeof k === 'number' ? `[${k}]` : i ? `.${k}` : k)).join('');
 }

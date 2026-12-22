@@ -23,12 +23,61 @@ export const HELP = {
   usage: 'cremona <command> [<options>]',
   headings: { usage: 'Usage', commands: 'Commands', options: 'Options' },
   commands: {
+    new: {
+      usage: 'new <name>',
+      summary: 'Start a workspace on the blank instrument, seeded at every stage, and make it current.',
+    },
+    open: {
+      usage: 'open <file> [<name>]',
+      summary: 'Start a workspace on a saved design, named after the file unless you give a name, and make it current.',
+    },
+    use: {
+      usage: 'use [<name>]',
+      summary: 'Make another workspace current. With no name, list the workspaces.',
+    },
+    status: {
+      usage: 'status',
+      summary: 'The workspace, the snapshot checked out, whether the working design differs from it, and its failures.',
+    },
+    snapshot: {
+      usage: 'snapshot <name>',
+      summary: 'Save the working design under a name, and check that snapshot out.',
+    },
+    checkout: {
+      usage: 'checkout <name>',
+      summary: 'Make a snapshot, or `original`, the working design. Changes made since the last checkout are replaced.',
+    },
+    snapshots: {
+      usage: 'snapshots',
+      summary: 'The snapshots of the workspace, oldest first, each with how many paths differ from the original.',
+    },
+    set: {
+      usage: 'set <path>=<value> [<path>=<value> ...]',
+      summary:
+        'Change the working design. A value is read as JSON when it parses, and as a string otherwise, so `arching.top.long.height=15` is a number and `\'"15"\'` a string. All the paths are one step for `undo`. The reply lists each old and new value, and the failures raised and cleared.',
+    },
+    diff: {
+      usage: 'diff [<a>] [<b>]',
+      summary: 'The paths that differ between two designs, each `original`, `working` or a snapshot. One name is compared with the working design, and none compares the original with it.',
+    },
+    undo: {
+      usage: 'undo',
+      summary: 'Put the working design back as it was before the last `set` or `checkout`, and list the paths that changed.',
+    },
+    log: {
+      usage: 'log',
+      summary: 'The commands that changed the workspace, in order.',
+    },
+    save: {
+      usage: 'save <file> [--force]',
+      summary: 'Write the working design as a saved file the app opens. It refuses to replace a file unless you add `--force`.',
+    },
     inspect: {
-      usage: 'inspect -d <file|blank>',
+      usage: 'inspect [-d <file|blank>]',
       summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts.',
     },
     get: {
-      usage: 'get <path> -d <file|blank>',
+      usage: 'get <path> [-d <file|blank>]',
       summary: 'The value at a param path, such as `arching.top.long` or `arching.top.cross.stations[0].d`. In zsh, quote a path with brackets.',
     },
     help: {
@@ -37,7 +86,10 @@ export const HELP = {
     },
   },
   options: {
-    '-d, --design <file|blank>': 'A saved design, or `blank` for the default instrument seeded at every stage.',
+    '-d, --design <file|blank>': 'Act on a saved design, or on `blank`, the default instrument seeded at every stage, with no workspace.',
+    '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
+    '--out <dir>': 'Keep workspaces and results in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
+    '--force': 'Replace a file that already exists.',
     '--table': 'Print for people. What a terminal gets unless it asks for `--json`.',
     '--json': "Print JSON, for a program. What a pipe or an agent's shell gets unless it asks for `--table`.",
     '-h, --help': "This list, or one command's help with `cremona help <command>`.",
@@ -52,6 +104,25 @@ type Detail = Record<string, any>;
 export const ERRORS = {
   unknownCommand: (d: Detail) => `There is no command \`${d['command']}\`. \`cremona --help\` lists them.`,
   needsDesign: () => 'Name a design with `-d <file|blank>`.',
+  needsName: () => 'Name it, as in `cremona new newFiddle`.',
+  needsFile: () => 'Name a design file, such as `strad.json`.',
+  badName: (d: Detail) =>
+    `\`${d['name']}\` can't name a workspace or a snapshot. Use letters, digits, dots, dashes and underscores, start with a letter or a digit, and avoid \`original\` and \`working\`.`,
+  workspaceExists: (d: Detail) => `There is already a workspace \`${d['workspace']}\`. Pick another name, or switch to it with \`cremona use ${d['workspace']}\`.`,
+  noSuchWorkspace: (d: Detail) => `There is no workspace \`${d['workspace']}\`. \`cremona use\` lists them.`,
+  noWorkspace: () => 'No workspace is current. Start one with `cremona new <name>` or `cremona open <file>`, or name a design with `-d <file|blank>`.',
+  workspaceLocked: (d: Detail) =>
+    d['pid'] ? `Workspace \`${d['workspace']}\` is in use by process \`${d['pid']}\`. Wait for it to finish, or work in another workspace with \`-w\`.` : `Workspace \`${d['workspace']}\` is in use. Wait for it to finish, or work in another workspace with \`-w\`.`,
+  noSuchSnapshot: (d: Detail) => `Workspace \`${d['workspace']}\` has no snapshot \`${d['snapshot']}\`. \`cremona snapshots\` lists them.`,
+  snapshotExists: (d: Detail) => `Workspace \`${d['workspace']}\` already has a snapshot \`${d['snapshot']}\`. Pick another name.`,
+  fileExists: (d: Detail) => `\`${d['file']}\` already exists. Pick another name, or add \`--force\` to replace it.`,
+  cannotWriteFile: (d: Detail) => `Can't write \`${d['file']}\`. Check the folder is there.`,
+  needsAssignment: () => 'Name a path and a value, as in `cremona set arching.top.long.height=15`.',
+  badAssignment: (d: Detail) => `Can't read \`${d['word']}\` as a change. Write a param path, an \`=\` and a value, as in \`arching.top.long.height=15\`.`,
+  typeChange: (d: Detail) =>
+    `\`${d['path']}\` holds ${d['from']}, and the new value is ${d['to']}. A change can't turn one into the other. Write a ${d['from']}${d['from'] === 'string' ? ', in quotes' : ''}.`,
+  nothingToUndo: (d: Detail) => `Workspace \`${d['workspace']}\` has nothing to undo.`,
+  workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
   needsPath: () => 'Name a param path, such as `arching.top.long`.',
   cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
   notJson: (d: Detail) => `\`${d['design']}\` isn't JSON. Name a design saved from the app.`,
@@ -64,6 +135,18 @@ export const ERRORS = {
 export type ErrorCode = keyof typeof ERRORS;
 
 export const TABLE = {
+  workspace: (name: string, checkedOut: string, changed: boolean) =>
+    `workspace \`${name}\` on \`${checkedOut}\`, ${changed ? 'changed since' : 'unchanged'}`,
+  current: 'current',
+  noWorkspaces: 'No workspaces yet.',
+  noSnapshots: 'No snapshots yet.',
+  saved: (file: string) => `Saved \`${file}\`.`,
+  snapshotted: (name: string) => `Snapshot \`${name}\` saved.`,
+  between: (a: string, b: string) => `\`${a}\` against \`${b}\``,
+  differs: (n: number) => (n === 1 ? '1 path differs' : `${n} paths differ`),
+  raised: 'raised',
+  cleared: 'cleared',
+  discarded: 'The changes made since the last checkout were replaced.',
   notSeeded: 'not seeded',
   solves: 'draws',
   failures: (n: number) => (n === 1 ? '1 failure' : `${n} failures`),

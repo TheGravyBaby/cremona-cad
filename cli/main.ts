@@ -5,29 +5,132 @@
 // the panels carry Angular decorators; with the JIT compiler loaded they are declared, never built
 import '@angular/compiler';
 import { Args, parseArgs } from './args';
+import { basename } from 'node:path';
+import { applyAssignments, compareFailures, diffParams, parseAssignments } from './change';
 import { calcProvenance, CliError, loadDesign, valueAtPath } from './design';
+import {
+  checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readParams, readWorking, resolveWorkspace,
+  saveWorking, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
+} from './workspace';
+import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { inspectDesign } from './inspect';
 import { CommandName, ERRORS, HELP, TABLE, tagline } from './messages';
 import { ink, paint, paintHeader, paintJson, paintSyntax, plain } from './ink';
 
-function designFlag(args: Args): string {
-  let d = args.flags['design'];
-  if (typeof d !== 'string') throw new CliError('needsDesign');
-  return d;
+// what a command answers: JSON as it stands, or a table of the same
+type Reply = Record<string, unknown>;
+
+const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'snapshots', 'save', 'set', 'diff', 'undo', 'log']);
+
+// the workspace a command acts on, held for the length of the command
+function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Reply {
+  let name = resolveWorkspace(root, args.flags);
+  return withLock(root, name, () => act(name));
 }
 
-function run(args: Args): { reply: Record<string, unknown>; failed: boolean } {
+// the design a command reads: the file named with `-d`, or the working design of the workspace
+function onDesign(args: Args, root: string, read: (p: ViolinFamilyParams) => Reply): Reply {
+  let design = args.flags['design'];
+  if (design === undefined) return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), ...read(readWorking(root, name).params) }));
+  if (typeof design !== 'string') throw new CliError('needsDesign');
+  return { design, ...read(loadDesign(design).params) };
+}
+
+function begin(root: string, name: string, design: ViolinFamilyRecipe, args: Args): Reply {
+  startWorkspace(root, name, design, { command: args.command, args: args.positional });
+  return { ...describeWorkspace(root, name), ...inspectDesign(design.params) };
+}
+
+function run(args: Args): Reply {
+  let root = outRoot(args.flags);
+  let word = args.positional[0];
+  if (ON_WORKSPACE.has(args.command ?? '') && args.flags['design'] !== undefined) throw new CliError('workspaceOnly', { command: args.command });
   switch (args.command) {
-    case 'inspect': {
-      let design = designFlag(args);
-      let result = inspectDesign(loadDesign(design).params);
-      return { reply: { design, ...result }, failed: result.failures.length > 0 };
+    case 'new': {
+      let name = checkName(word);
+      let design = loadDesign('blank');
+      design.fileName = name;
+      return begin(root, name, design, args);
     }
+    case 'open': {
+      if (!word) throw new CliError('needsFile');
+      let name = checkName(args.positional[1] ?? basename(word).replace(/\.json$/i, ''));
+      return begin(root, name, loadDesign(word), args);
+    }
+    case 'use': {
+      if (!word) return { workspaces: listWorkspaces(root) };
+      useWorkspace(root, word);
+      return { ...describeWorkspace(root, word) };
+    }
+    case 'status':
+      return onWorkspace(args, root, name => {
+        let state = describeWorkspace(root, name);
+        let differs = diffParams(readParams(root, name, state.checkedOut), readParams(root, name, WORKING)).length;
+        return { ...state, differs, failures: inspectDesign(readWorking(root, name).params).failures };
+      });
+    case 'snapshot': {
+      let snapshot = checkName(word);
+      return onWorkspace(args, root, name => {
+        snapshotWorking(root, name, snapshot);
+        logCommand(root, name, { command: 'snapshot', args: [snapshot] });
+        return { ...describeWorkspace(root, name), snapshot };
+      });
+    }
+    case 'checkout': {
+      if (!word) throw new CliError('needsName');
+      return onWorkspace(args, root, name => {
+        let before = readParams(root, name, WORKING);
+        let { discarded } = checkoutDesign(root, name, word);
+        let paths = diffParams(before, readParams(root, name, WORKING)).map(c => c.path);
+        logCommand(root, name, { command: 'checkout', args: [word], paths });
+        return { ...describeWorkspace(root, name), discarded, changes: diffParams(before, readParams(root, name, WORKING)) };
+      });
+    }
+    case 'snapshots':
+      return onWorkspace(args, root, name => ({
+        ...describeWorkspace(root, name),
+        snapshots: listSnapshots(root, name).map(s => ({ ...s, differs: diffParams(readParams(root, name, ORIGINAL), readParams(root, name, s.name)).length })),
+      }));
+    case 'set': {
+      let assignments = parseAssignments(args.positional);
+      return onWorkspace(args, root, name => {
+        let before = inspectDesign(readWorking(root, name).params).failures;
+        let design = readWorking(root, name);
+        let { params, changes } = applyAssignments(design.params, assignments);
+        design.params = params;
+        writeWorking(root, name, design);
+        let failures = inspectDesign(readWorking(root, name).params).failures;
+        logCommand(root, name, { command: 'set', args: args.positional, paths: changes.map(c => c.path) });
+        return { ...describeWorkspace(root, name), changes, ...compareFailures(before, failures), failures };
+      });
+    }
+    case 'diff':
+      return onWorkspace(args, root, name => {
+        let between = args.positional.length > 1 ? [args.positional[0], args.positional[1]] : [args.positional[0] ?? ORIGINAL, WORKING];
+        return { ...describeWorkspace(root, name), between, changes: diffParams(readParams(root, name, between[0]), readParams(root, name, between[1])) };
+      });
+    case 'undo':
+      return onWorkspace(args, root, name => {
+        let { before, after } = undoWorking(root, name);
+        let changes = diffParams(JSON.parse(before).params, JSON.parse(after).params);
+        logCommand(root, name, { command: 'undo', args: [], paths: changes.map(c => c.path) });
+        return { ...describeWorkspace(root, name), changes };
+      });
+    case 'log':
+      return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), log: readLog(root, name) }));
+    case 'save': {
+      if (!word) throw new CliError('needsFile');
+      return onWorkspace(args, root, name => {
+        let saved = saveWorking(root, name, word, args.flags['force'] === true);
+        logCommand(root, name, { command: 'save', args: [word] });
+        return { ...describeWorkspace(root, name), saved };
+      });
+    }
+    case 'inspect':
+      return onDesign(args, root, inspectDesign);
     case 'get': {
-      let path = args.positional[0];
-      if (!path) throw new CliError('needsPath');
-      let design = designFlag(args);
-      return { reply: { design, path, value: valueAtPath(loadDesign(design).params, path) }, failed: false };
+      if (!word) throw new CliError('needsPath');
+      return onDesign(args, root, p => ({ path: word, value: valueAtPath(p, word) }));
     }
     default:
       throw new CliError('unknownCommand', { command: args.command });
@@ -51,20 +154,36 @@ function printHelp(version: string, command: CommandName | undefined): void {
 }
 
 function printTable(reply: Record<string, any>): void {
-  if (!reply['stages']) {
-    console.log(paintJson(reply['value']));
-    return;
-  }
   let lines: string[] = [];
-  let width = Math.max(...Object.keys(reply['stages']).map(s => s.length)) + 2;
-  for (let [stage, s] of Object.entries<any>(reply['stages'])) {
-    let status = !s.seeded ? ink('dim', TABLE.notSeeded) : s.solves ? ink('ok', TABLE.solves) : ink('fail', TABLE.failures(s.failures));
-    lines.push(ink('path', stage.padEnd(width)) + status);
+  if (reply['workspace']) lines.push(paint(TABLE.workspace(reply['workspace'], reply['checkedOut'], reply['changed'])));
+  if (reply['discarded']) lines.push(TABLE.discarded);
+  if (reply['saved']) lines.push(paint(TABLE.saved(reply['saved'])));
+  if (reply['snapshot']) lines.push(paint(TABLE.snapshotted(reply['snapshot'])));
+  for (let [list, none] of [['workspaces', TABLE.noWorkspaces], ['snapshots', TABLE.noSnapshots]] as const) {
+    if (!reply[list]) continue;
+    if (!reply[list].length) lines.push(ink('dim', none));
+    for (let item of reply[list]) lines.push(`${item.current || item.checkedOut ? ink('ok', '*') : ' '} ${ink('path', item.name)}${item.differs === undefined ? '' : '  ' + paint(TABLE.differs(item.differs))}`);
   }
-  for (let f of reply['failures']) lines.push(`  ${ink('fail', '✗')} ${ink('path', f.stage)}  ${f.message}`);
+  if (reply['between']) lines.push(paint(TABLE.between(reply['between'][0], reply['between'][1])));
+  for (let c of reply['changes'] ?? []) lines.push(`  ${ink('path', c.path)}  ${paintJson(c.from)} ${ink('dim', '→')} ${paintJson(c.to)}`.replace(/\s*\n\s*/g, ' '));
+  for (let [list, role, label] of [['raised', 'fail', TABLE.raised], ['cleared', 'ok', TABLE.cleared]] as const) {
+    for (let f of reply[list] ?? []) lines.push(`  ${ink(role, label)} ${ink('path', f.stage)}  ${f.message}`);
+  }
+  for (let entry of reply['log'] ?? []) lines.push(`${ink('dim', entry.at)}  ${ink('command', entry.command)} ${(entry.args ?? []).join(' ')}`);
+  if (reply['differs'] !== undefined) lines.push(paint(TABLE.differs(reply['differs'])));
+  if ('value' in reply) lines.push(paintJson(reply['value']));
+  if (reply['stages']) {
+    let width = Math.max(...Object.keys(reply['stages']).map(s => s.length)) + 2;
+    for (let [stage, s] of Object.entries<any>(reply['stages'])) {
+      let status = !s.seeded ? ink('dim', TABLE.notSeeded) : s.solves ? ink('ok', TABLE.solves) : ink('fail', TABLE.failures(s.failures));
+      lines.push(ink('path', stage.padEnd(width)) + status);
+    }
+  }
+  let listed = new Set<string>((reply['raised'] ?? []).map((f: any) => f.stage + f.message));
+  for (let f of (reply['failures'] ?? []).filter((f: any) => !listed.has(f.stage + f.message))) lines.push(`  ${ink('fail', '✗')} ${ink('path', f.stage)}  ${f.message}`);
   let r = reply['readouts'];
   for (let side of ['top', 'back']) {
-    let a = r.arching?.[side];
+    let a = r?.arching?.[side];
     if (a) lines.push(paint(TABLE.plate(side, a.long.height, a.long.peak, r.graduation?.[side].points ?? 0, r.grams?.[side] ?? null)));
   }
   console.log(lines.join('\n'));
@@ -88,7 +207,8 @@ function main(): number {
     return 0;
   }
   try {
-    let { reply, failed } = run(args);
+    let reply = run(args);
+    let failed = Array.isArray(reply['failures']) && reply['failures'].length > 0;
     if (table) printTable(reply);
     else console.log(JSON.stringify({ cremona: provenance, ...reply }));
     return failed ? 1 : 0;
