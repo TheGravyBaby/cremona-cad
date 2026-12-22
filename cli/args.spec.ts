@@ -30,7 +30,7 @@ describe('the command line', () => {
       return null;
     };
     for (const typo of [['--workspce', 'one'], ['--workspce=one'], ['-z'], ['-wone'], ['--no-such']]) expect(code('undo', ...typo), typo.join(' ')).toBe('unknownFlag');
-    for (const bare of [['-w'], ['-w', '--json'], ['--workspace='], ['-d'], ['--out'], ['--no-workspace']]) expect(code('undo', ...bare), bare.join(' ')).toBe('flagNeedsValue');
+    for (const bare of [['-w'], ['-w', '--json'], ['--workspace='], ['-d'], ['--root'], ['--no-workspace']]) expect(code('undo', ...bare), bare.join(' ')).toBe('flagNeedsValue');
     for (const good of [['-w', 'one'], ['-w=one'], ['--workspace=one', '--json'], ['--no-json'], ['--force']]) expect(code('undo', ...good), good.join(' ')).toBe(null);
     expect(parseArgs(['undo', '-w=one']).flags['workspace']).toBe('one');
   });

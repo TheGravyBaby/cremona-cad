@@ -43,7 +43,9 @@ const STAGES: [string, keyof ViolinFamilyParams, (p: ViolinFamilyParams) => Stag
 
 const WEIGHED: WoodPart[] = ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'];
 
-export function inspectDesign(p: ViolinFamilyParams) {
+// everything but the grams, which cost more than every stage here. The readouts stay in: a param
+// they can't read is one `set` refuses
+export function inspectUnweighed(p: ViolinFamilyParams) {
   let stages: Record<string, { seeded: boolean; solves: boolean; failures: number }> = {};
   let failures: Failure[] = [];
   for (let [stage, key, solve] of STAGES) {
@@ -56,6 +58,11 @@ export function inspectDesign(p: ViolinFamilyParams) {
   return { stages, failures, readouts: calcReadouts(p) };
 }
 
+export function inspectDesign(p: ViolinFamilyParams) {
+  let unweighed = inspectUnweighed(p);
+  return { ...unweighed, readouts: { ...unweighed.readouts, grams: calcGrams(p) } };
+}
+
 function calcReadouts(p: ViolinFamilyParams) {
   let a = p.arching;
   let plate = (side: 'top' | 'back') => a && {
@@ -63,18 +70,18 @@ function calcReadouts(p: ViolinFamilyParams) {
     cross: { type: a[side].cross.type, stations: a[side].cross.stations.length },
     thickness: a[side].thickness,
   };
-  let grams: Partial<Record<WoodPart, number | null>> | null = null;
-  if (a) {
-    let volumes = solvedWoodVolumes(p);
-    grams = Object.fromEntries(WEIGHED.map(part => {
-      let v = volumes[part];
-      return [part, v === null ? null : Math.round(v * calcWood(p, part).density * 1e-5) / 10];
-    }));
-  }
   return {
     body: { height: p.body.height, width: p.body.width },
     arching: a ? { ribHeightLower: a.ribHeightLower, ribHeightUpper: a.ribHeightUpper, top: plate('top'), back: plate('back') } : null,
     graduation: p.graduation ? { top: calcReadingRange(p, 'top'), back: calcReadingRange(p, 'back') } : null,
-    grams,
   };
+}
+
+function calcGrams(p: ViolinFamilyParams): Partial<Record<WoodPart, number | null>> | null {
+  if (!p.arching) return null;
+  let volumes = solvedWoodVolumes(p);
+  return Object.fromEntries(WEIGHED.map(part => {
+    let v = volumes[part];
+    return [part, v === null ? null : Math.round(v * calcWood(p, part).density * 1e-5) / 10];
+  }));
 }

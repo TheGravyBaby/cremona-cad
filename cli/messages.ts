@@ -29,7 +29,7 @@ export const HELP = {
     },
     open: {
       usage: 'open <file> [<name>]',
-      summary: 'Start a workspace on a saved design, named after the file unless you give a name, and make it current.',
+      summary: 'Start a workspace on a saved design, named after the file unless you give a name, and make it current. A stage the file lacks starts at the app\'s defaults, and the reply names it.',
     },
     use: {
       usage: 'use [<name>]',
@@ -60,6 +60,11 @@ export const HELP = {
       usage: 'graduate <plate> <step> [<step> ...]',
       summary:
         'Lay out or change the readings of the `top` or `back`, step after step: `layout zones`, `layout grid <mm>`, `scale <k>`, `offset <mm>` and `zone <Name>=<mm>`, as in `graduate back layout zones scale 1.05`. A zone is named as the panel names it, such as `Island` or `Lower edge` for both its sides; quote a name with a space. A design with no graduation is seeded first, as opening the panel seeds it. The steps are one change for `undo`.',
+    },
+    mesh: {
+      usage: 'mesh <part> [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [-o <dir>]',
+      summary:
+        'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `violin`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the violin. The files go in `meshes/<workspace>/<snapshot>`, or in `-o <dir>`. A mesh with failures writes nothing.',
     },
     diff: {
       usage: 'diff [<a>] [<b>]',
@@ -93,7 +98,8 @@ export const HELP = {
   options: {
     '-d, --design <file|blank>': 'Act on a saved design, or on `blank`, the default instrument seeded at every stage, with no workspace.',
     '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
-    '--out <dir>': 'Keep workspaces and results in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
+    '--root <dir>': 'Keep workspaces and results in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
+    '-o, --output <dir>': 'Write what the command makes into this folder.',
     '--force': 'Replace a file that already exists.',
     '--table': 'Print for people. What a terminal gets unless it asks for `--json`.',
     '--json': "Print JSON, for a program. What a pipe or an agent's shell gets unless it asks for `--table`.",
@@ -141,6 +147,11 @@ export const ERRORS = {
   zoneNotLaid: (d: Detail) => `No reading on the ${d['plate']} sits on the zone \`${d['zone']}\`. Lay the zones out first, with \`layout zones\`.`,
   thicknessNotPositive: (d: Detail) => `\`${d['step']}\` would leave a reading on the ${d['plate']} at zero or less. Use a smaller change.`,
   cannotGraduate: () => 'This design has no plate contour to graduate. Draw it in the app first.',
+  needsPart: () => 'Name a part, as in `cremona mesh top`. The parts are `top`, `back`, `garland`, `neck` and `violin`.',
+  noSuchPart: (d: Detail) => `There is no part \`${d['part']}\`. The parts are \`top\`, \`back\`, \`garland\`, \`neck\` and \`violin\`.`,
+  badOption: (d: Detail) => `\`${d['flag']}\` can't take \`${d['value']}\`. Give a number above zero${d['flag'] === '--modes' ? ', a whole one' : ''}.`,
+  needsGraduation: () => 'This design has no graduation, and a mesh takes its thickness from the readings. Lay them out with `cremona graduate top layout zones`.',
+  needsNeck: (d: Detail) => `The \`${d['part']}\` mesh needs the neck, the scroll and the string setup drawn. Draw them in the app first.`,
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
   needsPath: () => 'Name a param path, such as `arching.top.long`.',
   cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
@@ -168,6 +179,9 @@ export const TABLE = {
   before: 'before',
   after: 'after',
   seededGraduation: 'Graduation was not drawn yet, so it was seeded, with both plates laid out in zones.',
+  mesh: (part: string, step: number, modes: number, nodes: number) => `\`${part}\` at \`${step}\` mm, \`${modes}\` modes, \`${nodes}\` nodes`,
+  wrote: (file: string) => `Wrote \`${file}\`.`,
+  defaults: (stages: string[]) => `Not in the file, so started at the app's defaults: ${stages.map(s => `\`${s}\``).join(', ')}.`,
   raised: 'raised',
   cleared: 'cleared',
   discarded: 'The changes made since the last checkout were replaced.',

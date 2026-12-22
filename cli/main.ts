@@ -5,16 +5,17 @@
 // the panels carry Angular decorators; with the JIT compiler loaded they are declared, never built
 import '@angular/compiler';
 import { Args, checkFlags, parseArgs } from './args';
-import { basename } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { applyAssignments, compareFailures, diffParams, Failure, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
-import { calcProvenance, CliError, loadDesign, parseDesign, valueAtPath } from './design';
+import { readMeshOptions, writeMesh } from './mesh';
+import { calcProvenance, CliError, loadDesign, openDesign, parseDesign, valueAtPath } from './design';
 import {
   checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readParams, readWorking, resolveWorkspace,
   saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
 } from './workspace';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
-import { inspectDesign } from './inspect';
+import { inspectDesign, inspectUnweighed } from './inspect';
 import { CommandName, ERRORS, HELP, TABLE, tagline } from './messages';
 import { ink, paint, paintHeader, paintJson, paintSyntax, plain } from './ink';
 
@@ -33,13 +34,14 @@ function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Re
 function onDesign(args: Args, root: string, read: (p: ViolinFamilyParams) => Reply): Reply {
   let design = args.flags['design'];
   if (design === undefined) return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), ...read(readWorking(root, name).params) }));
-  return { design, ...read(loadDesign(design as string).params) };
+  let opened = openDesign(design as string);
+  return { design, defaults: opened.defaults, ...read(opened.design.params) };
 }
 
-function begin(root: string, name: string, design: ViolinFamilyRecipe, args: Args): Reply {
+function begin(root: string, name: string, design: ViolinFamilyRecipe, defaults: string[], args: Args): Reply {
   let inspected = inspectDesign(design.params);
-  startWorkspace(root, name, design, { command: args.command, args: args.positional });
-  return { ...describeWorkspace(root, name), ...inspected };
+  startWorkspace(root, name, design, { command: args.command, args: args.positional, defaults });
+  return { ...describeWorkspace(root, name), defaults, ...inspected };
 }
 
 // writes a changed design once it has been inspected as it will read back, so a change the solvers
@@ -47,7 +49,7 @@ function begin(root: string, name: string, design: ViolinFamilyRecipe, args: Arg
 function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): { params: ViolinFamilyParams; raised: Failure[]; cleared: Failure[]; failures: Failure[] } {
   let before: Failure[] = [];
   try {
-    before = inspectDesign(readWorking(root, name).params).failures;
+    before = inspectUnweighed(readWorking(root, name).params).failures;
   } catch {
     // a design already past inspecting can still be mended; every failure left then counts as raised
   }
@@ -55,7 +57,7 @@ function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): {
   let failures: Failure[];
   try {
     params = parseDesign(serialize(design), WORKING).params;
-    failures = inspectDesign(params).failures;
+    failures = inspectUnweighed(params).failures;
   } catch (e) {
     throw new CliError('breaksDesign', { reason: String((e as Error).message) });
   }
@@ -72,12 +74,13 @@ function run(args: Args): Reply {
       let name = checkName(word);
       let design = loadDesign('blank');
       design.fileName = name;
-      return begin(root, name, design, args);
+      return begin(root, name, design, [], args);
     }
     case 'open': {
       if (!word) throw new CliError('needsFile');
       let name = checkName(args.positional[1] ?? basename(word).replace(/\.json$/i, ''));
-      return begin(root, name, loadDesign(word), args);
+      let { design, defaults } = openDesign(word);
+      return begin(root, name, design, defaults, args);
     }
     case 'use': {
       if (!word) return { workspaces: listWorkspaces(root) };
@@ -88,7 +91,7 @@ function run(args: Args): Reply {
       return onWorkspace(args, root, name => {
         let state = describeWorkspace(root, name);
         let differs = diffParams(readParams(root, name, state.checkedOut), readParams(root, name, WORKING)).length;
-        return { ...state, differs, failures: inspectDesign(readWorking(root, name).params).failures };
+        return { ...state, differs, failures: inspectUnweighed(readWorking(root, name).params).failures };
       });
     case 'snapshot': {
       let snapshot = checkName(word);
@@ -135,6 +138,26 @@ function run(args: Args): Reply {
         let { params, raised, cleared, failures } = commitDesign(root, name, design);
         logCommand(root, name, { command: 'graduate', args: args.positional, paths: seeded ? ['graduation'] : [`graduation.${plate}.points`] });
         return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(params, plate), raised, cleared, failures };
+      });
+    }
+    case 'mesh': {
+      let output = args.flags['output'] as string | undefined;
+      let mesh = (design: ViolinFamilyRecipe, about: Reply, sidecar: Reply, dir: string): Reply => {
+        let options = readMeshOptions(design.params, word, args.flags);
+        let made = writeMesh(design.params, design.fileName, options, output ? resolve(output) : dir, { ...about, ...sidecar, provenance: calcProvenance() });
+        return { ...about, ...made, options };
+      };
+      let file = args.flags['design'] as string | undefined;
+      if (file !== undefined) {
+        let { design, defaults } = openDesign(file);
+        return mesh(design, { design: file, defaults }, {}, join(root, 'meshes', basename(file).replace(/\.json$/i, '')));
+      }
+      return onWorkspace(args, root, name => {
+        let state = describeWorkspace(root, name);
+        // a working design changed since its checkout is no snapshot, so it doesn't take that one's folder
+        let folder = state.changed ? `${state.checkedOut}+working` : state.checkedOut;
+        let diff = diffParams(readParams(root, name, ORIGINAL), readParams(root, name, WORKING));
+        return mesh(readWorking(root, name), { ...state }, { diff }, join(root, 'meshes', name, folder));
       });
     }
     case 'diff':
@@ -189,6 +212,7 @@ function printHelp(version: string, command: CommandName | undefined): void {
 function printTable(reply: Record<string, any>): void {
   let lines: string[] = [];
   if (reply['workspace']) lines.push(paint(TABLE.workspace(reply['workspace'], reply['checkedOut'], reply['changed'])));
+  if (reply['defaults']?.length) lines.push(paint(TABLE.defaults(reply['defaults'])));
   if (reply['discarded']) lines.push(TABLE.discarded);
   if (reply['saved']) lines.push(paint(TABLE.saved(reply['saved'])));
   if (reply['snapshot']) lines.push(paint(TABLE.snapshotted(reply['snapshot'])));
@@ -197,6 +221,8 @@ function printTable(reply: Record<string, any>): void {
     if (!reply[list].length) lines.push(ink('dim', none));
     for (let item of reply[list]) lines.push(`${item.current || item.checkedOut ? ink('ok', '*') : ' '} ${ink('path', item.name)}${item.differs === undefined ? '' : '  ' + paint(TABLE.differs(item.differs))}`);
   }
+  if (reply['options']) lines.push(paint(TABLE.mesh(reply['options'].part, reply['options'].step, reply['options'].modes, reply['nodes'])));
+  for (let file of Object.values<string>(reply['files'] ?? {})) lines.push(paint(TABLE.wrote(file)));
   if (reply['seeded']) lines.push(TABLE.seededGraduation);
   if (reply['plate']) {
     for (let side of ['before', 'after'] as const) lines.push(paint(TABLE.readings(TABLE[side], reply[side].points, reply[side].min, reply[side].max)));

@@ -1,5 +1,5 @@
-// A design as the CLI holds it: a saved file read the way the app reads one, or the blank seeded in
-// bench order. Also the provenance every reply carries, and param paths.
+// A design as the CLI holds it: a saved file read the way the app reads one, or the blank, with the
+// stages it lacks seeded in bench order. Also the provenance every reply carries, and param paths.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -39,10 +39,29 @@ const BENCH_SEEDS = [
   GraduationPanel, BassBarPanel, MaterialPropertiesPanel,
 ];
 
+// starts each stage the design lacks at the app's defaults, as opening its panels in turn would, and
+// says which; a stage already drafted is left as it is
+export function seedDesign(d: ViolinFamilyRecipe): string[] {
+  let drafted = new Set(Object.keys(d.params));
+  for (let panel of BENCH_SEEDS) {
+    // the bar is placed off the f-holes, and its seed reads them unchecked
+    if (panel === BassBarPanel && !d.params.fHoles) continue;
+    panel.seed(d.params);
+  }
+  return Object.keys(d.params).filter(stage => !drafted.has(stage));
+}
+
+// a design from outside the workspace, ready to work on
+export function openDesign(source: string): { design: ViolinFamilyRecipe; defaults: string[] } {
+  let design = loadDesign(source);
+  return { design, defaults: source === 'blank' ? [] : seedDesign(design) };
+}
+
+// a design just as it stands in its file
 export function loadDesign(source: string): ViolinFamilyRecipe {
   if (source === 'blank') {
     let d = blankViolinFamilyRecipe();
-    for (let panel of BENCH_SEEDS) panel.seed(d.params);
+    seedDesign(d);
     return d;
   }
   let text: string;

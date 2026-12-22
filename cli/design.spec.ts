@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CliError, loadDesign, parsePath, valueAtPath } from './design';
+import { CliError, loadDesign, openDesign, parsePath, seedDesign, valueAtPath } from './design';
 import { inspectDesign } from './inspect';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,6 +32,43 @@ describe('param paths', () => {
     const p = loadDesign('blank').params;
     expect(valueAtPath(p, 'arching.top.long.height')).toBe(p.arching!.top.long.height);
     expect(valueAtPath(p, 'body')).toBe(p.body);
+  });
+});
+
+describe('the stages a file lacks', () => {
+  // a file drafted as far as the scroll, its later stages never opened
+  const partial = () => {
+    const d = loadDesign('blank');
+    for (const stage of ['graduation', 'bassBar', 'wood'] as const) delete d.params[stage];
+    return d;
+  };
+
+  it('start at the defaults the blank gets, named, with every drafted stage left alone', () => {
+    const d = partial();
+    const drafted = structuredClone(d.params);
+    expect(seedDesign(d).sort()).toEqual(['bassBar', 'graduation', 'wood']);
+    expect(d.params).toEqual(loadDesign('blank').params);
+    expect(d.params).toMatchObject(drafted);
+    expect(seedDesign(d)).toEqual([]);
+  });
+
+  it('are left out where the stage they are placed off is missing', () => {
+    const d = partial();
+    delete (d.params as Partial<typeof d.params>).fHoles;
+    d.params.corners!.U3R = 0.1;
+    expect(() => seedDesign(d)).not.toThrow();
+    expect(d.params.graduation).toBeDefined();
+    expect(d.params.fHoles).toBeUndefined();
+    expect(d.params.bassBar).toBeUndefined();
+  });
+
+  it('are seeded on opening, and the file on disk is not touched', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'cremona-cli-')), 'design.json');
+    const text = JSON.stringify(partial());
+    writeFileSync(file, text);
+    expect(openDesign(file).defaults.length).toBe(3);
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    expect(loadDesign(file).params.bassBar).toBeUndefined();
   });
 });
 

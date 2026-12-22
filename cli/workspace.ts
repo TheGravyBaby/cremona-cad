@@ -20,7 +20,7 @@ export interface WorkspaceState {
 }
 
 export function outRoot(flags: Record<string, string | boolean>, env = process.env): string {
-  let out = flags['out'];
+  let out = flags['root'];
   if (typeof out === 'string') return resolve(out);
   return env['CREMONA_OUT'] ? resolve(env['CREMONA_OUT']) : join(findRepoRoot(), 'cli-output');
 }
