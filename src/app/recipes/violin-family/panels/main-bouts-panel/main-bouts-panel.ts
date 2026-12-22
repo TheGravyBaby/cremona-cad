@@ -65,8 +65,8 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
       p.bouts.viol = {
         width: FAMILY_STANDARDS.find(f => f.family == 'violin')?.neck.rootWidth ?? p.bouts.UBW * .12,
         V0R: p.bouts.UBW / 5,
-        joinTurn: 81,
-        V0Sweep: 60,
+        joinTurn: 80,
+        V0Sweep: 55,
       };
     }
   }
