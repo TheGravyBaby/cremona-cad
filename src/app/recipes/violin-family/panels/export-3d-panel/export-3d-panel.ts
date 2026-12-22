@@ -1464,7 +1464,8 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
           between[k][far], between[k][near], between[next][near], between[next][far],
         ]);
         let width = (s.nodes[under[k][near]].x - s.nodes[under[k][far]].x + s.nodes[under[next][near]].x - s.nodes[under[next][far]].x) / 2;
-        let thickness = (tops[k][far] + tops[k][near] + tops[next][near] + tops[next][far]) / 4;
+        // the crown stands proud of a straight line between the corners, so its middle is read too
+        let thickness = [k, next].reduce((sum, end) => sum + tops[end][far] + 4 * tops[end][half] + tops[end][near], 0) / 12;
         s.boardVolume += dist(stations[k].at, stations[next].at) * width * thickness;
       }
     }

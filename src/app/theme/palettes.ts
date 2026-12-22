@@ -77,6 +77,14 @@ export const THICKNESS_SCALE = [
   { mm: 5.5, color: '#d9f2e2' },
 ] as const;
 
+// how far each part of a plate moves in a mode, even steps from the furthest one way, through the
+// ground that stays still, to the furthest the other. Fixed in both modes, being drawn on paper
+export const MOTION_SCALE = [
+  '#1f5fc4', '#497ccd', '#7299d5', '#9cb5de', '#c5d2e6',
+  '#efefef',
+  '#e7c9c9', '#e0a2a2', '#d87c7c', '#d15555', '#c92f2f',
+] as const;
+
 // the bulk SVG's machine codes, not a theme: the laser maps each pure colour to a power setting and
 // cuts only strokes no wider than 0.01px, 0.0026mm. cut1 goes through first, the holes inside a piece,
 // cut2 after it, the piece's outline, so nothing is cut out before its holes are; etch marks the

@@ -61,6 +61,34 @@ describe('the bass bar', () => {
     expect(JSON.stringify(p)).toBe(snapshot);
   });
 
+  it('keeps the bar between the f-holes, on either side', () => {
+    const p = seeded();
+    const { UEye, LEye } = p.fHoles!;
+    const solveAt = (xOffset: number) => {
+      p.bassBar!.xOffset = xOffset;
+      return solveBassBar(p)!;
+    };
+    for (const side of [-1, 1]) {
+      // into the upper eye, past it, and out beyond the whole hole
+      for (const x of [UEye.x - UEye.r, UEye.x + UEye.r + p.bassBar!.width, LEye.x * 2]) {
+        const b = solveAt(side * x);
+        expect(b.failures.map(f => f.unsolved), `${side * x}`).toContainEqual(['bar']);
+        expect(b.failures[0].points!.length).toBeGreaterThan(0);
+        expect(b.upperLeft).not.toBeNull();
+      }
+    }
+  });
+
+  it('catches a bar skewed across a hole below its upper eye', () => {
+    const p = seeded();
+    const { UEye, LEye } = p.fHoles!;
+    // on the centreline between the upper eyes, leaning out to pass through a lower one
+    const lean = Math.atan(LEye.x / (UEye.y - LEye.y));
+    p.bassBar!.angle = 90 + lean * 180 / Math.PI;
+    p.bassBar!.xOffset = (UEye.y - p.body.height / 2) * Math.tan(lean);
+    expect(solveBassBar(p)!.failures.map(f => f.unsolved)).toContainEqual(['bar']);
+  });
+
   it('reports a cleared field rather than drawing it', () => {
     for (const key of ['length', 'width'] as const) {
       const p = seeded();

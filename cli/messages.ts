@@ -1,5 +1,5 @@
-// Every word the CLI says to the person running it: the header, the help, the errors and the
-// labels of a table. The failures a design raises are the app's own, from src/app/docs/messages.ts,
+// Every word the CLI says to the person running it: the header, the help, the errors, the labels of
+// a table and of a picture. The failures a design raises are the app's own, from src/app/docs/messages.ts,
 // and pass through untouched.
 //
 // How a message reads, as the app's do:
@@ -65,6 +65,11 @@ export const HELP = {
       usage: 'mesh <part> [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
       summary:
         'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `violin`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the violin. `--name` names the files in place of the part. A mesh with failures writes nothing.',
+    },
+    modes: {
+      usage: 'modes <part> [--modes <n>] [--step <mm>] [--no-bar] [--output <dir>] [--name <name>] [--force]',
+      summary:
+        'Find how the `top`, `back`, `garland` or `neck` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top. `--name` names the files in place of the part.',
     },
     export: {
       usage: 'export <sheet> [<sheet> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
@@ -145,7 +150,7 @@ export const ERRORS = {
   breaksDesign: (d: Detail) => `The design can't be read with this change, so nothing was changed. Check the value has every field the old one had. The error was: ${d['reason']}.`,
   unexpected: (d: Detail) => `The command broke on an error of its own: ${d['reason']}. If a change to the design caused it, \`cremona undo\` takes it back.`,
   nothingToUndo: (d: Detail) => `Workspace \`${d['workspace']}\` has nothing to undo.`,
-  needsPlate: () => 'Name a plate, `top` or `back`, as in `cremona graduate top scale 0.9`.',
+  needsPlate: () => 'Name a plate, `top` or `back`.',
   noSuchPlate: (d: Detail) => `There is no plate \`${d['plate']}\`. Name \`top\` or \`back\`.`,
   needsStep: () => 'Name a step, such as `layout zones`, `scale 0.9` or `zone Island=3.4`.',
   unknownStep: (d: Detail) => `There is no step \`${d['step']}\`. The steps are \`layout\`, \`scale\`, \`offset\` and \`zone\`.`,
@@ -159,6 +164,9 @@ export const ERRORS = {
   needsPart: () => 'Name a part, as in `cremona mesh top`. The parts are `top`, `back`, `garland`, `neck` and `violin`.',
   noSuchPart: (d: Detail) => `There is no part \`${d['part']}\`. The parts are \`top\`, \`back\`, \`garland\`, \`neck\` and \`violin\`.`,
   badOption: (d: Detail) => `\`${d['flag']}\` can't take \`${d['value']}\`. Give a number above zero${d['flag'] === '--modes' ? ', a whole one' : ''}.`,
+  noModesPart: (d: Detail) => `${d['part'] === null ? 'Name a part' : `\`modes\` can't solve \`${d['part']}\`. Name another part`}: \`top\`, \`back\`, \`garland\` or \`neck\`.`,
+  noCcx: () => 'CalculiX isn\'t installed, or isn\'t on your path as `ccx`. Install it, then run this again.',
+  ccxFailed: (d: Detail) => `CalculiX couldn't solve the mesh, so nothing was written. Try another element size with \`--step\`. The error was: ${d['reason']}.`,
   needsSheet: () => 'Name a sheet, as in `cremona export topPlate`. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three.',
   noSuchSheet: (d: Detail) => `There is no sheet \`${d['sheet']}\`. The sheets are \`topPlate\`, \`backPlate\` and \`innerContour\`, and \`contours\` is all three.`,
   sheetNotDrawn: (d: Detail) => `This design can't draw the sheet \`${d['sheet']}\`, so nothing was written. \`cremona inspect\` shows which stages don't draw.`,
@@ -192,6 +200,8 @@ export const TABLE = {
   after: 'after',
   seededGraduation: 'Graduation was not drawn yet, so it was seeded, with both plates laid out in zones.',
   mesh: (part: string, step: number, modes: number, nodes: number) => `\`${part}\` at \`${step}\` mm, \`${modes}\` modes, \`${nodes}\` nodes`,
+  mode: (n: number, hz: number) => `mode \`${n}\`  \`${hz.toFixed(1)}\` Hz`,
+  warning: (text: string) => `CalculiX warned: ${text}`,
   wrote: (file: string) => `Wrote \`${file}\`.`,
   output: (dir: string) => `Files go in \`${dir}\`.`,
   skipped: (sheets: string[]) => `Skipped, as the design can't draw them yet: ${sheets.map(s => `\`${s}\``).join(', ')}.`,
@@ -204,4 +214,11 @@ export const TABLE = {
   failures: (n: number) => (n === 1 ? '1 failure' : `${n} failures`),
   plate: (side: string, height: number, peak: number, readings: number, grams: number | null) =>
     `${side}: arch \`${height}\` mm at \`${peak}\`%, \`${readings}\` readings, ${grams === null ? 'not weighed' : `\`${grams}\` g`}`,
+};
+
+// what is written on the picture of a plate's modes, which takes no marks
+export const PICTURE = {
+  title: (design: string, plate: string) => `${design}, ${plate}`,
+  key: 'Red and blue move opposite ways. Grey stays still.',
+  mode: (n: number, hz: number) => `mode ${n}, ${hz.toFixed(1)} Hz`,
 };

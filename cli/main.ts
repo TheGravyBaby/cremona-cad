@@ -9,6 +9,7 @@ import { basename } from 'node:path';
 import { applyAssignments, compareFailures, diffParams, Failure, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
 import { readMeshOptions, writeMesh } from './mesh';
+import { checkModesPart, writeModes } from './modes';
 import { readSheets, writeSheets } from './export';
 import { Output, readOutput } from './output';
 import { calcProvenance, CliError, loadDesign, openDesign, parseDesign, valueAtPath } from './design';
@@ -167,6 +168,13 @@ function run(args: Args): Reply {
         let options = readMeshOptions(design.params, word, args.flags);
         return { ...writeMesh(design.params, design.fileName, options, out, { ...about, ...sidecar, provenance: calcProvenance() }), options };
       });
+    case 'modes': {
+      let part = checkModesPart(word);
+      return onOutput(args, root, (design, out, about, sidecar) => {
+        let options = { ...readMeshOptions(design.params, part, args.flags), part };
+        return { ...writeModes(design, options, out, { ...about, ...sidecar, provenance: calcProvenance() }), options };
+      });
+    }
     case 'export': {
       let sheets = readSheets(args.positional);
       return onOutput(args, root, (design, out) => writeSheets(design.params, design.fileName, sheets, out));
@@ -233,6 +241,8 @@ function printTable(reply: Record<string, any>): void {
     for (let item of reply[list]) lines.push(`${item.current || item.checkedOut ? ink('ok', '*') : ' '} ${ink('path', item.name)}${item.differs === undefined ? '' : '  ' + paint(TABLE.differs(item.differs))}`);
   }
   if (reply['options']) lines.push(paint(TABLE.mesh(reply['options'].part, reply['options'].step, reply['options'].modes, reply['nodes'])));
+  for (let [i, hz] of (reply['frequencies'] ?? []).entries()) lines.push(paint(TABLE.mode(i + 1, hz)));
+  for (let warning of reply['warnings'] ?? []) lines.push(TABLE.warning(warning));
   for (let file of Object.values<string>(reply['files'] ?? {})) lines.push(paint(TABLE.wrote(file)));
   if (reply['skipped']?.length) lines.push(paint(TABLE.skipped(reply['skipped'])));
   if (reply['seeded']) lines.push(TABLE.seededGraduation);

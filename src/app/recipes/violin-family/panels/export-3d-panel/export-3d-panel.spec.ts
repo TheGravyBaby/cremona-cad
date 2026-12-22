@@ -19,7 +19,7 @@ import { FlutingPanel } from '../fluting-panel/fluting-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
 import { VolutePanel } from '../volute-panel/volute-panel';
-import { solveStringSetup, StringSetupPanel } from '../string-setup-panel/string-setup-panel';
+import { fingerboardRadiusAt, solveStringSetup, StringSetupPanel } from '../string-setup-panel/string-setup-panel';
 import { DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS, ViolinFamilyParams, Wood, WoodPart } from '../../violin-family-types';
 import { buildOwnWood, calcWood, seedWood } from '../material-properties-panel/material-properties-panel';
 import { Pt } from '../../../../models/types';
@@ -408,6 +408,17 @@ describe('the neck, head and fingerboard as elements', () => {
     const plan = ss.fingerboardLength * (p.neck!.topWidth + 2 * Math.max(...s.nodes.map(q => q.x))) / 2;
     expect(s.boardVolume).toBeGreaterThan(plan * ss.fingerboardThickness);
     expect(s.boardVolume).toBeLessThan(plan * (ss.fingerboardThickness + 3));
+    // the section under the crown's arc, carried up the board from station to station
+    const setup = solveStringSetup(p)!;
+    const sectionAt = (y: number) => {
+      const half = neckHalfWidthAt(p, setup.neck, y), r = fingerboardRadiusAt(p, setup, y);
+      return 2 * half * ss.fingerboardThickness + r * r * Math.asin(half / r) - half * Math.sqrt(r * r - half * half);
+    };
+    const crowned = s.bricks.filter((_, i) => i % 3 === 0).reduce((sum, brick) => {
+      const a = s.nodes[brick[0]], b = s.nodes[brick[3]];
+      return sum + Math.hypot(b.y - a.y, b.z - a.z) * (sectionAt(a.y) + sectionAt(b.y)) / 2;
+    }, 0);
+    expect(Math.abs(s.boardVolume / crowned - 1)).toBeLessThan(0.01);
     expect(s.neckVolume).toBeGreaterThan(0);
     const q = seeded();
     q.neck!.upperThickness += 2;

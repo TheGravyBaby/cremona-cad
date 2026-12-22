@@ -26,6 +26,7 @@ describe('the CLI\'s words', () => {
       TABLE.defaults(['graduation', 'bassBar']),
       TABLE.mesh('top', 6, 12, 7354),
       TABLE.wrote('top.inp'),
+      TABLE.mode(1, 111.42),
       TABLE.output('/tmp/research'),
       TABLE.skipped(['topPlate', 'backPlate']),
       TABLE.readings('before', 17, 2.5, 3.5),

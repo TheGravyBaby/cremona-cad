@@ -134,6 +134,10 @@ export function barOffTop(): string {
   return 'Bass bar position: the bar runs off the top. Make it shorter, or bring the X offset in.';
 }
 
+export function barOutsideFholes(): string {
+  return 'Bass bar position: the bar must sit between the f-holes without touching them. Change the X offset or the angle.';
+}
+
 export function barTooShallow(): string {
   return 'Bass bar shape: the bar is too shallow at the marked points. Increase the depth near them.';
 }

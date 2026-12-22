@@ -170,7 +170,7 @@ For just one, use `topPlate`, `backPlate` or `innerContour`.
 cremona mesh top
 ```
 
-The parts are `top`, `back`, `garland` (the ribs, linings and blocks), `neck` and `violin`. CremonaCad writes the file but doesn't run CalculiX for you.
+The parts are `top`, `back`, `garland` (the ribs, linings and blocks), `neck` and `violin`. This writes the file and stops there. To have CalculiX run for you, use `modes`.
 
 Files go in the folder you are in, and the reply says where each one went. To choose another folder, add `--output`:
 
@@ -178,7 +178,7 @@ Files go in the folder you are in, and the reply says where each one went. To ch
 cremona export contours --output ~/Desktop/betts
 ```
 
-The workspace remembers that folder, so the next `export` or `mesh` writes there too, until you give another. `cremona status` shows it.
+The workspace remembers that folder, so the next `export`, `mesh` or `modes` writes there too, until you give another. `cremona status` shows it.
 
 To name the files yourself, add `--name`. This writes `arch13.inp` and `arch13.json`:
 
@@ -187,6 +187,56 @@ cremona mesh top --name arch13
 ```
 
 A file that already exists is never replaced unless you add `--force`.
+
+## Finding how a part vibrates
+
+`modes` finds the frequencies at which a part rings, and the shape it moves in at each. The parts are `top`, `back`, `garland` (the ribs, linings and blocks) and `neck` (with its head and fingerboard). The part is on its own and held nowhere, as a plate is when you tap it. It needs [CalculiX](https://www.calculix.de) installed, so that `ccx` runs in your terminal.
+
+```
+cremona modes top --modes 20 --output research --name base
+```
+
+This finds 20 modes and writes `research/base.modes.json`. Without `--modes` it finds 12.
+
+For the top and the back it also writes `research/base.modes.svg`, a picture of every mode like the ones sand makes on a Chladni plate. Red and blue move opposite ways, and grey stays still, which is where the sand would gather. The plate is seen from outside with the neck end up, and the top shows its bass bar. Each mode is coloured on its own scale, so compare the patterns, not how strong the colours are between modes. Red in one file may be blue in another, as a mode moves both ways.
+
+To see what a change does, make it and run `modes` again under another name:
+
+```
+cremona set bassBar.xOffset=-16
+cremona modes top --modes 20 --name bar-out
+```
+
+### Comparing results
+
+- **Keep the same `--step`.** It sets the size of the mesh, and a different mesh moves the frequencies by a few Hz, which can be more than your change does. To check a finding, repeat both runs at another step and see that the difference holds.
+- **Match modes by shape, not by number.** A change can swap two modes over.
+- **Trust differences more than the values themselves.** Those depend on the wood, and the presets aren't your billet.
+
+### What the file holds
+
+| Name | What it is |
+|---|---|
+| `modes` | Each mode's frequency, `hz`, and its `shape`: how each point moves. A shape lists its values in the order of `points`. |
+| `points` | Where the points are, in millimetres. |
+| `parts` | For the neck, how many of the points are on the neck and how many on the fingerboard, in that order. |
+| `options` | The part, the step, the number of modes, and whether the bass bar was on. |
+| `design` | The whole design, without its reference images. |
+| `warnings` | Anything CalculiX warned about. |
+
+What a point and its movement look like depends on the part:
+
+| Part | Points | Movement |
+|---|---|---|
+| `top`, `back` | `[x, y]`, x across from the joint and y up the body, every 5 mm. | One number: how far it moves square to the plate. |
+| `garland` | `[x, y, z]`, z up from the back. 240 stations round the ribs from the bottom of the joint, each with five heights from the back to the top. | Three numbers, along x, y and z. |
+| `neck` | `[x, y, z]`, in the same frame. Every 5 mm on both sides of the neck and head, then 51 stations up the fingerboard, each at the bass edge, the middle and the treble edge. | Three numbers, along x, y and z. |
+
+The points are the same whatever the step. On the plates and the neck they change if the outline does, so match them by position if you compare two outlines. The garland's stations always line up in order.
+
+Two shapes `a` and `b` are alike when `(a·b)² / ((a·a)(b·b))` is close to 1. Where a movement is three numbers, run them all together into one list first. A shape's sign means nothing: a mode moves both ways.
+
+The shapes are scaled to the part's mass, in kg^-½, so they also give its response. Push at one point and listen at another, and the velocity for each newton at a frequency ω (in radians a second) is the sum over the modes of `iω · a · b / (ωₙ² − ω² + iω·ωₙ/Q)`, in metres a second. Here `a` and `b` are the mode's values at the two points, ωₙ is its own frequency and Q is the damping, which you choose. Ask for modes well above the highest frequency you care about, as those above it still count.
 
 ## Working on several instruments
 

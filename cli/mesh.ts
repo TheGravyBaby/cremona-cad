@@ -50,7 +50,7 @@ type Built = { nodes: { x: number; y: number; z: number }[]; failures: { message
 
 // the panel offers a mesh once the plates are graduated, and the neck's and the whole violin's once
 // the neck, scroll and string setup are drafted
-function buildMesh(p: ViolinFamilyParams, o: MeshOptions): { mesh: Built; deck: (name: string) => string } {
+export function buildMesh(p: ViolinFamilyParams, o: MeshOptions): { mesh: Built; deck: (name: string) => string } {
   if (!p.graduation) throw new CliError('needsGraduation');
   if ((o.part === 'neck' || o.part === 'violin') && !(p.neck && p.scroll && p.stringSetup)) throw new CliError('needsNeck', { part: o.part });
   if (o.part === 'top' || o.part === 'back') {

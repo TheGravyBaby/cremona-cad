@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -239,6 +239,19 @@ describe('the lock', () => {
 });
 
 describe('the command, run as a caller would', () => {
+  it('puts a new bundle in place of the old, never writing over one another call may be loading', () => {
+    const run = () => spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), '--version', '--json'], { encoding: 'utf8' });
+    run();
+    // held open, as a call loading it holds it, so its inode can't be given to the new one
+    const loading = openSync(join(__dirname, '../dist/cli/cremona.mjs'), 'r');
+    try {
+      expect(JSON.parse(run().stdout).version).toBeTruthy();
+      expect(statSync(join(__dirname, '../dist/cli/cremona.mjs')).ino).not.toBe(fstatSync(loading).ino);
+    } finally {
+      closeSync(loading);
+    }
+  }, 30000);
+
   it('writes into the folder last named for its workspace, and where it is run until one is named', () => {
     const root = temp();
     // a process sees its folder with symlinks resolved, as the temp folder's is on a Mac

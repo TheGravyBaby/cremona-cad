@@ -14,7 +14,8 @@ import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
 import { BassBarFace, BassBarSolve, LongArchingSolve, PlateSurface, ThicknessField } from '../../violin-family-solves';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
+import { renderFholes, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { flattenPath } from '../../../../helpers/math/pathVibes';
 import { calcSideViewOffsetX, renderPlateSideProfile, solveLongArching } from '../long-arching-panel/long-arching-panel';
 import { stepAlong, TURN, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { makeMonotoneSpline } from '../../../../helpers/math/vibeMath';
@@ -22,7 +23,7 @@ import { Matrix2D, pathFromPolyline, transformPath } from '../../../../helpers/m
 import { innerSurfaceZAt, solvedThicknessField } from '../graduation-panel/graduation-panel';
 import { solvedCrossArching } from '../cross-arching-panel/cross-arching-panel';
 import { Pt } from '../../../../models/types';
-import { barNeedsEnds, barOffTop, barTooShallow, needsAboveZero, outOfRange } from '../../../../docs/messages';
+import { barOutsideFholes, barNeedsEnds, barOffTop, barTooShallow, needsAboveZero, outOfRange } from '../../../../docs/messages';
 
 // The bass bar, tried out on localhost only, once the top is graduated: where it sits in plan, and
 // its underside, carved through points given as depths of wood below the inside of the top. Panel
@@ -36,6 +37,8 @@ const BOTTOM_INK = 3;
 const RIGHT_FAINT = 3;
 // two knots closer than this (% along the bar) collapse to the first
 const KNOT_EPS = 1e-3;
+// spacing of the reads round an f-hole
+const FHOLE_STEP = 0.5;
 
 // a violin's bar runs about three quarters of the body, 5.5 mm wide and 12 mm high at the middle,
 // falling off to a few mm at the ends; the bigger instruments scale from it. Placeholder figures
@@ -233,6 +236,11 @@ export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false
     b.upperRight = stepAlong(rightMid, along, bb.length / 2);
     b.lowerLeft = stepAlong(leftMid, along, -bb.length / 2);
     b.lowerRight = stepAlong(rightMid, along, -bb.length / 2);
+
+    // each hole has to stay wholly on its own side of the bar; the upper eyes hold that even for
+    // a bar too short to reach them
+    let crowding = calcFholeCrowding(p, midpoint, along);
+    if (crowding.length) return buildMiss(barOutsideFholes(), ['bar'], crowding);
     return null;
   });
   if (!b.lowerLeft || !b.lowerRight || !b.upperLeft || !b.upperRight) return b;
@@ -287,6 +295,28 @@ export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false
   });
 
   return b;
+}
+
+// where each f-hole comes furthest into the bar or past it, if it does at all
+function calcFholeCrowding(p: ViolinFamilyParams, midpoint: { x: number; y: number }, along: { x: number; y: number }): Pt[] {
+  if (!p.fHoles) return [];
+  let { UEye } = p.fHoles;
+  let bb = p.bassBar!;
+  let outline = solveFholeContours(p)?.path;
+  let traced = outline ? flattenPath(outline, FHOLE_STEP).flat() : [];
+  // toward the treble side, square to the bar
+  let normal = { x: Math.abs(along.y), y: -along.x * Math.sign(along.y) };
+  let crowding: Pt[] = [];
+  for (let side of [-1, 1]) {
+    let eye = new Pt(side * (UEye.x - normal.x * UEye.r), UEye.y - side * normal.y * UEye.r);
+    let beside = traced
+      .map(q => new Pt(side * q.x, q.y))
+      .filter(q => Math.abs((q.x - midpoint.x) * along.x + (q.y - midpoint.y) * along.y) <= bb.length / 2);
+    let clearance = (q: Pt) => side * ((q.x - midpoint.x) * normal.x + (q.y - midpoint.y) * normal.y) - bb.width / 2;
+    let nearest = [eye, ...beside].reduce((least, q) => clearance(q) < clearance(least) ? q : least);
+    if (clearance(nearest) <= 0) crowding.push(nearest);
+  }
+  return crowding;
 }
 
 // the face nearer the rib, the one the side view shows: its centre stands further off the joint
