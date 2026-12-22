@@ -6,7 +6,7 @@
 import '@angular/compiler';
 import { Args, checkFlags, parseArgs } from './args';
 import { basename } from 'node:path';
-import { applyAssignments, compareFailures, diffParams, Failure, parseAssignments } from './change';
+import { applyAssignments, Change, compareFailures, diffParams, Failure, listAllowed, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
 import { readMeshOptions, writeMesh } from './mesh';
 import { checkModesPart, writeModes } from './modes';
@@ -19,11 +19,15 @@ import {
 } from './workspace';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { inspectDesign, inspectUnweighed } from './inspect';
+import { ParamHelp, readParamHelp } from './params';
 import { CommandName, ERRORS, HELP, TABLE, tagline } from './messages';
 import { ink, paint, paintHeader, paintJson, paintSyntax, plain } from './ink';
 
 // what a command answers: JSON as it stands, or a table of the same
 type Reply = Record<string, unknown>;
+
+// what reads a design and leaves it alone, and so can read it with changes
+const TAKES_WITH = new Set(['inspect', 'mesh', 'modes', 'export']);
 
 const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'snapshots', 'save', 'set', 'diff', 'undo', 'log', 'graduate']);
 
@@ -33,31 +37,53 @@ function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Re
   return withLock(root, name, () => act(name));
 }
 
-// the design a command reads: the file named with `-d`, or the working design of the workspace
+// the design a command reads: the file named with `-d`, or the working design of the workspace, with
+// the changes of `--with` made
 function onDesign(args: Args, root: string, read: (p: ViolinFamilyParams) => Reply): Reply {
-  let design = args.flags['design'];
-  if (design === undefined) return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), ...read(readWorking(root, name).params) }));
-  let opened = openDesign(design as string);
-  return { design, defaults: opened.defaults, ...read(opened.design.params) };
+  let file = args.flags['design'];
+  let readVaried = (design: ViolinFamilyRecipe): Reply => {
+    let varied = varyDesign(design, args.changes);
+    return { ...(varied && { with: varied.changes, raised: varied.raised, cleared: varied.cleared }), ...read(design.params) };
+  };
+  if (file === undefined) return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), ...readVaried(readWorking(root, name)) }));
+  let opened = openDesign(file as string);
+  return { design: file, defaults: opened.defaults, ...readVaried(opened.design) };
+}
+
+// makes the changes of `--with` on a design just read, as `set` would make them, and never writes it back
+function varyDesign(design: ViolinFamilyRecipe, words: string[]): { changes: Change[]; raised: Failure[]; cleared: Failure[] } | null {
+  if (!words.length) return null;
+  let before = design.params;
+  let { params, changes } = applyAssignments(before, parseAssignments(words));
+  design.params = params;
+  let checked = checkChanged(before, design);
+  design.params = checked.params;
+  return { changes, raised: checked.raised, cleared: checked.cleared };
 }
 
 // a command that writes files from a design. `--output` stays the workspace's folder until another
 // is named, even when this command writes nothing, so a second try goes where the first was sent.
-// `sidecar` is what a file keeps that the reply leaves out
+// `sidecar` is what a file keeps that the reply leaves out. Changes from `--with` that raise a failure
+// write nothing, whichever part it is in, so a batch never gathers a design that can't be drawn
 function onOutput(args: Args, root: string, write: (design: ViolinFamilyRecipe, out: Output, about: Reply, sidecar: Reply) => Reply): Reply {
   let file = args.flags['design'] as string | undefined;
   if (file !== undefined) {
     let out = readOutput(args.flags);
     let { design, defaults } = openDesign(file);
-    let about = { design: file, defaults };
+    let varied = varyDesign(design, args.changes);
+    let about = { design: file, defaults, ...(varied && { with: varied.changes }) };
+    if (varied?.raised.length) return { ...about, raised: varied.raised, failures: varied.raised, files: null };
     return { ...about, ...write(design, out, about, {}) };
   }
   return onWorkspace(args, root, name => {
     let out = readOutput(args.flags, readOutputDir(root, name));
     if (args.flags['output'] !== undefined) rememberOutputDir(root, name, out.dir);
-    let state = describeWorkspace(root, name);
-    let diff = diffParams(readParams(root, name, ORIGINAL), readParams(root, name, WORKING));
-    return { ...state, ...write(readWorking(root, name), out, { ...state }, { diff }) };
+    let design = readWorking(root, name);
+    let varied = varyDesign(design, args.changes);
+    let about = { ...describeWorkspace(root, name), ...(varied && { with: varied.changes }) };
+    if (varied?.raised.length) return { ...about, raised: varied.raised, failures: varied.raised, files: null };
+    let diff = diffParams(readParams(root, name, ORIGINAL), JSON.parse(JSON.stringify(design.params)));
+    return { ...about, ...write(design, out, about, { diff }) };
   });
 }
 
@@ -67,12 +93,14 @@ function begin(root: string, name: string, design: ViolinFamilyRecipe, defaults:
   return { ...describeWorkspace(root, name), defaults, ...inspected };
 }
 
-// writes a changed design once it has been inspected as it will read back, so a change the solvers
-// choke on never lands
-function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): { params: ViolinFamilyParams; raised: Failure[]; cleared: Failure[]; failures: Failure[] } {
+interface Checked { params: ViolinFamilyParams; raised: Failure[]; cleared: Failure[]; failures: Failure[] }
+
+// a changed design as it would read back from its file, and what the change did to its failures;
+// refuses a change the solvers choke on
+function checkChanged(was: ViolinFamilyParams, design: ViolinFamilyRecipe): Checked {
   let before: Failure[] = [];
   try {
-    before = inspectUnweighed(readWorking(root, name).params).failures;
+    before = inspectUnweighed(was).failures;
   } catch {
     // a design already past inspecting can still be mended; every failure left then counts as raised
   }
@@ -84,14 +112,21 @@ function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): {
   } catch (e) {
     throw new CliError('breaksDesign', { reason: String((e as Error).message) });
   }
-  writeWorking(root, name, design);
   return { params, ...compareFailures(before, failures), failures };
+}
+
+// writes a changed design once it has been checked, so a change that breaks it never lands
+function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): Checked {
+  let checked = checkChanged(readWorking(root, name).params, design);
+  writeWorking(root, name, design);
+  return checked;
 }
 
 function run(args: Args): Reply {
   let root = outRoot(args.flags);
   let word = args.positional[0];
   if (ON_WORKSPACE.has(args.command ?? '') && args.flags['design'] !== undefined) throw new CliError('workspaceOnly', { command: args.command });
+  if (args.changes.length && !TAKES_WITH.has(args.command ?? '')) throw new CliError('withNotTaken', { command: args.command });
   switch (args.command) {
     case 'new': {
       let name = checkName(word);
@@ -201,6 +236,8 @@ function run(args: Args): Reply {
         return { ...describeWorkspace(root, name), saved };
       });
     }
+    case 'help':
+      return { params: describeParams(word) };
     case 'inspect':
       return onDesign(args, root, inspectDesign);
     case 'get': {
@@ -210,6 +247,16 @@ function run(args: Args): Reply {
     default:
       throw new CliError('unknownCommand', { command: args.command });
   }
+}
+
+// a param's line, with the words it can take where it picks from a list
+function describeParams(path: string): (ParamHelp & { allowed?: string[] })[] {
+  let lines = readParamHelp(path);
+  let words = listAllowed();
+  return lines.map(line => {
+    let allowed = words.get(line.path);
+    return allowed ? { ...line, allowed } : line;
+  });
 }
 
 function printHelp(version: string, command: CommandName | undefined): void {
@@ -228,6 +275,10 @@ function printHelp(version: string, command: CommandName | undefined): void {
   console.log(lines.join('\n'));
 }
 
+function paintChange(c: Change): string {
+  return `  ${ink('path', c.path)}  ${paintJson(c.from)} ${ink('dim', '→')} ${paintJson(c.to)}`.replace(/\s*\n\s*/g, ' ');
+}
+
 function printTable(reply: Record<string, any>): void {
   let lines: string[] = [];
   if (reply['workspace']) lines.push(paint(TABLE.workspace(reply['workspace'], reply['checkedOut'], reply['changed'])));
@@ -240,6 +291,8 @@ function printTable(reply: Record<string, any>): void {
     if (!reply[list].length) lines.push(ink('dim', none));
     for (let item of reply[list]) lines.push(`${item.current || item.checkedOut ? ink('ok', '*') : ' '} ${ink('path', item.name)}${item.differs === undefined ? '' : '  ' + paint(TABLE.differs(item.differs))}`);
   }
+  if (reply['with']) lines.push(TABLE.with);
+  for (let c of reply['with'] ?? []) lines.push(paintChange(c));
   if (reply['options']) lines.push(paint(TABLE.mesh(reply['options'].part, reply['options'].step, reply['options'].modes, reply['nodes'])));
   for (let [i, hz] of (reply['frequencies'] ?? []).entries()) lines.push(paint(TABLE.mode(i + 1, hz)));
   for (let warning of reply['warnings'] ?? []) lines.push(TABLE.warning(warning));
@@ -250,13 +303,14 @@ function printTable(reply: Record<string, any>): void {
     for (let side of ['before', 'after'] as const) lines.push(paint(TABLE.readings(TABLE[side], reply[side].points, reply[side].min, reply[side].max)));
   }
   if (reply['between']) lines.push(paint(TABLE.between(reply['between'][0], reply['between'][1])));
-  for (let c of reply['changes'] ?? []) lines.push(`  ${ink('path', c.path)}  ${paintJson(c.from)} ${ink('dim', '→')} ${paintJson(c.to)}`.replace(/\s*\n\s*/g, ' '));
+  for (let c of reply['changes'] ?? []) lines.push(paintChange(c));
   for (let [list, role, label] of [['raised', 'fail', TABLE.raised], ['cleared', 'ok', TABLE.cleared]] as const) {
     for (let f of reply[list] ?? []) lines.push(`  ${ink(role, label)} ${ink('path', f.stage)}  ${f.message}`);
   }
   for (let entry of reply['log'] ?? []) lines.push(`${ink('dim', entry.at)}  ${ink('command', entry.command)} ${(entry.args ?? []).join(' ')}`);
   if (reply['differs'] !== undefined) lines.push(paint(TABLE.differs(reply['differs'])));
   if (reply['output']) lines.push(paint(TABLE.output(reply['output'])));
+  for (let line of reply['params'] ?? []) lines.push(`${ink('path', line.path)}${line.unit ? `  ${ink('dim', line.unit)}` : ''}`, `    ${paint(line.means)}${line.allowed ? ' ' + paint(TABLE.allowed(line.allowed)) : ''}`);
   if ('value' in reply) lines.push(paintJson(reply['value']));
   if (reply['stages']) {
     let width = Math.max(...Object.keys(reply['stages']).map(s => s.length)) + 2;
@@ -267,11 +321,19 @@ function printTable(reply: Record<string, any>): void {
   }
   let listed = new Set<string>((reply['raised'] ?? []).map((f: any) => f.stage + f.message));
   for (let f of (reply['failures'] ?? []).filter((f: any) => !listed.has(f.stage + f.message))) lines.push(`  ${ink('fail', '✗')} ${ink('path', f.stage)}  ${f.message}`);
+  if (reply['files'] === null) lines.push(TABLE.nothingWritten);
   let r = reply['readouts'];
   for (let side of ['top', 'back']) {
     let a = r?.arching?.[side];
     if (a) lines.push(paint(TABLE.plate(side, a.long.height, a.long.peak, r.graduation?.[side].points ?? 0, r.grams?.[side] ?? null)));
   }
+  let at = r?.positions;
+  if (at?.bridge || at?.soundPost || at?.bassBar) lines.push(ink('dim', TABLE.positions));
+  if (at?.bridge) lines.push(paint(TABLE.bridge(at.bridge.y, at.bridge.bassEdge, at.bridge.trebleEdge)));
+  if (at?.soundPost) lines.push(paint(TABLE.soundPost(at.soundPost.x, at.soundPost.y, at.soundPost.diameter)));
+  if (at?.bassBar) lines.push(paint(TABLE.bassBar(at.bassBar.lowerEnd, at.bassBar.upperEnd)));
+  if (at?.bassBar?.atBridge) lines.push(paint(TABLE.barAtBridge(at.bassBar.atBridge.bassEdge, at.bassBar.atBridge.trebleEdge)));
+  if (at?.bassBar?.fHoleClearance) lines.push(paint(TABLE.barClearance(at.bassBar.fHoleClearance.bass, at.bassBar.fHoleClearance.treble)));
   console.log(lines.join('\n'));
 }
 
@@ -289,8 +351,11 @@ function main(): number {
   }
   if (args.command === 'help' || args.flags['help'] || !args.command) {
     let asked = args.command === 'help' ? args.positional[0] : args.command;
-    printHelp(provenance.version, isCommand(asked) ? asked : undefined);
-    return 0;
+    // a word after `help` that is no command names a param
+    if (args.command !== 'help' || !asked || isCommand(asked)) {
+      printHelp(provenance.version, isCommand(asked) ? asked : undefined);
+      return 0;
+    }
   }
   try {
     checkFlags(args.flags);

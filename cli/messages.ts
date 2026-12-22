@@ -62,17 +62,17 @@ export const HELP = {
         'Lay out or change the readings of the `top` or `back`, step after step: `layout zones`, `layout grid <mm>`, `scale <k>`, `offset <mm>` and `zone <Name>=<mm>`, as in `graduate back layout zones scale 1.05`. A zone is named as the panel names it, such as `Island` or `Lower edge` for both its sides; quote a name with a space. A design with no graduation is seeded first, as opening the panel seeds it. The steps are one change for `undo`.',
     },
     mesh: {
-      usage: 'mesh <part> [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
+      usage: 'mesh <part> [--with <path>=<value> ...] [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
       summary:
         'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `violin`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the violin. `--name` names the files in place of the part. A mesh with failures writes nothing.',
     },
     modes: {
-      usage: 'modes <part> [--modes <n>] [--step <mm>] [--no-bar] [--output <dir>] [--name <name>] [--force]',
+      usage: 'modes <part> [--with <path>=<value> ...] [--modes <n>] [--step <mm>] [--no-bar] [--output <dir>] [--name <name>] [--force]',
       summary:
         'Find how the `top`, `back`, `garland` or `neck` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top. `--name` names the files in place of the part.',
     },
     export: {
-      usage: 'export <sheet> [<sheet> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
+      usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
       summary:
         'Write sheets as SVG files, `<design>-<sheet>.svg`, as the Export panel draws them, one unit to the millimetre. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three, less any the design can\'t draw yet. `--name` stands in for the design\'s name.',
     },
@@ -93,16 +93,16 @@ export const HELP = {
       summary: 'Write the working design as a saved file the app opens. It refuses to replace a file unless you add `--force`.',
     },
     inspect: {
-      usage: 'inspect [-d <file|blank>]',
-      summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts.',
+      usage: 'inspect [--with <path>=<value> ...] [-d <file|blank>]',
+      summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post, and the bass bar with its place under the bridge and its clearance from each f-hole. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
     },
     get: {
       usage: 'get <path> [-d <file|blank>]',
-      summary: 'The value at a param path, such as `arching.top.long` or `arching.top.cross.stations[0].d`. In zsh, quote a path with brackets.',
+      summary: 'The value at a param path, such as `arching.top.long` or `arching.top.cross.stations[0].d`. In zsh, quote a path with brackets. `cremona help <path>` says what a value measures.',
     },
     help: {
-      usage: 'help [<command>]',
-      summary: "This list, or one command's help.",
+      usage: 'help [<command>|<path>]',
+      summary: "This list, one command's help, or what a param measures, with its unit and where it is measured from, as in `cremona help bassBar.xOffset`. A group such as `bassBar` lists every param in it.",
     },
   },
   options: {
@@ -110,6 +110,7 @@ export const HELP = {
     '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
     '--root <dir>': 'Keep workspaces in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
     '-o, --output <dir>': 'Write files into this folder, and keep using it for this workspace until you name another. Until you name one, files go in the folder you are in.',
+    '--with <path>=<value>': 'Read the design with this change made, and leave the design itself alone, for `inspect`, `mesh`, `modes` and `export`. It takes several changes, written as `set` takes them. If they leave part of the design that can\'t be drawn, no file is written.',
     '--name <name>': 'Name the files a command writes.',
     '--force': 'Replace a file that already exists.',
     '--table': 'Print for people. What a terminal gets unless it asks for `--json`.',
@@ -173,6 +174,8 @@ export const ERRORS = {
   needsGraduation: () => 'This design has no graduation, and a mesh takes its thickness from the readings. Lay them out with `cremona graduate top layout zones`.',
   needsNeck: (d: Detail) => `The \`${d['part']}\` mesh needs the neck, the scroll and the string setup drawn. Draw them in the app first.`,
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
+  noHelp: (d: Detail) => `There is no command or param \`${d['asked']}\`. \`cremona --help\` lists the commands, and \`cremona help\` with a stage, such as \`bassBar\`, lists its params.`,
+  withNotTaken: (d: Detail) => `\`${d['command']}\` takes no \`--with\`. It works with \`inspect\`, \`mesh\`, \`modes\` and \`export\`. To change the design itself, use \`cremona set\`.`,
   needsPath: () => 'Name a param path, such as `arching.top.long`.',
   cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
   notJson: (d: Detail) => `\`${d['design']}\` isn't JSON. Name a design saved from the app.`,
@@ -206,10 +209,20 @@ export const TABLE = {
   output: (dir: string) => `Files go in \`${dir}\`.`,
   skipped: (sheets: string[]) => `Skipped, as the design can't draw them yet: ${sheets.map(s => `\`${s}\``).join(', ')}.`,
   defaults: (stages: string[]) => `Not in the file, so started at the app's defaults: ${stages.map(s => `\`${s}\``).join(', ')}.`,
+  with: 'With these changes, for this command only:',
+  nothingWritten: 'Nothing was written.',
+  allowed: (words: string[]) => `One of ${words.map(w => `\`${w}\``).join(', ')}.`,
   raised: 'raised',
   cleared: 'cleared',
   discarded: 'The changes made since the last checkout were replaced.',
   notSeeded: 'not seeded',
+  positions: 'Positions in mm: x across from the joint, negative to the bass side, and y up the body from its lower end.',
+  bridge: (y: number, bass: number, treble: number) => `bridge: at y \`${y}\`, its feet's outer edges at x \`${bass}\` and \`${treble}\``,
+  soundPost: (x: number, y: number, diameter: number) => `sound post: centred at x \`${x}\`, y \`${y}\`, \`${diameter}\` mm across`,
+  bassBar: (lower: { x: number; y: number }, upper: { x: number; y: number }) =>
+    `bass bar: from x \`${lower.x}\`, y \`${lower.y}\` to x \`${upper.x}\`, y \`${upper.y}\``,
+  barAtBridge: (bass: number, treble: number) => `bass bar at the bridge: from x \`${bass}\` to x \`${treble}\``,
+  barClearance: (bass: number, treble: number) => `bass bar to the f-holes: \`${bass}\` mm clear of the bass, \`${treble}\` mm of the treble`,
   solves: 'draws',
   failures: (n: number) => (n === 1 ? '1 failure' : `${n} failures`),
   plate: (side: string, height: number, peak: number, readings: number, grams: number | null) =>

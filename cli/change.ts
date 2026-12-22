@@ -1,7 +1,7 @@
 // Changes to a design's params by path, and the comparison of two designs. Knows nothing of
 // workspaces: it takes params and returns what moved. A set is checked whole before any of it lands.
 
-import { CliError, formatPath, parsePath, valueAtPath } from './design';
+import { CliError, formatPath, loadDesign, parsePath, valueAtPath } from './design';
 import { CrossArchParams, LongArchParams, MouldParams, ViolinFamilyParams } from '../src/app/recipes/violin-family/violin-family-types';
 import { VOLUTE_STYLE_LABELS } from '../src/app/recipes/violin-family/panels/volute-panel/volute-panel';
 import { WOOD_PARTS, WOOD_PRESETS } from '../src/app/recipes/violin-family/panels/material-properties-panel/material-properties-panel';
@@ -62,6 +62,11 @@ function listChoices(p: ViolinFamilyParams): { path: string; value: unknown; all
   for (let part of WOOD_PARTS) if (typeof p.wood?.[part] !== 'number') add(`wood.${part}`, p.wood?.[part], WOOD_PRESETS);
   for (let [i, own] of (p.wood?.own ?? []).entries()) add(`wood.own[${i}].preset`, own?.preset, WOOD_PRESETS);
   return choices;
+}
+
+// the words each param that picks from a list can take, by path, read off the blank, which holds every stage
+export function listAllowed(): Map<string, string[]> {
+  return new Map(listChoices(loadDesign('blank').params).map(c => [c.path, c.allowed]));
 }
 
 // applies each in order to a copy, refusing a path that isn't there, a change of kind and a word a

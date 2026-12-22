@@ -83,14 +83,43 @@ Here are some to start with:
 | `neck.length` | The length of the neck. |
 | `bassBar.width` | The width of the bass bar. |
 | `wood.top` | The wood of the top, such as `spruce`. |
+| `bassBar.xOffset` | How far the middle of the bass bar stands from the centre joint. Negative is the bass side. |
 
 To find others, `get` a whole stage, such as `corners`, `fluting`, `mould`, `neck` or `scroll`.
+
+To learn what a measurement means, ask for help with it. The reply gives its unit and where it is measured from:
+
+```
+cremona help bassBar.xOffset
+```
+
+`cremona help bassBar` explains everything in the group.
 
 Some names have a number in brackets. Put quotes around these:
 
 ```
 cremona get 'arching.top.long.points[0]'
 ```
+
+## Seeing where things are
+
+`inspect` lists every stage, then the arches, the weights and where the parts on the top stand:
+
+```
+cremona inspect
+```
+
+Positions are measured across from the centre joint (x) and up the body from its lower end (y). The bass side is negative. In JSON they are under `readouts.positions`:
+
+| Name | What it is |
+|---|---|
+| `bridge` | The height of the bridge line, `y`, and the outer edges of its two feet, `bassEdge` and `trebleEdge`. |
+| `soundPost` | The centre of the sound post, and its diameter. |
+| `bassBar.lowerEnd`, `bassBar.upperEnd` | The middle of the bar at each end. |
+| `bassBar.atBridge` | The two sides of the bar where it crosses the bridge line. |
+| `bassBar.fHoleClearance` | The least wood between the bar and each f-hole. Below zero, the bar runs into the hole. |
+
+A part that can't be drawn is `null`. The design doesn't hold how far in each foot of the bridge reaches, so if you need the middle of a foot, choose a length for it and say what you chose. The bridge line can be a tenth of a millimetre off the body's height less the stop, because the ribs' taper tilts the top.
 
 ## Changing the design
 
@@ -188,6 +217,21 @@ cremona mesh top --name arch13
 
 A file that already exists is never replaced unless you add `--force`.
 
+## Trying a change
+
+`--with` makes a change for one command and leaves your design alone. It works with `inspect`, `mesh`, `modes` and `export`:
+
+```
+cremona inspect --with bassBar.xOffset=-14
+cremona export topPlate --with bouts.UBW=164 bouts.CBW=107 --name wide
+```
+
+Write the changes as you would for `set`. Each command starts from your design again, so changes don't add up from one to the next. To keep a change, use `set`.
+
+If a change leaves something that can't be drawn, in any part of the design, no file is written and the reply says what is wrong. `inspect` still shows you the rest.
+
+Give each version its own `--name`. The `.json` files from `mesh` and `modes` list the changes under `with`. The drawings don't, so the name is all that tells them apart.
+
 ## Finding how a part vibrates
 
 `modes` finds the frequencies at which a part rings, and the shape it moves in at each. The parts are `top`, `back`, `garland` (the ribs, linings and blocks) and `neck` (with its head and fingerboard). The part is on its own and held nowhere, as a plate is when you tap it. It needs [CalculiX](https://www.calculix.de) installed, so that `ccx` runs in your terminal.
@@ -200,12 +244,13 @@ This finds 20 modes and writes `research/base.modes.json`. Without `--modes` it 
 
 For the top and the back it also writes `research/base.modes.svg`, a picture of every mode like the ones sand makes on a Chladni plate. Red and blue move opposite ways, and grey stays still, which is where the sand would gather. The plate is seen from outside with the neck end up, and the top shows its bass bar. Each mode is coloured on its own scale, so compare the patterns, not how strong the colours are between modes. Red in one file may be blue in another, as a mode moves both ways.
 
-To see what a change does, make it and run `modes` again under another name:
+To see what a change does, run `modes` again with the change, under another name:
 
 ```
-cremona set bassBar.xOffset=-16
-cremona modes top --modes 20 --name bar-out
+cremona modes top --modes 20 --with bassBar.xOffset=-16 --name bar-out
 ```
+
+Your design stays as it was. See [Trying a change](#trying-a-change).
 
 ### Comparing results
 
@@ -223,6 +268,7 @@ cremona modes top --modes 20 --name bar-out
 | `parts` | For the neck, how many of the points are on the neck and how many on the fingerboard, in that order. |
 | `options` | The part, the step, the number of modes, and whether the bass bar was on. |
 | `design` | The whole design, without its reference images. |
+| `with` | The changes made with `--with`, if there were any. `design` already includes them. |
 | `warnings` | Anything CalculiX warned about. |
 
 What a point and its movement look like depends on the part:

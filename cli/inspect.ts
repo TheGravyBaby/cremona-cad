@@ -1,5 +1,5 @@
 // What a design holds and whether it draws: each stage's solve, its failures, and the readouts a
-// study reads first. Calls the panels' own solvers; computes nothing of its own but grams.
+// study reads first. Calls the panels' own solvers and readings; computes nothing of its own but grams.
 
 import { Failure } from './change';
 import { calcReadingRange } from './graduate';
@@ -15,9 +15,9 @@ import { solveFholeContours } from '../src/app/recipes/violin-family/panels/fhol
 import { solveNeck } from '../src/app/recipes/violin-family/panels/neck-panel/neck-panel';
 import { solveScroll } from '../src/app/recipes/violin-family/panels/pegbox-panel/pegbox-panel';
 import { solveScrollWidths } from '../src/app/recipes/violin-family/panels/scroll-widths-panel/scroll-widths-panel';
-import { solveStringSetup } from '../src/app/recipes/violin-family/panels/string-setup-panel/string-setup-panel';
+import { calcSoundPostAnchor, solveStringSetup } from '../src/app/recipes/violin-family/panels/string-setup-panel/string-setup-panel';
 import { solvedGraduation } from '../src/app/recipes/violin-family/panels/graduation-panel/graduation-panel';
-import { solveBassBar } from '../src/app/recipes/violin-family/panels/bassbar-panel/bassbar-panel';
+import { bassBarAt, calcFholeClearances, solveBassBar } from '../src/app/recipes/violin-family/panels/bassbar-panel/bassbar-panel';
 import { calcWood } from '../src/app/recipes/violin-family/panels/material-properties-panel/material-properties-panel';
 import { solvedWoodVolumes } from '../src/app/recipes/violin-family/panels/export-3d-panel/export-3d-panel';
 
@@ -74,7 +74,36 @@ function calcReadouts(p: ViolinFamilyParams) {
     body: { height: p.body.height, width: p.body.width },
     arching: a ? { ribHeightLower: a.ribHeightLower, ribHeightUpper: a.ribHeightUpper, top: plate('top'), back: plate('back') } : null,
     graduation: p.graduation ? { top: calcReadingRange(p, 'top'), back: calcReadingRange(p, 'back') } : null,
+    positions: calcPositions(p),
   };
+}
+
+// where the parts that meet at the bridge stand on the top: x across from the joint, negative to the
+// bass side, and y up the body from its lower end, as the results of `modes` have them. The bridge
+// stands plumb on a top the rib taper tilts, so its y is a hair off the body's height less the stop
+function calcPositions(p: ViolinFamilyParams) {
+  let setup = solveStringSetup(p);
+  let trebleFoot = setup && calcSoundPostAnchor(p, setup);
+  let post = setup?.soundPost;
+  let bar = p.bassBar ? solveBassBar(p) : null;
+  let atBridge = bar && trebleFoot ? bassBarAt(p, trebleFoot.y) : null;
+  // off the eyes alone the clearance would flatter a hole that doesn't draw
+  let [bass, treble] = bar && solveFholeContours(p)?.path ? calcFholeClearances(p) : [];
+  return {
+    bridge: trebleFoot ? { y: round(trebleFoot.y), bassEdge: round(-trebleFoot.x), trebleEdge: round(trebleFoot.x) } : null,
+    soundPost: post ? { x: round(post.x), y: round(post.y), diameter: round(2 * post.r) } : null,
+    bassBar: bar?.lowerLeft && bar.lowerRight && bar.upperLeft && bar.upperRight ? {
+      lowerEnd: { x: round((bar.lowerLeft.x + bar.lowerRight.x) / 2), y: round((bar.lowerLeft.y + bar.lowerRight.y) / 2) },
+      upperEnd: { x: round((bar.upperLeft.x + bar.upperRight.x) / 2), y: round((bar.upperLeft.y + bar.upperRight.y) / 2) },
+      atBridge: atBridge && { bassEdge: round(atBridge.bassEdge), trebleEdge: round(atBridge.trebleEdge) },
+      fHoleClearance: bass && treble ? { bass: round(bass.clearance), treble: round(treble.clearance) } : null,
+    } : null,
+  };
+}
+
+function round(mm: number): number {
+  // toFixed clears the last bits first, or two ends of a straight bar can round apart
+  return Math.round(Number((mm * 100).toFixed(6))) / 100;
 }
 
 function calcGrams(p: ViolinFamilyParams): Partial<Record<WoodPart, number | null>> | null {

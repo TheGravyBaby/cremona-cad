@@ -239,7 +239,7 @@ export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false
 
     // each hole has to stay wholly on its own side of the bar; the upper eyes hold that even for
     // a bar too short to reach them
-    let crowding = calcFholeCrowding(p, midpoint, along);
+    let crowding = calcFholeClearances(p).filter(c => c.clearance <= 0).map(c => c.at);
     if (crowding.length) return buildMiss(barOutsideFholes(), ['bar'], crowding);
     return null;
   });
@@ -297,26 +297,39 @@ export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false
   return b;
 }
 
-// where each f-hole comes furthest into the bar or past it, if it does at all
-function calcFholeCrowding(p: ViolinFamilyParams, midpoint: { x: number; y: number }, along: { x: number; y: number }): Pt[] {
-  if (!p.fHoles) return [];
+// how near each f-hole comes to the bar, and where: negative where it runs in under it. The bass side
+// first. Until the contours draw, the upper eyes stand in for the holes
+export function calcFholeClearances(p: ViolinFamilyParams): { at: Pt; clearance: number }[] {
+  if (!p.fHoles || !p.bassBar) return [];
   let { UEye } = p.fHoles;
-  let bb = p.bassBar!;
+  let bb = p.bassBar;
+  let along = vecAtAngle(bb.angle * TURN.degree);
+  let midpoint = { x: bb.xOffset, y: p.body.height / 2 };
   let outline = solveFholeContours(p)?.path;
   let traced = outline ? flattenPath(outline, FHOLE_STEP).flat() : [];
   // toward the treble side, square to the bar
   let normal = { x: Math.abs(along.y), y: -along.x * Math.sign(along.y) };
-  let crowding: Pt[] = [];
-  for (let side of [-1, 1]) {
+  return [-1, 1].map(side => {
     let eye = new Pt(side * (UEye.x - normal.x * UEye.r), UEye.y - side * normal.y * UEye.r);
     let beside = traced
       .map(q => new Pt(side * q.x, q.y))
       .filter(q => Math.abs((q.x - midpoint.x) * along.x + (q.y - midpoint.y) * along.y) <= bb.length / 2);
     let clearance = (q: Pt) => side * ((q.x - midpoint.x) * normal.x + (q.y - midpoint.y) * normal.y) - bb.width / 2;
     let nearest = [eye, ...beside].reduce((least, q) => clearance(q) < clearance(least) ? q : least);
-    if (clearance(nearest) <= 0) crowding.push(nearest);
-  }
-  return crowding;
+    return { at: nearest, clearance: clearance(nearest) };
+  });
+}
+
+// where the bar's two sides cross a line square to the joint at height y, or null where it doesn't
+// reach that far
+export function bassBarAt(p: ViolinFamilyParams, y: number): { bassEdge: number; trebleEdge: number } | null {
+  let bb = p.bassBar!;
+  let along = vecAtAngle(bb.angle * TURN.degree);
+  let rise = y - p.body.height / 2;
+  let x = bb.xOffset + rise * along.x / along.y;
+  let half = bb.width / 2 / Math.abs(along.y);
+  if (!Number.isFinite(x) || !Number.isFinite(half) || !(Math.abs(rise) <= Math.abs(along.y) * bb.length / 2)) return null;
+  return { bassEdge: x - half, trebleEdge: x + half };
 }
 
 // the face nearer the rib, the one the side view shows: its centre stands further off the joint

@@ -35,6 +35,13 @@ describe('the command line', () => {
     expect(parseArgs(['undo', '-w=one']).flags['workspace']).toBe('one');
   });
 
+  it('gives --with each change after it, however they are typed, and nothing else', () => {
+    const args = parseArgs(['modes', '--with', 'bassBar.xOffset=-16', 'bassBar.width=6', 'top', '--with=body.rib=1.2', '--name', 'out']);
+    expect(args.changes).toEqual(['bassBar.xOffset=-16', 'bassBar.width=6', 'body.rib=1.2']);
+    expect(args).toMatchObject({ command: 'modes', positional: ['top'], flags: { name: 'out' } });
+    for (const bare of [['--with'], ['--with', '--json'], ['--with=']]) expect(() => checkFlags(parseArgs(['inspect', ...bare]).flags), bare.join(' ')).toThrow(CliError);
+  });
+
   it('turns a switch off with no-', () => {
     expect(parseArgs(['mesh', 'top', '--no-bar']).flags['bar']).toBe(false);
   });
