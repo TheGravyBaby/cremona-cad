@@ -510,6 +510,18 @@
   max-height: 320px;
   overflow: auto;
   margin: 4px 0;
+  padding: 4px;
+  position: relative;
+  border: 1px solid var(--ui-border-soft);
+  border-radius: 4px;
+  user-select: none;
+}
+
+.graduation-marquee {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid var(--ui-focus-border);
+  background: color-mix(in srgb, var(--ui-focus-border) 15%, transparent);
 }
 
 .graduation-map__row {

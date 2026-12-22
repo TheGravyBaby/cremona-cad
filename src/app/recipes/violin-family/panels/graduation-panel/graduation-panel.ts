@@ -1,4 +1,4 @@
-import { Component, inject, OnDestroy } from '@angular/core';
+import { Component, HostListener, inject, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { clipPolygonToHalfPlane, flipPointAboutY, pointInPolygon, segmentArcIntersections } from '../../../../helpers/math/simpleGeometry';
 import { filletRightAngleCorner } from '../../../../helpers/math/draftMath';
@@ -46,8 +46,6 @@ export type GraduationPlate = typeof GRADUATION_PLATES[number];
 const DEFAULT_SPACING = 40;
 // how near an added point may come to one already placed
 const POINT_CLEARANCE = 10;
-// how long a spacing waits to be laid as a grid, so a grid isn't laid at each digit typed
-const EDIT_DEBOUNCE_MS = 500;
 // how long the map's solve waits after the last draw that left it unsolved
 const MAP_SETTLE_MS = 400;
 // where each plate is drawn: the top at the origin, the back beside it as the plate contour lays them
@@ -77,6 +75,9 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   // the plate being worked, the other folded to its title, and the points picked on it
   active: GraduationPlate = 'top';
   selected: number[] = [];
+  private drag: { x: number; y: number; base: number[]; active: boolean } | null = null;
+  private justDragged = false;
+  marquee: { left: number; top: number; width: number; height: number } | null = null;
   maps!: Record<GraduationPlate, PlateMap>;
   // the legend's two ends and its stops, placed by millimetres
   readonly scale = { lo: THICKNESS_SCALE[0].mm, hi: THICKNESS_SCALE[THICKNESS_SCALE.length - 1].mm };
@@ -92,8 +93,6 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   private shownBands: Record<GraduationPlate, ThicknessBand[]> | null = null;
   private mapTimer: ReturnType<typeof setTimeout> | undefined;
   private mapDue = false;
-  // a spacing being typed or stepped, laid as a grid once it settles
-  private gridPending: { plate: GraduationPlate; timer: ReturnType<typeof setTimeout> } | undefined;
   private unwatchTools =this.tools.onChange(() => {
     if (this.pickTool && this.tools.activeTool !== this.pickTool) this.pickTool = null;
   });
@@ -117,7 +116,6 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.layGridNow();
     clearTimeout(this.mapTimer);
     this.unwatchTools();
     if (this.pickTool) this.tools.selectTool(null);
@@ -174,19 +172,8 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     this.recordEditAndRedraw();
   }
 
-  layGridSoon(plate: GraduationPlate): void {
-    clearTimeout(this.gridPending?.timer);
-    this.gridPending = { plate, timer: setTimeout(() => this.layGridNow(), EDIT_DEBOUNCE_MS) };
-  }
-
-  layGridNow(): void {
-    if (this.gridPending) this.layout(this.gridPending.plate, 'grid');
-  }
-
   // lays that plate's points out afresh, the zones, a grid at its spacing, or none, and leaves the other's alone
   layout(plate: GraduationPlate, style: 'zones' | 'grid' | 'blank'): void {
-    clearTimeout(this.gridPending?.timer);
-    this.gridPending = undefined;
     let p = this.params;
     this.gr[plate].points = style === 'zones' ? zonePoints(p, plate) : style === 'grid' ? gridPoints(p, this.spacing[plate], plate) : [];
     if (plate === this.active) this.selected = [];
@@ -218,10 +205,62 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     this.recordEditAndRedraw();
   }
 
+  // a press anywhere but the map, its picks and the pick's own fields lets go of the pick
+  @HostListener('document:pointerdown', ['$event'])
+  releasePick(e: PointerEvent): void {
+    if (!this.selected.length || (e.target as HTMLElement).closest('.graduation-map, .graduation-picks, [data-keeps-pick]')) return;
+    this.selected = [];
+    this.drawCanvas();
+  }
+
+  // a drag from a chip picks every chip the rectangle touches; shift keeps the pick it started from
+  dragStart(e: PointerEvent): void {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.graduation-map__label')) return;
+    this.drag = { x: e.clientX, y: e.clientY, base: e.shiftKey ? [...this.selected] : [], active: false };
+  }
+
+  dragMove(e: PointerEvent): void {
+    let d = this.drag;
+    if (!d || !(e.buttons & 1)) {
+      this.dragEnd();
+      return;
+    }
+    if (!d.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+    d.active = true;
+    let [left, right] = [Math.min(d.x, e.clientX), Math.max(d.x, e.clientX)];
+    let [top, bottom] = [Math.min(d.y, e.clientY), Math.max(d.y, e.clientY)];
+    let box = e.currentTarget as HTMLElement;
+    let at = box.getBoundingClientRect();
+    this.marquee = {
+      left: left - at.left - box.clientLeft + box.scrollLeft,
+      top: top - at.top - box.clientTop + box.scrollTop,
+      width: right - left,
+      height: bottom - top,
+    };
+    let chips = box.querySelectorAll<HTMLElement>('[data-i]');
+    let hit = [...chips].filter(el => {
+      let r = el.getBoundingClientRect();
+      return r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom;
+    }).map(el => Number(el.dataset['i']));
+    this.selected = [...new Set([...d.base, ...hit])];
+    this.drawCanvas();
+  }
+
+  dragEnd(): void {
+    if (this.drag?.active) {
+      // the click that ends a drag would otherwise collapse the pick to one chip
+      this.justDragged = true;
+      setTimeout(() => (this.justDragged = false));
+    }
+    this.drag = null;
+    this.marquee = null;
+  }
+
   // a click picks one point, a shift-click adds it to the pick or takes it back out
   select(i: number, e: MouseEvent): void {
     // so the arrows step the pick straight away, in browsers that don't focus a clicked button
     (e.currentTarget as HTMLElement | null)?.focus?.();
+    if (this.justDragged) return;
     if (!e.shiftKey) this.selected = [i];
     else this.selected = this.selected.includes(i) ? this.selected.filter(j => j !== i) : [...this.selected, i];
     this.drawCanvas();
@@ -236,6 +275,15 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
 
   pickAll(): void {
     this.selected = this.points.map((_, i) => i);
+    this.drawCanvas();
+  }
+
+  // picks every point whose thickness reads the same as the pick's, as the chips show it
+  pickLike(): void {
+    let value = this.shared();
+    if (!this.picked.length || value === null) return;
+    let shown = value.toFixed(1);
+    this.selected = this.points.flatMap((pt, i) => (pt.thickness.toFixed(1) === shown ? [i] : []));
     this.drawCanvas();
   }
 
@@ -262,6 +310,19 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   shared(): number | null {
     let values = this.picked.map(pt => pt.thickness);
     return values.length && values.every(v => v === values[0]) ? values[0] : null;
+  }
+
+  // typing sets the pick to one value; the spinner on a mixed (blank) box steps each point by the step it landed on
+  onDepthInput(e: Event): void {
+    let input = e.target as HTMLInputElement;
+    let value = input.valueAsNumber;
+    if (!Number.isFinite(value)) return;
+    let typed = /^(insertText|delete|insertFromPaste)/.test((e as InputEvent).inputType ?? '');
+    if (typed || this.shared() !== null) this.setAll(Math.max(0, value));
+    else {
+      input.value = '';
+      this.nudge(value);
+    }
   }
 
   // every picked point stepped by the same amount, so a mixed pick keeps its differences

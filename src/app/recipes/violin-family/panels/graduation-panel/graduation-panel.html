@@ -55,7 +55,7 @@
         <span class="graduation-lay-grid" role="group" aria-label="Lay a grid">
             <button type="button" class="panel-nav-btn" (click)="layout(plate, 'grid')" title="Lay a grid at this spacing, replacing the points">Lay Grid</button>
             <input type="number" class="basic-input" step="5" min="5" aria-label="Grid spacing" title="Grid spacing"
-                [(ngModel)]="spacing[plate]" (input)="layGridSoon(plate)" (keydown.enter)="layGridNow()" />
+                [(ngModel)]="spacing[plate]" (keydown.enter)="layout(plate, 'grid')" />
             <span class="unit-label">mm</span>
         </span>
     </div>
@@ -72,9 +72,14 @@
     @if (g.points.length) {
     <div class="graduation-picks" role="group" aria-label="Pick points">
         <button type="button" class="graduation-pick" (click)="pickAll()">Select All</button>
+        @if (picked.length && shared() !== null) {
+        <button type="button" class="graduation-pick" (click)="pickLike()"
+            title="Pick every point of the same thickness">Select Like</button>
+        }
     </div>
     }
-    <div class="graduation-map" (keydown)="mapKey($event)">
+    <div class="graduation-map" (keydown)="mapKey($event)" (pointerdown)="dragStart($event)"
+        (pointermove)="dragMove($event)" (pointerup)="dragEnd()" (pointerleave)="dragEnd()">
         @for (row of map.rows; track $index) {
         <div class="graduation-map__row"
             [style.grid-template-columns]="(map.labelled ? '28px ' : '') + 'repeat(' + map.columns + ', minmax(26px, 1fr))'">
@@ -87,7 +92,7 @@
             <span></span>
             } @else {
             @let pt = g.points[i];
-            <button type="button" class="graduation-chip" [class.graduation-chip--picked]="selected.includes(i)"
+            <button type="button" class="graduation-chip" [attr.data-i]="i" [class.graduation-chip--picked]="selected.includes(i)"
                 [style.background]="fill(pt.thickness)" [style.color]="fillText(pt.thickness)"
                 (click)="select(i, $event)">{{ pt.thickness.toFixed(1) }}</button>
             }
@@ -98,10 +103,14 @@
             No points: lay some out, add them, or check the boundary solves.
         </div>
         }
+        @if (marquee; as m) {
+        <div class="graduation-marquee" [style.left.px]="m.left" [style.top.px]="m.top"
+            [style.width.px]="m.width" [style.height.px]="m.height"></div>
+        }
     </div>
 
     @if (picked.length) {
-    <div class="input-group basic-row field-row" role="group">
+    <div class="input-group basic-row field-row" role="group" data-keeps-pick>
         @if (picked.length === 1) {
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
@@ -118,8 +127,9 @@
         }
         <label class="field-cell">
             <span class="field-title">Thickness</span>
-            <input type="number" class="basic-input" step="0.1" min="0" placeholder="mixed"
-                [ngModel]="shared()" (ngModelChange)="setAll($event)"
+            <input type="number" class="basic-input" step="0.1" placeholder="-"
+                [value]="shared()" (input)="onDepthInput($event)"
+                [title]="shared() === null ? 'Picked points differ: the arrows step them all by the same amount, typing sets them all to one value' : ''"
                 (keydown.arrowup)="nudge(0.1, $event)" (keydown.arrowdown)="nudge(-0.1, $event)" />
         </label>
         <button type="button" class="panel-nav-btn" (click)="removeSelected()">Remove</button>
