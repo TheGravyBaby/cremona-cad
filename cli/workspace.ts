@@ -40,6 +40,7 @@ function snapshotFile(root: string, name: string, snapshot: string): string {
 const workingFile = (root: string, name: string) => join(dirOf(root, name), 'working.json');
 const originalFile = (root: string, name: string) => join(dirOf(root, name), 'original.json');
 const headFile = (root: string, name: string) => join(dirOf(root, name), 'head');
+const readHead = (root: string, name: string) => readFileSync(headFile(root, name), 'utf8').trim();
 
 // a file lands whole or not at all, so a crash never leaves half a design
 function writeAtomic(path: string, text: string): void {
@@ -150,7 +151,7 @@ export function useWorkspace(root: string, name: string): void {
 }
 
 export function describeWorkspace(root: string, name: string): WorkspaceState {
-  let checkedOut = readFileSync(headFile(root, name), 'utf8').trim();
+  let checkedOut = readHead(root, name);
   let base = checkedOut === ORIGINAL ? originalFile(root, name) : snapshotFile(root, name, checkedOut);
   let changed = canonical(readFileSync(workingFile(root, name), 'utf8')) !== canonical(readFileSync(base, 'utf8'));
   return { workspace: name, checkedOut, changed };
@@ -181,12 +182,14 @@ export function checkoutDesign(root: string, name: string, target: string): { di
 const historyDir = (root: string, name: string) => join(dirOf(root, name), 'history');
 const stepsOf = (root: string, name: string) => readdirSync(historyDir(root, name)).filter(f => f.endsWith('.json')).sort();
 
-// the one way the working design changes: what it was goes to history first, one step for `undo`
+// the one way the working design changes: what it was goes to history first, one step for `undo`,
+// with what was checked out beside it. The design is written last: a step exists once it has one
 function replaceWorking(root: string, name: string, text: string): void {
   let before = readFileSync(workingFile(root, name), 'utf8');
   if (before === text) return;
   let last = stepsOf(root, name).at(-1);
   let next = String((last ? parseInt(last, 10) : 0) + 1).padStart(6, '0');
+  writeAtomic(join(historyDir(root, name), `${next}.head`), readHead(root, name));
   writeAtomic(join(historyDir(root, name), `${next}.json`), before);
   writeAtomic(workingFile(root, name), text);
 }
@@ -195,14 +198,18 @@ export function writeWorking(root: string, name: string, design: ViolinFamilyRec
   replaceWorking(root, name, serialize(design));
 }
 
-// puts back the working design as it was before the last step, byte for byte
+// puts back the working design as it was before the last step, byte for byte, and what was checked
+// out then; a step from before the head was kept leaves it alone
 export function undoWorking(root: string, name: string): { before: string; after: string } {
   let last = stepsOf(root, name).at(-1);
   if (!last) throw new CliError('nothingToUndo', { workspace: name });
   let before = readFileSync(workingFile(root, name), 'utf8');
   let after = readFileSync(join(historyDir(root, name), last), 'utf8');
+  let head = join(historyDir(root, name), last.replace(/\.json$/, '.head'));
   writeAtomic(workingFile(root, name), after);
+  if (existsSync(head)) writeAtomic(headFile(root, name), readFileSync(head, 'utf8'));
   rmSync(join(historyDir(root, name), last));
+  rmSync(head, { force: true });
   return { before, after };
 }
 

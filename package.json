@@ -12,7 +12,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "cremona": "node cli/cremona.mjs",
-    "test:cli": "vitest run --config cli/vitest.config.ts",
+    "test:cli": "tsc -p cli/tsconfig.json && vitest run --config cli/vitest.config.ts",
     "test": "ng test",
     "test:fast": "ng test --watch=false --exclude \"src/app/recipes/violin-family/panels/{export,export-3d,dev-export,dev-graduation}-panel/*.spec.ts\"",
     "test:outline": "ng test --watch=false --include \"src/app/recipes/violin-family/panels/{base-measurements,main-bouts,corners,plate-contour,fhole-placement,fhole-contours,mould,neck,volute,pegbox,scroll-widths,string-setup,dev-fingerboard,dev-graduation,dev-bassbar,material-properties}-panel/*.spec.ts\" --include \"src/app/recipes/violin-family/templates/*.spec.ts\"",
@@ -56,6 +56,8 @@
     "@angular/build": "^21.0.4",
     "@angular/cli": "^21.0.4",
     "@angular/compiler-cli": "^21.0.0",
+    "@types/node": "^24.19.5",
+    "esbuild": "0.28.1",
     "jsdom": "^27.1.0",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"

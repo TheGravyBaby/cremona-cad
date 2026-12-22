@@ -161,6 +161,18 @@ describe('history', () => {
     expect(working(root)).toBe(edited);
   });
 
+  it('puts back what was checked out along with the design', () => {
+    const root = temp();
+    startWorkspace(root, 'strad', blank, {});
+    set(root, 'body.width=1');
+    snapshotWorking(root, 'strad', 'narrow');
+    checkoutDesign(root, 'strad', 'original');
+    undoWorking(root, 'strad');
+    expect(describeWorkspace(root, 'strad')).toMatchObject({ checkedOut: 'narrow', changed: false });
+    undoWorking(root, 'strad');
+    expect(describeWorkspace(root, 'strad')).toMatchObject({ checkedOut: 'original', changed: false });
+  });
+
   it('compares the original, the working design and the snapshots by name', () => {
     const root = temp();
     startWorkspace(root, 'strad', blank, {});
@@ -254,6 +266,12 @@ describe('the command, run as a caller would', () => {
     expect(working()).toBe(first);
     expect(cli('undo').reply.error).toBe('nothingToUndo');
     expect(cli('log').reply.log.map((e: { command: string }) => e.command)).toEqual(['new', 'snapshot', 'checkout', 'save', 'set', 'undo']);
+
+    // refused before anything is written, so the design and the log stand as they were
+    expect(cli('set', 'arching.top.cross={}')).toMatchObject({ status: 2, reply: { error: 'breaksDesign' } });
+    expect(cli('set', 'body.width=1', '--workspce', 'fiddle')).toMatchObject({ status: 2, reply: { error: 'unknownFlag' } });
+    expect(working()).toBe(first);
+    expect(cli('log').reply.log.length).toBe(6);
 
     const scaled = cli('graduate', 'top', 'scale', '0.9');
     expect(scaled.reply).toMatchObject({ plate: 'top', seeded: false, changed: true });

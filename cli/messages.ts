@@ -67,7 +67,7 @@ export const HELP = {
     },
     undo: {
       usage: 'undo',
-      summary: 'Put the working design back as it was before the last `set` or `checkout`, and list the paths that changed.',
+      summary: 'Put the working design back as it was before the last `set`, `graduate` or `checkout`, with the snapshot checked out then, and list the paths that changed.',
     },
     log: {
       usage: 'log',
@@ -108,7 +108,8 @@ type Detail = Record<string, any>;
 
 export const ERRORS = {
   unknownCommand: (d: Detail) => `There is no command \`${d['command']}\`. \`cremona --help\` lists them.`,
-  needsDesign: () => 'Name a design with `-d <file|blank>`.',
+  unknownFlag: (d: Detail) => `There is no flag \`${d['flag']}\`. \`cremona --help\` lists them.`,
+  flagNeedsValue: (d: Detail) => `\`${d['flag']}\` needs a value after it. \`cremona --help\` says what it takes.`,
   needsName: () => 'Name it, as in `cremona new newFiddle`.',
   needsFile: () => 'Name a design file, such as `strad.json`.',
   badName: (d: Detail) =>
@@ -126,6 +127,9 @@ export const ERRORS = {
   badAssignment: (d: Detail) => `Can't read \`${d['word']}\` as a change. Write a param path, an \`=\` and a value, as in \`arching.top.long.height=15\`.`,
   typeChange: (d: Detail) =>
     `\`${d['path']}\` holds ${d['from']}, and the new value is ${d['to']}. A change can't turn one into the other. Write a ${d['from']}${d['from'] === 'string' ? ', in quotes' : ''}.`,
+  badChoice: (d: Detail) => `\`${d['path']}\` can't be \`${d['value']}\`. Pick one of ${(d['allowed'] as string[]).map(w => `\`${w}\``).join(', ')}.`,
+  breaksDesign: (d: Detail) => `The design can't be read with this change, so nothing was changed. Check the value has every field the old one had. The error was: ${d['reason']}.`,
+  unexpected: (d: Detail) => `The command broke on an error of its own: ${d['reason']}. If a change to the design caused it, \`cremona undo\` takes it back.`,
   nothingToUndo: (d: Detail) => `Workspace \`${d['workspace']}\` has nothing to undo.`,
   needsPlate: () => 'Name a plate, `top` or `back`, as in `cremona graduate top scale 0.9`.',
   noSuchPlate: (d: Detail) => `There is no plate \`${d['plate']}\`. Name \`top\` or \`back\`.`,

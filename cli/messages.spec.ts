@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ERRORS, HELP, TABLE } from './messages';
 import { plain } from './ink';
 
-const detail = { command: 'frob', design: 'designs/strad.json', path: 'arching.top.nope.x', missing: 'arching.top.nope', name: 'my fiddle', workspace: 'strad', snapshot: 'base', file: 'out/tuned.json', pid: 4242, from: 'number', to: 'string', word: 'x', plate: 'top', step: 'scale', value: 'x', zone: 'Island', zones: ['Island', 'Lower edge bass'] };
+const detail = { flag: '--frob', allowed: ['catenary', 'spline'], reason: 'x is undefined', command: 'frob', design: 'designs/strad.json', path: 'arching.top.nope.x', missing: 'arching.top.nope', name: 'my fiddle', workspace: 'strad', snapshot: 'base', file: 'out/tuned.json', pid: 4242, from: 'number', to: 'string', word: 'x', plate: 'top', step: 'scale', value: 'x', zone: 'Island', zones: ['Island', 'Lower edge bass'] };
 
 describe('the CLI\'s words', () => {
   it('reads every error as full sentences, with every mark closed', () => {

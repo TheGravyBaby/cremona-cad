@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { parseArgs } from './args';
+import { checkFlags, parseArgs } from './args';
+import { CliError } from './design';
 
 describe('the command line', () => {
   it('reads a short flag as its long one', () => {
@@ -17,6 +18,21 @@ describe('the command line', () => {
   it('keeps a negative number a value', () => {
     expect(parseArgs(['graduate', 'top', 'offset', '-0.2']).positional).toEqual(['top', 'offset', '-0.2']);
     expect(parseArgs(['mesh', 'top', '--step', '-1']).flags['step']).toBe('-1');
+  });
+
+  it('refuses a flag it does not know and one missing its value, however they are typed', () => {
+    const code = (...argv: string[]) => {
+      try {
+        checkFlags(parseArgs(argv).flags);
+      } catch (e) {
+        return (e as CliError).code;
+      }
+      return null;
+    };
+    for (const typo of [['--workspce', 'one'], ['--workspce=one'], ['-z'], ['-wone'], ['--no-such']]) expect(code('undo', ...typo), typo.join(' ')).toBe('unknownFlag');
+    for (const bare of [['-w'], ['-w', '--json'], ['--workspace='], ['-d'], ['--out'], ['--no-workspace']]) expect(code('undo', ...bare), bare.join(' ')).toBe('flagNeedsValue');
+    for (const good of [['-w', 'one'], ['-w=one'], ['--workspace=one', '--json'], ['--no-json'], ['--force']]) expect(code('undo', ...good), good.join(' ')).toBe(null);
+    expect(parseArgs(['undo', '-w=one']).flags['workspace']).toBe('one');
   });
 
   it('turns a switch off with no-', () => {

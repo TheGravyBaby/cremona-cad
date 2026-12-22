@@ -343,9 +343,9 @@ describe('a viol neck\'s button', () => {
   const rib = solvedRibArcs(p)!;
   const cap = calcViolNeckCap(rib.V0!, p.body.overhang + p.body.rib)!;
   const flush = 2 * cap.topX;
-  const backAt = (width: number) => {
+  const backAt = (width: number, height = p.plateContour!.button.height) => {
     const q: ViolinFamilyParams = JSON.parse(JSON.stringify(p));
-    q.plateContour!.button.width = width;
+    q.plateContour!.button = { width, height };
     return solvePlateContour(q)!;
   };
 
@@ -359,10 +359,12 @@ describe('a viol neck\'s button', () => {
   });
 
   it('runs its sides flush with the edge at the widest, and goes no wider', () => {
-    const s = backAt(flush);
+    // taller than its own half round, or it has no straight sides to run
+    const height = flush;
+    const s = backAt(flush, height);
     const side = points(s.back!).filter(q => q.y > cap.topY + 1 && Math.abs(Math.abs(q.x) - flush / 2) < 1e-3);
     expect(side.length).toBeGreaterThan(0);
-    expect(backAt(flush + 10).back).toBe(s.back);
+    expect(backAt(flush + 10, height).back).toBe(s.back);
   });
 });
 

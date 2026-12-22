@@ -1,17 +1,17 @@
 // The CLI's entry: reads the command line, runs one command, prints one reply: a table in a
 // terminal, JSON anywhere else, either forced with `--table` or `--json`. Exit 0 when it ran clean,
-// 1 when the design has failures, 2 when the command itself could not run. Its words are in
+// 1 when the design has failures, 2 when the command itself could not run or broke. Its words are in
 // messages.ts, its colours in ink.ts.
 // the panels carry Angular decorators; with the JIT compiler loaded they are declared, never built
 import '@angular/compiler';
-import { Args, parseArgs } from './args';
+import { Args, checkFlags, parseArgs } from './args';
 import { basename } from 'node:path';
-import { applyAssignments, compareFailures, diffParams, parseAssignments } from './change';
+import { applyAssignments, compareFailures, diffParams, Failure, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
-import { calcProvenance, CliError, loadDesign, valueAtPath } from './design';
+import { calcProvenance, CliError, loadDesign, parseDesign, valueAtPath } from './design';
 import {
   checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readParams, readWorking, resolveWorkspace,
-  saveWorking, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
+  saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
 } from './workspace';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { inspectDesign } from './inspect';
@@ -33,13 +33,34 @@ function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Re
 function onDesign(args: Args, root: string, read: (p: ViolinFamilyParams) => Reply): Reply {
   let design = args.flags['design'];
   if (design === undefined) return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), ...read(readWorking(root, name).params) }));
-  if (typeof design !== 'string') throw new CliError('needsDesign');
-  return { design, ...read(loadDesign(design).params) };
+  return { design, ...read(loadDesign(design as string).params) };
 }
 
 function begin(root: string, name: string, design: ViolinFamilyRecipe, args: Args): Reply {
+  let inspected = inspectDesign(design.params);
   startWorkspace(root, name, design, { command: args.command, args: args.positional });
-  return { ...describeWorkspace(root, name), ...inspectDesign(design.params) };
+  return { ...describeWorkspace(root, name), ...inspected };
+}
+
+// writes a changed design once it has been inspected as it will read back, so a change the solvers
+// choke on never lands
+function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): { params: ViolinFamilyParams; raised: Failure[]; cleared: Failure[]; failures: Failure[] } {
+  let before: Failure[] = [];
+  try {
+    before = inspectDesign(readWorking(root, name).params).failures;
+  } catch {
+    // a design already past inspecting can still be mended; every failure left then counts as raised
+  }
+  let params: ViolinFamilyParams;
+  let failures: Failure[];
+  try {
+    params = parseDesign(serialize(design), WORKING).params;
+    failures = inspectDesign(params).failures;
+  } catch (e) {
+    throw new CliError('breaksDesign', { reason: String((e as Error).message) });
+  }
+  writeWorking(root, name, design);
+  return { params, ...compareFailures(before, failures), failures };
 }
 
 function run(args: Args): Reply {
@@ -95,30 +116,25 @@ function run(args: Args): Reply {
     case 'set': {
       let assignments = parseAssignments(args.positional);
       return onWorkspace(args, root, name => {
-        let before = inspectDesign(readWorking(root, name).params).failures;
         let design = readWorking(root, name);
         let { params, changes } = applyAssignments(design.params, assignments);
         design.params = params;
-        writeWorking(root, name, design);
-        let failures = inspectDesign(readWorking(root, name).params).failures;
+        let { raised, cleared, failures } = commitDesign(root, name, design);
         logCommand(root, name, { command: 'set', args: args.positional, paths: changes.map(c => c.path) });
-        return { ...describeWorkspace(root, name), changes, ...compareFailures(before, failures), failures };
+        return { ...describeWorkspace(root, name), changes, raised, cleared, failures };
       });
     }
     case 'graduate': {
       let plate = checkPlate(word);
       let steps = parseSteps(args.positional.slice(1));
       return onWorkspace(args, root, name => {
-        let before = inspectDesign(readWorking(root, name).params).failures;
         let design = readWorking(root, name);
         let seeded = seedGraduation(design.params);
         let was = calcReadingRange(design.params, plate);
         applySteps(design.params, plate, steps);
-        writeWorking(root, name, design);
-        let after = readWorking(root, name).params;
-        let failures = inspectDesign(after).failures;
+        let { params, raised, cleared, failures } = commitDesign(root, name, design);
         logCommand(root, name, { command: 'graduate', args: args.positional, paths: seeded ? ['graduation'] : [`graduation.${plate}.points`] });
-        return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(after, plate), ...compareFailures(before, failures), failures };
+        return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(params, plate), raised, cleared, failures };
       });
     }
     case 'diff':
@@ -228,13 +244,15 @@ function main(): number {
     return 0;
   }
   try {
+    checkFlags(args.flags);
     let reply = run(args);
     let failed = Array.isArray(reply['failures']) && reply['failures'].length > 0;
     if (table) printTable(reply);
     else console.log(JSON.stringify({ cremona: provenance, ...reply }));
     return failed ? 1 : 0;
-  } catch (e) {
-    if (!(e instanceof CliError)) throw e;
+  } catch (thrown) {
+    let e = thrown instanceof CliError ? thrown : new CliError('unexpected', { reason: String((thrown as Error)?.message ?? thrown) });
+    if (e !== thrown) console.error(thrown);
     let message = ERRORS[e.code](e.detail);
     if (table) console.error(`${ink('fail', '✗')} ${paint(message)}`);
     else console.log(JSON.stringify({ cremona: provenance, error: e.code, message: plain(message), ...e.detail }));

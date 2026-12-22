@@ -15,6 +15,9 @@ ng test         # vitest, full suite (~80s). Run once before considering work do
 ng build
 ```
 
+The `cremona` command line (`cli/`) has its own suite, which `ng test` doesn't run: `npm run test:cli`
+(typecheck, then specs, ~30s). Run it after changing `cli/`, a panel's `solve*` or `seed`, or the params.
+
 While iterating, run only the area you touched (see `package.json` for the globs):
 `test:outline` (2D panels, neck and scroll, templates), `test:arching` (fluting, long and cross
 arching), `test:export` (export, 3D export and dev export), `test:violin-family` (the whole recipe),
@@ -35,6 +38,7 @@ a sleeping machine, not the test: don't rerun in a loop or raise the test's limi
 | `…/violin-family-solved.ts` | `updateSolved(p)`: clears every solve held on `p.solved` whose params have moved, and the stages that read it (`children`). Each held stage has a `solved<Stage>(p)` beside its solver that calls it and then solves the stage if it stands cleared. Held: plate contour, fluting, cross arching, graduation's boundary, land, thickness field and bands (a plate each where there are two), the bass bar's contact with the top, the FEM meshes, the parts' wood volumes. |
 | `…/panels/<stage>-panel/` | One folder per drafting stage. The `.ts` holds, top to bottom, the component, its `render*` layers and its `solve*`; a later stage reads an earlier one with `solved<Stage>(p)` where the stage is held (`solvedPlateContour(p)`, `solvedFluting(p)`, `solvedCrossArching(p)`, `solvedGraduation(p)`, `solvedThicknessField(p, plate)`), and by calling its solver otherwise. Body side profile lives in `long-arching-panel`, the scroll views in `scroll-widths-panel`. |
 | `…/templates/corpus/` | Served instruments, one JSON each, with `source` and image `credit`. `violin-family-templates.spec.ts` is the only spec that reads them. |
+| `cli/` | The `cremona` command: workspaces, `set`, `graduate`, `inspect` over the app's own solvers, for people and agents. `main.ts` runs a command, `messages.ts` holds its words. A new panel's seed goes in `BENCH_SEEDS` (`design.ts`), its solver in `STAGES` (`inspect.ts`); a param that picks from a list of words, in `listChoices` (`change.ts`). |
 | `src/app/recipes/hello-world/` | A four-circle toy recipe, about 150 lines: the starting point for trying out a new recipe. Recipes are picked in `app.ts`; each extends `recipe-base/`. |
 | `src/app/draft-canvas/` | SVG canvas, camera, snapping, pointer routing. `tools/` holds the toolbox. |
 | `src/app/helpers/` | Instrument-agnostic math, rendering, exporters, `validators.ts` (`solveSection`), `workingStorage.ts`. |

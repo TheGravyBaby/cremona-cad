@@ -61,6 +61,21 @@ describe('applying a change', () => {
     expect(code(() => applyAssignments(params, parseAssignments(['__proto__.x=1'])))).toBe('noSuchPath');
   });
 
+  it('refuses a word a param cannot take, set alone or inside an object, and takes each it can', () => {
+    const set = (...words: string[]) => () => applyAssignments(params, parseAssignments(words));
+    for (const word of ['arching.top.long.type=parabola', 'arching.back.cross.type=parabola', 'mould.clampBox=doors', 'scroll.style=roman', 'wood.top=pine', 'arching.top.long={"type":"parabola"}']) {
+      expect(code(set(word)), word).toBe('badChoice');
+    }
+    for (const word of ['arching.top.long.type=spline', 'arching.back.cross.type=cycloid', 'mould.clampBox=none', 'scroll.style=kelly', 'wood.top=cedar']) expect(code(set(word)), word).toBe(null);
+  });
+
+  it('lets another change through a design that already holds such a word, and lets the word be mended', () => {
+    const odd = structuredClone(params);
+    (odd.arching!.top.long as { type: string }).type = 'parabola';
+    expect(code(() => applyAssignments(odd, parseAssignments(['body.width=1'])))).toBe(null);
+    expect(code(() => applyAssignments(odd, parseAssignments(['arching.top.long.type=spline'])))).toBe(null);
+  });
+
   it('lands nothing when a later path is refused', () => {
     const before = JSON.stringify(params);
     expect(code(() => applyAssignments(params, parseAssignments(['body.width=1', 'body.nothing=2'])))).toBe('noSuchPath');

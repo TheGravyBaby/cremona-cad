@@ -51,6 +51,10 @@ export function loadDesign(source: string): ViolinFamilyRecipe {
   } catch {
     throw new CliError('cannotReadFile', { design: source });
   }
+  return parseDesign(text, source);
+}
+
+export function parseDesign(text: string, source: string): ViolinFamilyRecipe {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
