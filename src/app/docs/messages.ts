@@ -234,12 +234,8 @@ export function boutsOverlap(section: string): string {
   return `${section}: the upper and lower radii are too large for the body length. Make one of them smaller.`;
 }
 
-export function violNeckTooWide(by: number): void {
-  error(
-    `The viol neck is ${mm(by)} too wide for the upper bout, so the outline doubles back. ` +
-    'Narrow the neck, or reduce the V0 radius or sweep.',
-    'Viol Neck',
-  );
+export function violNeckTooWide(section: string, by: number): string {
+  return `${section}: the viol neck is ${mm(by)} too wide. Narrow the neck, or reduce the V0 radius or sweep.`;
 }
 
 export function imageLinkFailed(): void {

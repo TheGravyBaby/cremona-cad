@@ -93,7 +93,6 @@ export interface MainBoutsSolve {
   // the neck's top face and join, at the rib line and at the plate edge
   violCap: ViolNeckCap | null;
   violOuterCap: ViolNeckCap | null;
-  violJoin: ViolNeckJoin | null;
   failures: MainBoutFailure[];
 }
 

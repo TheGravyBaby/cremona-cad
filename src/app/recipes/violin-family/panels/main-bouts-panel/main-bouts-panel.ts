@@ -12,7 +12,7 @@ import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { HighlightedArc, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { MainBoutFailure, MainBoutsSolve, ViolNeckCap, ViolNeckJoin } from '../../violin-family-solves';
-import { FAMILY_STANDARDS, SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
+import { familyStandards, SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { renderCornerCircles, renderCorners, solveCorners } from '../corners-panel/corners-panel';
 
 // The main bouts: the upper and lower bouts' three arcs each, set by their widths and radii, and the
@@ -63,7 +63,7 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
 
     if (p.bouts.useViolNeck && !p.bouts.viol) {
       p.bouts.viol = {
-        width: FAMILY_STANDARDS.find(f => f.family == 'violin')?.neck.rootWidth ?? p.bouts.UBW * .12,
+        width: familyStandards(p.body.height).neck.rootWidth,
         V0R: p.bouts.UBW / 5,
         joinTurn: 80,
         V0Sweep: 55,
@@ -75,11 +75,7 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
   m!: MainBoutsSolve;
 
   reportSolveFailures(): void {
-    let m = this.m;
-    reportFailures(m.failures, 'Main Bouts');
-    // the neck's reach is reported rather than refused: five fields feed it and any of them is a
-    // legitimate thing to have just changed, so which to pull back is the maker's call
-    if (m.violJoin && m.violJoin.headroom < 0) violNeckTooWide(-m.violJoin.headroom);
+    reportFailures(this.m.failures, 'Main Bouts');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -239,7 +235,7 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
 
   let s: MainBoutsSolve = {
     U0: null, U1: null, U2: null, L0: null, L1: null, L2: null,
-    V0: null, violCap: null, violOuterCap: null, violJoin: null,
+    V0: null, violCap: null, violOuterCap: null,
     failures: [],
   };
 
@@ -318,7 +314,6 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
       s.V0 = V0;
       s.violCap = calcViolNeckCap(V0, 0);
       s.violOuterCap = calcViolNeckCap(V0, inset);
-      s.violJoin = calcViolNeckJoinLimit(p);
 
       let V0End = pointOnCircle(V0, V0.end);
 
@@ -337,6 +332,13 @@ export function solveMainBouts(p: ViolinFamilyParams): MainBoutsSolve | null {
         return boutMiss('U0', 'U1', 'Upper bout', U0, new Arc(U1x, 0, b.U1R), UBWI / 2, p.body.height - b.UBW, p.body.height);
 
       U1 = new Arc(U1x, U1Ys[0].y, b.U1R);
+
+      // past the limit the circles still touch, but U0 runs backwards to reach U1. V0 stays drawn,
+      // and the two circles with it, to pull the neck back by; its reach takes half its width
+      let { headroom } = calcViolNeckJoinLimit(p)!;
+      if (headroom < 0)
+        return { message: violNeckTooWide('Upper bout', -2 * headroom), unsolved: ['U0', 'U1', 'U2'], circles: [U0, U1], segments: [] };
+
       let U1U0Int = circleCircleIntersections(U1, U0)[0];
       let U1start = angleFromCenter(U1, U1U0Int);
       let U0End = angleFromCenter(U0, U1U0Int);

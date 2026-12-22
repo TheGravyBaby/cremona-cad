@@ -5,8 +5,8 @@ import { MainBoutsPanel, calcMainBoutsRatios, solveMainBouts, calcViolNeckJoinLi
 import { calcBodyRatios } from '../base-measurements-panel/base-measurements-panel';
 import { Arc } from '../../../../models/types';
 import { ViolinFamilyParams } from '../../violin-family-types';
-import { DEFAULT_VIOLIN_FAMILY_PARAMS, SEED_RATIOS } from '../../violin-family-seed';
-import { tooLarge, tooSmall } from '../../../../docs/messages';
+import { DEFAULT_VIOLIN_FAMILY_PARAMS, FAMILY_STANDARDS, SEED_RATIOS } from '../../violin-family-seed';
+import { tooLarge, tooSmall, violNeckTooWide } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -198,6 +198,19 @@ describe('seeding', () => {
     MainBoutsPanel.seed(p);
     expect(p.bouts!.viol).toBe(viol);
   });
+
+  it('seeds the viol neck at its own size class\'s root width, and it draws', () => {
+    for (const [i, standard] of FAMILY_STANDARDS.entries()) {
+      const p = blank();
+      const height = Number.isFinite(standard.below) ? standard.below - 40 : FAMILY_STANDARDS[i - 1].below + 300;
+      p.body = { height, width: p.body.width * height / p.body.height, overhang: standard.overhang, rib: standard.rib };
+      MainBoutsPanel.seed(p);
+      p.bouts!.useViolNeck = true;
+      MainBoutsPanel.seed(p);
+      expect(p.bouts!.viol!.width, standard.family).toBe(standard.neck.rootWidth);
+      expect(solveMainBouts(p)!.failures, standard.family).toEqual([]);
+    }
+  });
 });
 
 describe('the viol neck', () => {
@@ -232,6 +245,26 @@ describe('the viol neck', () => {
       const V0 = solveMainBouts(q)!.V0!;
       expect(calcViolNeckJoinLimit(q)!.reach).toBeCloseTo(pointOnCircle(V0, V0.end).x, 9);
     }
+  });
+
+  it('fails the upper bout alone once the neck reaches past its limit, and names the width that fits', () => {
+    const { headroom } = calcViolNeckJoinLimit(p)!;
+    const widened = (by: number) => {
+      const q = withViol();
+      q.bouts!.viol!.width += by;
+      return solveMainBouts(q)!;
+    };
+    // the reach takes half the width
+    const inside = widened(2 * headroom - 0.1);
+    expect(inside.failures).toEqual([]);
+    expect(signedArcSweep(inside.U0!)).toBeLessThan(0);
+
+    const past = widened(2 * headroom + 4);
+    expect(past.failures.map(f => f.unsolved)).toEqual([['U0', 'U1', 'U2']]);
+    expect(past.failures[0].message).toBe(violNeckTooWide('Upper bout', 4));
+    expect(past.U0).toBeNull();
+    expect(past.V0).not.toBeNull();
+    expect(past.L0).not.toBeNull();
   });
 
   it('has no limit to report with the neck off', () => {
