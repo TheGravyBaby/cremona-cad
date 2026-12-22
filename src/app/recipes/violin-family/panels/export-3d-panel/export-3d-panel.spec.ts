@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildFemDeck, buildGarlandDeck, buildNeckDeck, calcWoodMaterial, isFemBuilt, isFemGarlandBuilt, isFemNeckBuilt, isFemViolinBuilt, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemViolin, buildViolinDeck, solvedWoodVolumes, Export3dPanel, fingerboardStl, plateStl } from './export-3d-panel';
+import { buildFemDeck, buildGarlandDeck, buildNeckDeck, calcWoodMaterial, isFemBuilt, isFemGarlandBuilt, isFemNeckBuilt, isFemInstrumentBuilt, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemInstrument, buildInstrumentDeck, solvedWoodVolumes, Export3dPanel, fingerboardStl, plateStl } from './export-3d-panel';
 import { calcNeckTaper, neckHalfWidthAt, solveNeck } from '../neck-panel/neck-panel';
 import { TURN } from '../../../../helpers/math/simpleGeometry';
 import { BassBarPanel } from '../bassbar-panel/bassbar-panel';
@@ -513,11 +513,11 @@ describe('the neck, head and fingerboard as elements', () => {
   });
 });
 
-describe('the violin glued up', () => {
+describe('the instrument glued up', () => {
   const p = seeded();
   const step = 8;
   const garlandBefore = JSON.stringify(solvedFemGarland(p, step)!.nodes);
-  const v = solvedFemViolin(p, step, true, true)!;
+  const v = solvedFemInstrument(p, step, true, true)!;
   const garland = solvedFemGarland(p, step)!;
   const neck = solvedFemNeck(p, step)!;
   const topAlone = solvedFem(p, { plate: 'top', step, bar: true })!;
@@ -535,7 +535,7 @@ describe('the violin glued up', () => {
 
   it('builds without a failure, writes to no params and leaves the garland alone as it was', () => {
     const snapshot = JSON.stringify(p);
-    expect(solvedFemViolin(p, step, true, true)!.failures).toEqual([]);
+    expect(solvedFemInstrument(p, step, true, true)!.failures).toEqual([]);
     expect(JSON.stringify(p)).toBe(snapshot);
     expect(JSON.stringify(garland.nodes)).toBe(garlandBefore);
   });
@@ -624,9 +624,16 @@ describe('the violin glued up', () => {
     expect(v.volumes.soundPost).toBeGreaterThan(0.8 * Math.PI * stands.r ** 2 * span);
   });
 
-  it('glues the heel\'s end to the neck block\'s outer face', () => {
-    expect(v.heel.length).toBe(neck.seat.length);
+  it('glues the heel\'s end to the neck block\'s outer face, all but the overstand', () => {
     expect(v.mortise.length).toBeGreaterThan(0);
+    const heights = v.mortise.flatMap(({ element }) => v.blocks[element].map(n => v.nodes[n].z));
+    for (const n of v.heel) {
+      expect(v.nodes[n].z).toBeLessThanOrEqual(Math.max(...heights));
+      expect(v.nodes[n].z).toBeGreaterThanOrEqual(Math.min(...heights));
+    }
+    const above = neck.seat.filter(n => neck.nodes[n].z > Math.max(...heights));
+    expect(v.heel.length + above.length).toBe(neck.seat.length);
+    expect(above.length).toBeGreaterThan(0);
     const rootY = v.nodes[v.heel[0]].y;
     for (const n of v.heel) expect(v.nodes[n].y).toBeCloseTo(rootY, 9);
     const reach = Math.max(...v.heel.map(n => Math.abs(v.nodes[n].x)));
@@ -643,6 +650,44 @@ describe('the violin glued up', () => {
     expect(covered).toBeGreaterThanOrEqual(reach);
   });
 
+  it('glues the heel\'s foot flat to the inside of the button, every node of it over the back', () => {
+    expect(v.foot.length).toBe(neck.foot.length);
+    expect(v.foot.length).toBeGreaterThan(0);
+    const heel = new Set(v.heel);
+    const under = v.button.map(t => v.back[t].slice(0, 3).map(n => v.nodes[n]));
+    for (const n of v.foot) {
+      expect(heel.has(n)).toBe(false);
+      const q = v.nodes[n];
+      // inside or on the edge of one triangle: to the same side of all three edges
+      const over = under.some(tri => {
+        const turns = tri.map((a, k) => {
+          const b = tri[(k + 1) % 3];
+          return ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+        });
+        return Math.min(...turns) > -1e-6 || Math.max(...turns) < 1e-6;
+      });
+      expect(over, `foot node at x ${q.x}, y ${q.y}`).toBe(true);
+      expect(q.z).toBeCloseTo(0, 9);
+    }
+    for (const n of v.button.flatMap(t => v.back[t])) expect(v.nodes[n].z + v.thickness[n] / 2).toBeCloseTo(0, 1);
+    // drawn in onto the edge, a node moves by no more than its chord stands inside the curve
+    const from = v.foot[0] - neck.foot[0];
+    neck.foot.forEach(n => expect(Math.hypot(v.nodes[n + from].x - neck.nodes[n].x, v.nodes[n + from].y - neck.nodes[n].y)).toBeLessThan(0.15 * step));
+  });
+
+  it('is one piece, every part of it reached from every other through shared nodes and glue', () => {
+    const elements = [...v.top, ...v.back, ...v.web, ...ribs, ...linings, ...v.blocks, ...v.neck, ...v.board, ...v.post];
+    const parent = v.nodes.map((_, n) => n);
+    const find = (n: number): number => {
+      while (parent[n] !== n) n = parent[n] = parent[parent[n]];
+      return n;
+    };
+    for (const [first, ...rest] of elements) for (const n of rest) parent[find(n)] = find(first);
+    expect(new Set(parent.map((_, n) => find(n))).size).toBe(2);
+    for (const n of v.heel) parent[find(n)] = find(v.blocks[v.mortise[0].element][0]);
+    expect(new Set(parent.map((_, n) => find(n))).size).toBe(1);
+  });
+
   it('lightens the garland by the wood its longer columns share with the plates, and weighs each part as it is alone', () => {
     for (const share of Object.values(v.shares)) {
       expect(share).toBeGreaterThan(0.7);
@@ -655,9 +700,9 @@ describe('the violin glued up', () => {
     expect(v.volumes.top / topAlone.plateVolume).toBeLessThan(1.03);
   });
 
-  it('keeps a built violin through a wood edit, and no longer once any part of it moves', () => {
+  it('keeps a built instrument through a wood edit, and no longer once any part of it moves', () => {
     const q = seeded();
-    expect(isFemViolinBuilt(q, step, true, true)).toBe(false);
+    expect(isFemInstrumentBuilt(q, step, true, true)).toBe(false);
     // the mesh built above stands in for one built on these params, which are the same
     const moves = [
       () => { q.graduation!.top.points[0].thickness += 0.5; }, () => { q.graduation!.back.points[0].thickness += 0.5; },
@@ -665,36 +710,36 @@ describe('the violin glued up', () => {
     ];
     const mine = ownWood(q, 'back');
     for (const move of moves) {
-      q.solved!.femViolin.solve = { options: JSON.stringify([step, true, true]), mesh: v };
+      q.solved!.femInstrument.solve = { options: JSON.stringify([step, true, true]), mesh: v };
       mine.density += 10;
-      expect(isFemViolinBuilt(q, step, true, true)).toBe(true);
-      expect(isFemViolinBuilt(q, step, false, true)).toBe(false);
-      expect(isFemViolinBuilt(q, step, true, false)).toBe(false);
+      expect(isFemInstrumentBuilt(q, step, true, true)).toBe(true);
+      expect(isFemInstrumentBuilt(q, step, false, true)).toBe(false);
+      expect(isFemInstrumentBuilt(q, step, true, false)).toBe(false);
       move();
-      expect(isFemViolinBuilt(q, step, true, true)).toBe(false);
+      expect(isFemInstrumentBuilt(q, step, true, true)).toBe(false);
     }
   });
 
   it('reports what a part would alone: a plate with no readings, a neck with no scroll, a cleared wood field', () => {
     const q = seeded();
     q.graduation!.back.points = [];
-    expect(solvedFemViolin(q, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemInstrument(q, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
     const r = seeded();
     delete r.scroll;
-    expect(solvedFemViolin(r, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemInstrument(r, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
     const was = p.wood!.neck;
     ownWood(p, 'neck').stiffness[0] = null;
-    expect(solvedFemViolin(p, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
+    expect(solvedFemInstrument(p, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
     p.wood!.neck = was;
   });
 
-  it('writes one deck: a section for every set, every element on nodes it holds, and the neck tied on', () => {
-    const lines = buildViolinDeck(p, v, 12, 'spec').split('\n');
+  it('writes one deck: a section for every set, every element on nodes it holds, and the neck tied on by its heel and its foot', () => {
+    const lines = buildInstrumentDeck(p, v, 12, 'spec').split('\n');
     const sets = lines.filter(l => l.startsWith('*ELEMENT')).map(l => l.split('ELSET=')[1]);
     const sections = lines.filter(l => l.startsWith('*SHELL SECTION') || l.startsWith('*SOLID SECTION')).map(l => l.split('ELSET=')[1].split(',')[0]);
     expect([...sections].sort()).toEqual([...sets].sort());
     for (const name of ['TOP', 'BACK', 'BASS_BAR', 'BLOCKS', 'NECK', 'FINGERBOARD', 'SOUND_POST']) expect(sets).toContain(name);
-    expect(lines.filter(l => l.startsWith('*TIE')).length).toBe(1);
+    expect(lines.filter(l => l.startsWith('*TIE')).length).toBe(2);
     const from = lines.indexOf('*NODAL THICKNESS');
     const thick = lines.slice(from + 1, lines.findIndex((l, i) => i > from && l.startsWith('*')));
     expect(thick.length).toBe(new Set([...v.top.flat(), ...v.back.flat()]).size);
@@ -704,10 +749,10 @@ describe('the violin glued up', () => {
 
 describe('the wood in each part, read without a mesh', () => {
   const p = seeded();
-  const v = solvedFemViolin(p, 8, true, true)!;
+  const v = solvedFemInstrument(p, 8, true, true)!;
   const w = solvedWoodVolumes(p);
 
-  it('reads what the glued violin\'s mesh holds, part by part', () => {
+  it('reads what the glued instrument\'s mesh holds, part by part', () => {
     for (const part of Object.keys(v.volumes) as (keyof typeof v.volumes)[]) {
       expect(Math.abs(w[part]! / v.volumes[part] - 1), part).toBeLessThan(0.015);
     }

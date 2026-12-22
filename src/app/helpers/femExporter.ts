@@ -310,8 +310,9 @@ export interface FemSolidSet {
 }
 
 // a glued joint between meshes that don't match: every one of `nodes` within `tolerance` of one
-// of `faces` moves with the point of the face it stands over. A face is an element of a solid
-// set, by its place in the set, and which of its faces as CalculiX numbers them
+// of `faces` moves with the point of the face it stands over; one over no face is left loose. A
+// face is an element of a set, by its place in the set, and which of its faces as CalculiX numbers
+// them: a shell's 1 is the side its normals look away from, and its 2 the side they look to
 export interface FemTie {
   name: string;
   tolerance: number;
@@ -340,10 +341,12 @@ export function buildCalculixDeck(deck: FemDeck): string {
   deck.nodes.forEach((n, i) => out.push(`${i + 1}, ${num(n.x)}, ${num(n.y)}, ${num(n.z)}`));
 
   let element = 0;
+  let firstOf = new Map<string, number>();
   let normals: string[] = [];
   let nodal = new Set<number>();
   for (let set of deck.sets) {
     out.push(`*ELEMENT, TYPE=${set.type}, ELSET=${set.name}`);
+    firstOf.set(set.name, element + 1);
     for (let nodes of set.elements) {
       element++;
       out.push(`${element}, ${nodes.map(n => n + 1).join(', ')}`);
@@ -354,7 +357,6 @@ export function buildCalculixDeck(deck: FemDeck): string {
       }
     }
   }
-  let firstOf = new Map<string, number>();
   for (let set of deck.solids) {
     out.push(`*ELEMENT, TYPE=${set.type}, ELSET=${set.name}`);
     firstOf.set(set.name, element + 1);

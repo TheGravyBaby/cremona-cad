@@ -64,12 +64,12 @@ export const HELP = {
     mesh: {
       usage: 'mesh <part> [--with <path>=<value> ...] [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
       summary:
-        'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `violin`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the violin. `--name` names the files in place of the part. A mesh with failures writes nothing.',
+        'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `instrument`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part. A mesh with failures writes nothing.',
     },
     modes: {
-      usage: 'modes <part> [--with <path>=<value> ...] [--modes <n>] [--step <mm>] [--no-bar] [--output <dir>] [--name <name>] [--force]',
+      usage: 'modes <part> [--with <path>=<value> ...] [--modes <n>] [--step <mm>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
       summary:
-        'Find how the `top`, `back`, `garland` or `neck` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top. `--name` names the files in place of the part.',
+        'Find how the `top`, `back`, `garland`, `neck` or the whole `instrument` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part.',
     },
     export: {
       usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
@@ -162,10 +162,9 @@ export const ERRORS = {
   thicknessNotPositive: (d: Detail) => `\`${d['step']}\` would leave a reading on the ${d['plate']} at zero or less. Use a smaller change.`,
   plateNotDrawn: (d: Detail) => `The ${d['plate']} can't be drawn, so its readings were left as they are. \`cremona status\` shows what to fix first.`,
   cannotGraduate: () => 'This design has no plate contour to graduate. Draw it in the app first.',
-  needsPart: () => 'Name a part, as in `cremona mesh top`. The parts are `top`, `back`, `garland`, `neck` and `violin`.',
-  noSuchPart: (d: Detail) => `There is no part \`${d['part']}\`. The parts are \`top\`, \`back\`, \`garland\`, \`neck\` and \`violin\`.`,
+  needsPart: () => 'Name a part: `top`, `back`, `garland`, `neck` or `instrument`.',
+  noSuchPart: (d: Detail) => `There is no part \`${d['part']}\`. The parts are \`top\`, \`back\`, \`garland\`, \`neck\` and \`instrument\`.`,
   badOption: (d: Detail) => `\`${d['flag']}\` can't take \`${d['value']}\`. Give a number above zero${d['flag'] === '--modes' ? ', a whole one' : ''}.`,
-  noModesPart: (d: Detail) => `${d['part'] === null ? 'Name a part' : `\`modes\` can't solve \`${d['part']}\`. Name another part`}: \`top\`, \`back\`, \`garland\` or \`neck\`.`,
   noCcx: () => 'CalculiX isn\'t installed, or isn\'t on your path as `ccx`. Install it, then run this again.',
   ccxFailed: (d: Detail) => `CalculiX couldn't solve the mesh, so nothing was written. Try another element size with \`--step\`. The error was: ${d['reason']}.`,
   needsSheet: () => 'Name a sheet, as in `cremona export topPlate`. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three.',

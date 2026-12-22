@@ -3,7 +3,8 @@
 // the sand gathers on a Chladni plate.
 
 import { PICTURE } from './messages';
-import type { Mode, ModesOptions } from './modes';
+import type { MeshOptions } from './mesh';
+import type { Mode } from './modes';
 import { ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { fieldBands } from '../src/app/helpers/math/pathVibes';
 import { pathFromPolygon } from '../src/app/helpers/math/pathMath';
@@ -70,7 +71,7 @@ export function calcBandStarts(count: number): number[] {
 const rounded = (loop: Pt[]) => pathFromPolygon(loop.map(q => new Pt(Number(q.x.toFixed(1)), Number(q.y.toFixed(1)))));
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-export function buildShapesSvg(design: ViolinFamilyRecipe, o: ModesOptions, points: number[][], modes: Mode[], spacing: number): string {
+export function buildShapesSvg(design: ViolinFamilyRecipe, o: MeshOptions, points: number[][], modes: Mode[], spacing: number): string {
   let p = design.params;
   let plate = o.part as 'top' | 'back';
   let outline = solvedCrossArching(p)![plate]!.outline;

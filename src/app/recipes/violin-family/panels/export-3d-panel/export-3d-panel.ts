@@ -1,7 +1,7 @@
 import { Component, Input, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, isShellFolded, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
-import { angleFromCenter, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointAtDistanceToward, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, unitVec3, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
+import { angleFromCenter, closestPointOnSegment, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointAtDistanceToward, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, unitVec3, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { distPointToPolyline, makeMonotoneSpline, pointAtPolylineLength, polylineCumulativeLengths, polylineSlice, projectOntoPolyline } from '../../../../helpers/math/vibeMath';
 import { applyMatrix, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { flattenPath, heightFieldNormalAt } from '../../../../helpers/math/pathVibes';
@@ -15,7 +15,7 @@ import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { Circle, Pt, Pt3D, Vec3 } from '../../../../models/types';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, WoodPart } from '../../violin-family-types';
-import { FemFailure, FemSolve, GarlandFemSolve, GarlandRun, NeckFemSolve, NeckSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve, SurfaceRow, ViolinFemSolve, WoodConstants, WoodVolumes } from '../../violin-family-solves';
+import { FemFailure, FemSolve, GarlandFemSolve, GarlandRun, InstrumentFemSolve, NeckFemSolve, NeckSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve, SurfaceRow, WoodConstants, WoodVolumes } from '../../violin-family-solves';
 import { calcWood } from '../material-properties-panel/material-properties-panel';
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
@@ -38,9 +38,9 @@ import { blockOffRibs, drawFirst, elementFolded, garlandOpen, graduateFirst, lef
 // the plates are graduated, meshes for finite element analysis, each with a CalculiX deck asking for
 // its free modes in the woods Material Properties gives its parts. A plate is shell elements drawn in
 // the thickness each carries, the top's bar a web hanging from it; the rib garland is ribs as shells,
-// linings and blocks as solids; the neck, head and fingerboard are solids; the violin is all of them
+// linings and blocks as solids; the neck, head and fingerboard are solids; the instrument is all of them
 // glued up. Panel and renders, then the solids, then the plate's mesh and deck, the garland's, the
-// neck's and the violin's, then the wood in every part, for its weight, read without a mesh.
+// neck's and the instrument's, then the wood in every part, for its weight, read without a mesh.
 
 const BAR_INK = 0;
 const RIB_INK = 1;
@@ -99,8 +99,8 @@ const ON_VOLUTE_EDGE = 0.01;
 const VOLUTE_BLEND = TURN.full / 12;
 // the sound post is meshed six-sided: a hexagon this much wider than the post has its section's area
 const POST_HEXAGON = Math.sqrt(TURN.full / (3 * Math.sqrt(3)));
-// how far the heel's flat end may stand off the neck block's curved face and still be glued to it,
-// as a share of the body
+// how far the heel's flat end may stand off the neck block's curved face, and its foot out past the
+// back's edge, and still be glued to them, as a share of the body
 const HEEL_GAP_SHARE = 3 / 356;
 // ribs whose grain runs within half of this of one another share an orientation, degrees
 const GRAIN_STEP = 10;
@@ -117,11 +117,11 @@ export interface FemMeshOptions {
 }
 
 // the meshes offered, each with the parts it is built of
-type MeshId = 'violin' | 'top' | 'back' | 'garland' | 'neck';
+type MeshId = 'instrument' | 'top' | 'back' | 'garland' | 'neck';
 type SolidId = 'top' | 'back' | 'fingerboard';
 
 const MESH_PARTS: Record<MeshId, WoodPart[]> = {
-  violin: ['top', 'bassBar', 'back', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'],
+  instrument: ['top', 'bassBar', 'back', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'],
   top: ['top', 'bassBar'],
   back: ['back'],
   garland: ['ribs', 'linings', 'blocks'],
@@ -150,7 +150,7 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     { id: 'fingerboard', name: 'Fingerboard', description: EXPORT_DESCRIPTIONS['stlFingerboard'] },
   ];
   protected readonly meshes: { id: MeshId; name: string }[] = [
-    { id: 'violin', name: 'Whole Violin' }, { id: 'top', name: 'Top Plate' }, { id: 'back', name: 'Back Plate' },
+    { id: 'instrument', name: 'Whole Instrument' }, { id: 'top', name: 'Top Plate' }, { id: 'back', name: 'Back Plate' },
     { id: 'garland', name: 'Ribs, Linings and Blocks' }, { id: 'neck', name: 'Neck and Fingerboard' },
   ];
 
@@ -231,16 +231,16 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     if (id === 'top' || id === 'back') return isFemBuilt(p, this.plateOptions(id));
     if (id === 'garland') return isFemGarlandBuilt(p, this.step);
     if (id === 'neck') return isFemNeckBuilt(p, this.step);
-    return isFemViolinBuilt(p, this.step, this.bar && this.hasBar, this.post && this.hasPost);
+    return isFemInstrumentBuilt(p, this.step, this.bar && this.hasBar, this.post && this.hasPost);
   }
 
   // the mesh as held, built first if it isn't, which takes seconds
-  private buildMesh(id: MeshId): FemSolve | GarlandFemSolve | NeckFemSolve | ViolinFemSolve | null {
+  private buildMesh(id: MeshId): FemSolve | GarlandFemSolve | NeckFemSolve | InstrumentFemSolve | null {
     let p = this.params;
     if (id === 'top' || id === 'back') return solvedFem(p, this.plateOptions(id));
     if (id === 'garland') return solvedFemGarland(p, this.step);
     if (id === 'neck') return solvedFemNeck(p, this.step);
-    return solvedFemViolin(p, this.step, this.bar && this.hasBar, this.post && this.hasPost);
+    return solvedFemInstrument(p, this.step, this.bar && this.hasBar, this.post && this.hasPost);
   }
 
   describeBuilt(id: MeshId): string {
@@ -277,7 +277,7 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     let p = this.params, name = this.baseName();
     if (id === 'garland') saveDeckFile(`${name}-garland.inp`, buildGarlandDeck(p, built as GarlandFemSolve, this.modes, name));
     else if (id === 'neck') saveDeckFile(`${name}-neck.inp`, buildNeckDeck(p, built as NeckFemSolve, this.modes, name));
-    else if (id === 'violin') saveDeckFile(`${name}-violin.inp`, buildViolinDeck(p, built as ViolinFemSolve, this.modes, name));
+    else if (id === 'instrument') saveDeckFile(`${name}-instrument.inp`, buildInstrumentDeck(p, built as InstrumentFemSolve, this.modes, name));
     else saveDeckFile(`${name}-${id}.inp`, buildFemDeck(p, built as FemSolve, this.modes, name));
   }
 
@@ -292,7 +292,7 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     this.solidsReady = new Set(this.solids.map(s => s.id).filter(id => id === 'fingerboard' ? !!solvedFingerboard(p) : !!arched?.[id]));
     let meshing = isLocalHost() && !!p.graduation;
     let neckDrafted = !!(p.neck && p.scroll && p.stringSetup);
-    this.meshesReady = new Set(!meshing ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'violin') || neckDrafted));
+    this.meshesReady = new Set(!meshing ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'instrument') || neckDrafted));
     if (this.shown && (!this.meshesReady.has(this.shown) || !this.isBuilt(this.shown))) this.shown = null;
 
     let pc = solvedPlateContour(p)!;
@@ -302,12 +302,12 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     // the instrument as the neck panel shows it once there is a neck, the garland under the top
     // and the board over it; the plates alone before that
     let front: RenderLayer[] = [...(g ? [renderGarland(g, this.pal)] : []), ...(p.stringSetup ? [renderBoardInPlan(p, this.pal)] : [])];
-    if (this.shown === 'violin') {
-      // everything as it was drafted, the post under the top while it is in, and the violin's mesh over it all
-      let violin = solvedFemViolin(p, this.step, this.bar && this.hasBar, this.post && this.hasPost)!;
+    if (this.shown === 'instrument') {
+      // everything as it was drafted, the post under the top while it is in, and the whole mesh over it all
+      let whole = solvedFemInstrument(p, this.step, this.bar && this.hasBar, this.post && this.hasPost)!;
       let post = this.post && p.stringSetup ? solveStringSetup(p)?.soundPost : null;
       if (post) front.push(renderCircle(post, this.pal.ink(POST_INK), false, '2 2'));
-      front.push(renderFemViolin(violin, this.pal), renderSolveFailures(violin.failures, this.pal.alert));
+      front.push(renderFemInstrument(whole, this.pal), renderSolveFailures(whole.failures, this.pal.alert));
     } else if (this.shown === 'neck') {
       // the board over the neck in plan as it was drafted, and the mesh over the neck's side
       let neck = solvedFemNeck(p, this.step)!;
@@ -331,7 +331,7 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
 }
 
 // a built mesh's elements, of every kind it holds
-function calcFemElements(id: MeshId, m: FemSolve | GarlandFemSolve | NeckFemSolve | ViolinFemSolve): number {
+function calcFemElements(id: MeshId, m: FemSolve | GarlandFemSolve | NeckFemSolve | InstrumentFemSolve): number {
   if (id === 'top' || id === 'back') {
     let s = m as FemSolve;
     return s.triangles.length + s.web.length;
@@ -344,7 +344,7 @@ function calcFemElements(id: MeshId, m: FemSolve | GarlandFemSolve | NeckFemSolv
     let s = m as GarlandFemSolve;
     return s.runs.reduce((sum, run) => sum + run.ribs.length + run.linings.length, s.wedges.length);
   }
-  let v = m as ViolinFemSolve;
+  let v = m as InstrumentFemSolve;
   return v.top.length + v.back.length + v.web.length + v.blocks.length + v.neck.length + v.board.length + v.post.length
     + v.runs.reduce((sum, run) => sum + run.ribs.length + run.linings.length, 0);
 }
@@ -405,8 +405,8 @@ export const renderFemNeck = (s: NeckFemSolve, pal: PanelPalette) => (g: any, ui
   renderPath(pathFromPolyline(s.board, true), pal.ink(BAR_INK), STROKE_WEIGHT.section)(g, ui);
 };
 
-// the built violin from above: the top's elements, every node where the garland under it put it
-export const renderFemViolin = (s: ViolinFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+// the built instrument from above: the top's elements, every node where the garland under it put it
+export const renderFemInstrument = (s: InstrumentFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
   if (!s.top.length) return;
   let top = s.top.map(tri => pathFromPolyline(tri.slice(0, 3).map(n => new Pt(s.nodes[n].x, s.nodes[n].y)), true)).join(' ');
   renderPath(top, pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
@@ -1204,7 +1204,7 @@ function calcNeckRow(half: number, wall: number): number[] {
 // and each stood across the neck as three wedges. The fingerboard is a run of bricks on the neck's
 // front edge, crowned across, and on past the root over the body
 function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
-  let s: NeckFemSolve = { side: [], triangles: [], board: [], seat: [], nodes: [], wedges: [], bricks: [], neckVolume: 0, boardVolume: 0, failures: [] };
+  let s: NeckFemSolve = { side: [], triangles: [], board: [], seat: [], foot: [], nodes: [], wedges: [], bricks: [], neckVolume: 0, boardVolume: 0, failures: [] };
 
   solveSection(s.failures, 'Mesh', ['mesh'], () => {
     let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
@@ -1505,7 +1505,9 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     s.nodes = kept;
     s.wedges = s.wedges.map(element => element.map(i => used.get(i)!));
     s.bricks = s.bricks.map(element => element.map(i => used.get(i)!));
-    s.seat = [...new Set(s.wedges.flat())].filter(i => Math.abs(s.nodes[i].y - rootY) < 1e-9);
+    let glued = [...new Set(s.wedges.flat())];
+    s.seat = glued.filter(i => Math.abs(s.nodes[i].y - rootY) < 1e-9);
+    s.foot = glued.filter(i => Math.abs(s.nodes[i].z) < 1e-9 && s.nodes[i].y > rootY + 1e-9 && s.nodes[i].y < n.tip!.y + 1e-9);
     return null;
   });
   return s;
@@ -1524,20 +1526,20 @@ export function buildNeckDeck(p: ViolinFamilyParams, s: NeckFemSolve, modes: num
   return buildCalculixDeck({ heading: [`${name}, neck and fingerboard, free`], nodes: s.nodes, thickness: [], sets: [], solids, ties: [], materials, orientations, modes: modes + RIGID_MODES });
 }
 
-export function isFemViolinBuilt(p: ViolinFamilyParams, step: number, bar: boolean, post: boolean): boolean {
+export function isFemInstrumentBuilt(p: ViolinFamilyParams, step: number, bar: boolean, post: boolean): boolean {
   updateSolved(p);
-  return p.solved!.femViolin.solve?.options === JSON.stringify([step, bar, post]);
+  return p.solved!.femInstrument.solve?.options === JSON.stringify([step, bar, post]);
 }
 
-// the violin as held on the params, every part's wood checked against it; built first if an edit
+// the instrument as held on the params, every part's wood checked against it; built first if an edit
 // has cleared it or it was built with other options, which takes longer than any part alone
-export function solvedFemViolin(p: ViolinFamilyParams, step: number, bar: boolean, post: boolean): ViolinFemSolve | null {
+export function solvedFemInstrument(p: ViolinFamilyParams, step: number, bar: boolean, post: boolean): InstrumentFemSolve | null {
   if (!p.graduation) return null;
   updateSolved(p);
-  let held = p.solved!.femViolin;
+  let held = p.solved!.femInstrument;
   let built = JSON.stringify([step, bar, post]);
-  if (held.solve?.options !== built) held.solve = { options: built, mesh: solveFemViolin(p, step, bar, post) };
-  let s: ViolinFemSolve = { ...held.solve.mesh, failures: [...held.solve.mesh.failures] };
+  if (held.solve?.options !== built) held.solve = { options: built, mesh: solveFemInstrument(p, step, bar, post) };
+  let s: InstrumentFemSolve = { ...held.solve.mesh, failures: [...held.solve.mesh.failures] };
   pushWoodFailure(s.failures, p, ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost']);
   return s;
 }
@@ -1547,9 +1549,9 @@ export function solvedFemViolin(p: ViolinFamilyParams, step: number, bar: boolea
 // has a seat takes the garland's node at that column's end and moves it to where the plate has it,
 // so the column runs on half an edge thickness into the plate. The neck's nodes come after, and
 // last the sound post's between the two plates' seats for it
-function solveFemViolin(p: ViolinFamilyParams, step: number, bar: boolean, post: boolean): ViolinFemSolve {
-  let s: ViolinFemSolve = {
-    nodes: [], thickness: [], plateNormals: [], ribNormals: [], top: [], back: [], web: [], runs: [], blocks: [], neck: [], board: [], post: [], heel: [], mortise: [],
+function solveFemInstrument(p: ViolinFamilyParams, step: number, bar: boolean, post: boolean): InstrumentFemSolve {
+  let s: InstrumentFemSolve = {
+    nodes: [], thickness: [], plateNormals: [], ribNormals: [], top: [], back: [], web: [], runs: [], blocks: [], neck: [], board: [], post: [], heel: [], mortise: [], foot: [], button: [],
     shares: { ribs: 1, linings: 1, blocks: 1, bassBar: 1, soundPost: 1 },
     volumes: { top: 0, back: 0, bassBar: 0, ribs: 0, linings: 0, blocks: 0, neck: 0, fingerboard: 0, soundPost: 0 },
     failures: [],
@@ -1643,7 +1645,6 @@ function solveFemViolin(p: ViolinFamilyParams, step: number, bar: boolean, post:
   s.blocks = garland.wedges;
   s.neck = neck.wedges.map(wedge => wedge.map(n => n + neckFrom));
   s.board = neck.bricks.map(brick => brick.map(n => n + neckFrom));
-  s.heel = neck.seat.map(n => n + neckFrom);
 
   // the neck block's outer face: the wedges of the block at the neck end that a rib stands on
   let count = garland.plan.length;
@@ -1662,6 +1663,28 @@ function solveFemViolin(p: ViolinFamilyParams, step: number, bar: boolean, post:
       for (let row = 0; row < rows; row++) s.mortise.push({ element: t * rows + row, face: 3 + k });
     }
   });
+  // the block stops at the top, and the overstand above it is glued to nothing
+  let blockTop = Math.max(...s.mortise.flatMap(({ element }) => s.blocks[element].slice(3, 6).map(n => s.nodes[n].z)));
+  s.heel = neck.seat.map(n => n + neckFrom).filter(n => s.nodes[n].z <= blockTop);
+
+  // the heel's foot lies flat on the inside of the back's button. The back's edge is meshed in
+  // chords, so a node on the rim of the foot can stand a hair outside it, where a tie finds no face
+  // under it: it is drawn in onto the edge
+  let button = new Set<number>();
+  for (let n of neck.foot.map(n => n + neckFrom)) {
+    let q = s.nodes[n];
+    let near = { dist: Infinity, point: q as Pt, element: -1 };
+    s.back.forEach((tri, element) => {
+      let [a, b, c] = tri.map(i => s.nodes[i]);
+      let found = pointInPolygon(q, [a, b, c]) ? [{ dist: 0, point: q }] : [[a, b], [b, c], [c, a]].map(([u, v]) => closestPointOnSegment(q, u, v));
+      for (let f of found) if (f.dist < near.dist) near = { ...f, element };
+    });
+    if (near.dist > p.body.height * HEEL_GAP_SHARE) continue;
+    s.nodes[n] = new Pt3D(near.point.x, near.point.y, q.z);
+    s.foot.push(n);
+    button.add(near.element);
+  }
+  s.button = [...button];
 
   let height = (taper.zLower + taper.zUpper) / 2;
   let longer = topEdge / 2 + backEdge / 2;
@@ -1681,9 +1704,10 @@ function solveFemViolin(p: ViolinFamilyParams, step: number, bar: boolean, post:
   return s;
 }
 
-// the deck for the whole violin, free: every part's elements under the materials and grain its own
+// the deck for the whole instrument, free: every part's elements under the materials and grain its own
 // deck gives it, the garland's woods lightened by their shares, and the heel tied to the neck block
-export function buildViolinDeck(p: ViolinFamilyParams, s: ViolinFemSolve, modes: number, name: string): string {
+// and its foot to the button
+export function buildInstrumentDeck(p: ViolinFamilyParams, s: InstrumentFemSolve, modes: number, name: string): string {
   let neckAngle = p.neck!.angle * TURN.degree;
   let materials = [
     calcWoodMaterial('TOP_WOOD', calcWood(p, 'top'), 'R'),
@@ -1724,8 +1748,11 @@ export function buildViolinDeck(p: ViolinFamilyParams, s: ViolinFemSolve, modes:
     sets.push({ name: `RIBS_${run.angle}`, type: 'S8R', elements: run.ribs, material: 'RIB_WOOD', orientation: grain, thickness: p.body.rib, normals: s.ribNormals });
     if (run.linings.length) solids.push({ name: `LININGS_${run.angle}`, type: 'C3D20', elements: run.linings, material: 'LINING_WOOD', orientation: grain });
   }
-  let ties = [{ name: 'NECK_JOINT', tolerance: p.body.height * HEEL_GAP_SHARE, nodes: s.heel, faces: s.mortise.map(face => ({ set: 'BLOCKS', ...face })) }];
-  return buildCalculixDeck({ heading: [`${name}, the violin glued up, free`], nodes: s.nodes, thickness: s.thickness, sets, solids, ties, materials, orientations, modes: modes + RIGID_MODES });
+  let tolerance = p.body.height * HEEL_GAP_SHARE;
+  let ties = [{ name: 'NECK_JOINT', tolerance, nodes: s.heel, faces: s.mortise.map(face => ({ set: 'BLOCKS', ...face })) }];
+  // the back's normals look out of the body, so its first face is the inside
+  if (s.foot.length) ties.push({ name: 'BUTTON_JOINT', tolerance, nodes: s.foot, faces: s.button.map(element => ({ set: 'BACK', element, face: 1 })) });
+  return buildCalculixDeck({ heading: [`${name}, the instrument glued up, free`], nodes: s.nodes, thickness: s.thickness, sets, solids, ties, materials, orientations, modes: modes + RIGID_MODES });
 }
 
 // a mesh's element size for the body: a violin's plate meshes well at 6 mm

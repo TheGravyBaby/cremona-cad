@@ -174,7 +174,7 @@ describe('the CalculiX deck', () => {
         { name: 'WEDGE', type: 'C3D15', elements: [nodes.slice(0, 15).map((_, i) => i)], material: 'WOOD', orientation: 'GRAIN' },
         { name: 'BRICK', type: 'C3D20', elements: [nodes.map((_, i) => i)], material: 'WOOD', orientation: 'GRAIN' },
       ],
-      ties: [{ name: 'JOINT', tolerance: 1.5, nodes: [0, 1, 2], faces: [{ set: 'BRICK', element: 0, face: 4 }] }],
+      ties: [{ name: 'JOINT', tolerance: 1.5, nodes: [0, 1, 2], faces: [{ set: 'BRICK', element: 0, face: 4 }, { set: 'PATCH', element: 0, face: 1 }] }],
     };
     const text = buildCalculixDeck(jointed).split('\n');
     const from = text.indexOf('*NORMAL');
@@ -191,6 +191,7 @@ describe('the CalculiX deck', () => {
     }
     // the brick is the third element, after the shell and the wedge
     expect(text).toContain('3, S4');
+    expect(text).toContain('1, S1');
     expect(text[text.indexOf('*NSET, NSET=JOINT_NODES') + 1]).toBe('1, 2, 3');
     expect(text).toContain('*TIE, NAME=JOINT, POSITION TOLERANCE=1.5');
   });

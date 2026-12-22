@@ -7,10 +7,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliError } from './design';
-import { buildMesh, hashParams, MeshOptions } from './mesh';
+import { buildMesh, hashParams, MeshOptions, MeshPart } from './mesh';
 import { checkFree, Output, writeOutput } from './output';
 import { buildShapesSvg } from './shapes';
-import { FemSolve, GarlandFemSolve, NeckFemSolve } from '../src/app/recipes/violin-family/violin-family-solves';
+import { FemSolve, GarlandFemSolve, NeckFemSolve, InstrumentFemSolve } from '../src/app/recipes/violin-family/violin-family-solves';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { dist, lerpVec, pointInPolygon, signedPolygonArea, TURN } from '../src/app/helpers/math/simpleGeometry';
 import { pointAtPolylineLength, polylineCumulativeLengths } from '../src/app/helpers/math/vibeMath';
@@ -20,6 +20,7 @@ import { solvedRibArcs } from '../src/app/recipes/violin-family/panels/corners-p
 import { definePurflingPath } from '../src/app/recipes/violin-family/panels/plate-contour-panel/plate-contour-panel';
 import { calcSeedStep, solvedFemNeck } from '../src/app/recipes/violin-family/panels/export-3d-panel/export-3d-panel';
 import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
+import { ribHeightAt, solveRibTaper } from '../src/app/recipes/violin-family/panels/long-arching-panel/long-arching-panel';
 import { solvedGraduation } from '../src/app/recipes/violin-family/panels/graduation-panel/graduation-panel';
 
 // the shapes are read on a square lattice this far apart, mm, standing on the joint
@@ -31,18 +32,9 @@ const RIGID_COUNT = 6;
 // the deck is in tonnes and a shape is per root of its mass; the file gives it per root kilogram
 const ROOT_KG_PER_TONNE = Math.sqrt(1000);
 
-export const MODES_PARTS = ['top', 'back', 'garland', 'neck'] as const;
-export type ModesPart = typeof MODES_PARTS[number];
-export type ModesOptions = MeshOptions & { part: ModesPart };
-
 // a plate's shape is a number to a point, how far it moves square to the plate; any other part's is
 // three, across the body, up it and up off the back
 export interface Mode { hz: number; shape: (number | Triple)[] }
-
-export function checkModesPart(word: string | undefined): ModesPart {
-  if (!(MODES_PARTS as readonly (string | undefined)[]).includes(word)) throw new CliError('noModesPart', { part: word ?? null });
-  return word as ModesPart;
-}
 
 export function readCcxVersion(): string {
   let asked = spawnSync('ccx', ['-v'], { encoding: 'utf8' });
@@ -130,7 +122,7 @@ type Triple = [number, number, number];
 type Reading = [node: number, weight: number][];
 
 // where a part's shapes are read: each point, the nodes it is read from, and, where the part is of
-// two kinds, how many of the points in order are each one's
+// several kinds, how many of the points in order are each one's
 interface Survey {
   points: number[][];
   readings: Reading[];
@@ -154,7 +146,8 @@ function calcQuadReading(quad: number[], u: number, v: number): Reading {
 export const RIB_STATIONS = 240;
 export const RIB_LEVELS = [0, 0.25, 0.5, 0.75, 1];
 
-export function surveyRibs(p: ViolinFamilyParams, mesh: GarlandFemSolve): Survey {
+export function surveyRibs(p: ViolinFamilyParams, mesh: Pick<GarlandFemSolve, 'nodes' | 'runs'>): Survey {
+  let taper = solveRibTaper(p)!;
   let line = flattenPath(definePurflingPath(p, solvedRibArcs(p)!, 0)!, 0.1)[0];
   if (signedPolygonArea(line) < 0) line.reverse();
   if (dist(line[0], line.at(-1)!) < 1e-6) line.pop();
@@ -180,11 +173,14 @@ export function surveyRibs(p: ViolinFamilyParams, mesh: GarlandFemSolve): Survey
     }
     let zAt = ({ quad, t }: { quad: number[]; t: number }, low: number, next: number) => mesh.nodes[quad[low]].z * (1 - t) + mesh.nodes[quad[next]].z * t;
     stack.sort((s, r) => zAt(s, 0, 1) - zAt(r, 0, 1));
-    let height = zAt(stack.at(-1)!, 3, 2);
+    // on the instrument a column runs on into the plates, past the ribs' own edges
+    let height = Math.min(ribHeightAt(p, q.y, taper), zAt(stack.at(-1)!, 3, 2));
     for (let level of RIB_LEVELS) {
       let on = stack.find(s => zAt(s, 3, 2) >= level * height - 1e-6)!;
-      let foot = zAt(on, 0, 1), head = zAt(on, 3, 2);
-      readings.push(calcQuadReading(on.quad, 2 * on.t - 1, 2 * (level * height - foot) / (head - foot) - 1));
+      let foot = zAt(on, 0, 1), middle = zAt(on, 7, 5), head = zAt(on, 3, 2);
+      // an element drawn out into a plate keeps its middle nodes, so they stand off halfway up it
+      let bend = (foot + head) / 2 - middle, rise = (head - foot) / 2, up = level * height - middle;
+      readings.push(calcQuadReading(on.quad, 2 * on.t - 1, 2 * up / (rise + Math.sqrt(rise ** 2 + 4 * bend * up))));
     }
   }
   return { points: readings.map(r => positionAt(mesh.nodes, r)), readings };
@@ -193,7 +189,7 @@ export function surveyRibs(p: ViolinFamilyParams, mesh: GarlandFemSolve): Survey
 // the neck and head seen from the side: the outer face of each cheek as six-node triangles, y up
 // the body and z up off the back. A wedge's first face looks to +x; one that is no other wedge's
 // second face, and stands on that side, is the treble cheek, and the bass is the same turned round
-function calcCheeks(mesh: NeckFemSolve): Pick<FemSolve, 'plan' | 'triangles'>[] {
+function calcCheeks(mesh: Pick<NeckFemSolve, 'nodes' | 'wedges'>): Pick<FemSolve, 'plan' | 'triangles'>[] {
   let key = (face: number[]) => face.slice(0, 3).sort((a, b) => a - b).join();
   let near = mesh.wedges.map(w => [w[0], w[1], w[2], w[6], w[7], w[8]]), far = mesh.wedges.map(w => [w[3], w[4], w[5], w[9], w[10], w[11]]);
   let plan = mesh.nodes.map(q => new Pt(q.y, q.z));
@@ -208,7 +204,7 @@ export const BOARD_STATIONS = 50;
 // the neck by a lattice on each cheek, and the fingerboard by its playing surface, from its end over
 // the body to the nut: the bass edge, the middle and the treble edge at each station. The lattice is
 // laid out on `drawn`, the mesh at the panel's own step, so it doesn't change with the one solved
-export function surveyNeck(p: ViolinFamilyParams, mesh: NeckFemSolve, drawn: NeckFemSolve): Survey {
+export function surveyNeck(p: ViolinFamilyParams, mesh: Pick<NeckFemSolve, 'nodes' | 'wedges' | 'bricks'>, drawn: NeckFemSolve): Survey {
   let points: Triple[] = [], readings: Reading[] = [];
   let solvedCheeks = calcCheeks(mesh);
   calcCheeks(drawn).forEach((cheek, side) => {
@@ -241,18 +237,39 @@ export function surveyNeck(p: ViolinFamilyParams, mesh: NeckFemSolve, drawn: Nec
   return { points, readings, parts: { neck, fingerboard: points.length - neck } };
 }
 
-function surveyPart(p: ViolinFamilyParams, part: ModesPart, mesh: unknown): Survey {
+// the instrument by the surveys of its parts, one after another, every point in the garland's frame. The
+// back is turned over onto the garland, so its lattice is mirrored across the joint
+export function surveyInstrument(p: ViolinFamilyParams, mesh: InstrumentFemSolve, drawn: NeckFemSolve): Survey {
+  let plan = mesh.nodes.map(q => new Pt(q.x, q.y));
+  let surveyPlate = (triangles: number[][], points: Pt[]): Survey => {
+    let readings = points.map(q => calcReading({ plan, triangles }, q));
+    return { points: points.map((q, i) => [q.x, q.y, readAt(readings[i], n => mesh.nodes[n].z)]), readings };
+  };
+  let top = surveyPlate(mesh.top, calcPoints(p, 'top'));
+  let back = surveyPlate(mesh.back, calcPoints(p, 'back').map(q => new Pt(-q.x, q.y)));
+  let ribs = surveyRibs(p, mesh);
+  let neck = surveyNeck(p, { nodes: mesh.nodes, wedges: mesh.neck, bricks: mesh.board }, drawn);
+  let surveys = [top, back, ribs, neck];
+  return {
+    points: surveys.flatMap(s => s.points),
+    readings: surveys.flatMap(s => s.readings),
+    parts: { top: top.points.length, back: back.points.length, ribs: ribs.points.length, ...neck.parts },
+  };
+}
+
+function surveyPart(p: ViolinFamilyParams, part: MeshPart, mesh: unknown): Survey {
   if (part === 'garland') return surveyRibs(p, mesh as GarlandFemSolve);
   if (part === 'neck') return surveyNeck(p, mesh as NeckFemSolve, solvedFemNeck(p, calcSeedStep(p))!);
+  if (part === 'instrument') return surveyInstrument(p, mesh as InstrumentFemSolve, solvedFemNeck(p, calcSeedStep(p))!);
   let points = calcPoints(p, part);
   return { points: points.map(q => [q.x, q.y]), readings: points.map(q => calcReading(mesh as FemSolve, q)) };
 }
 
 // solves the part and writes `<part>.modes.json`, and for a plate `<part>.modes.svg`, or nothing when
 // the mesh has failures
-export function writeModes(design: ViolinFamilyRecipe, o: ModesOptions, out: Output, about: Record<string, unknown>) {
+export function writeModes(design: ViolinFamilyRecipe, o: MeshOptions, out: Output, about: Record<string, unknown>) {
   let p = design.params;
-  // a plate moves square to itself, near enough; the ribs and the neck move every way
+  // a plate moves square to itself, near enough; anything else moves every way
   let square = o.part === 'top' || o.part === 'back';
   let name = `${out.name ?? o.part}.modes`;
   checkFree(out, square ? [`${name}.json`, `${name}.svg`] : [`${name}.json`]);

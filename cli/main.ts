@@ -9,7 +9,7 @@ import { basename } from 'node:path';
 import { applyAssignments, Change, compareFailures, diffParams, Failure, listAllowed, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
 import { readMeshOptions, writeMesh } from './mesh';
-import { checkModesPart, writeModes } from './modes';
+import { writeModes } from './modes';
 import { readSheets, writeSheets } from './export';
 import { Output, readOutput } from './output';
 import { calcProvenance, CliError, loadDesign, openDesign, parseDesign, valueAtPath } from './design';
@@ -203,13 +203,11 @@ function run(args: Args): Reply {
         let options = readMeshOptions(design.params, word, args.flags);
         return { ...writeMesh(design.params, design.fileName, options, out, { ...about, ...sidecar, provenance: calcProvenance() }), options };
       });
-    case 'modes': {
-      let part = checkModesPart(word);
+    case 'modes':
       return onOutput(args, root, (design, out, about, sidecar) => {
-        let options = { ...readMeshOptions(design.params, part, args.flags), part };
+        let options = readMeshOptions(design.params, word, args.flags);
         return { ...writeModes(design, options, out, { ...about, ...sidecar, provenance: calcProvenance() }), options };
       });
-    }
     case 'export': {
       let sheets = readSheets(args.positional);
       return onOutput(args, root, (design, out) => writeSheets(design.params, design.fileName, sheets, out));

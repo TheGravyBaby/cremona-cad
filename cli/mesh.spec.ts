@@ -33,7 +33,7 @@ describe('the mesh options', () => {
     expect(readMeshOptions(p, 'top', {})).toEqual({ part: 'top', step: calcSeedStep(p), modes: 12, bar: !!p.bassBar, post: false });
     expect(readMeshOptions(p, 'top', { bar: false }).bar).toBe(false);
     expect(readMeshOptions(p, 'back', {}).bar).toBe(false);
-    expect(readMeshOptions(p, 'violin', { post: false })).toMatchObject({ bar: !!p.bassBar, post: false });
+    expect(readMeshOptions(p, 'instrument', { post: false })).toMatchObject({ bar: !!p.bassBar, post: false });
     expect(readMeshOptions(p, 'top', { step: '4.5', modes: '20' })).toMatchObject({ step: 4.5, modes: 20 });
   });
 

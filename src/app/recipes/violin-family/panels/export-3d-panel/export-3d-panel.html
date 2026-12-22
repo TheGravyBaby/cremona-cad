@@ -38,12 +38,12 @@
                 <div class="export-row">
                     <div class="export-row__head">
                         <span class="export-row__name">{{ mesh.name }}</span>
-                        @if ((mesh.id === 'top' || mesh.id === 'violin') && hasBar) {
+                        @if ((mesh.id === 'top' || mesh.id === 'instrument') && hasBar) {
                         <div class="toggle">
                             <input type="checkbox" [(ngModel)]="bar" (change)="changeOptions()" /><span>Bass Bar</span>
                         </div>
                         }
-                        @if (mesh.id === 'violin' && hasPost) {
+                        @if (mesh.id === 'instrument' && hasPost) {
                         <div class="toggle">
                             <input type="checkbox" [(ngModel)]="post" (change)="changeOptions()" /><span>Sound Post</span>
                         </div>

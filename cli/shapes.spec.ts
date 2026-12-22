@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CliError, loadDesign } from './design';
 import { readMeshOptions } from './mesh';
-import { calcPoints, Mode, ModesOptions, writeModes } from './modes';
+import { calcPoints, Mode, writeModes } from './modes';
 import { buildField, buildShapesSvg, calcBandStarts } from './shapes';
 import { MOTION_SCALE } from '../src/app/theme/palettes';
 import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
@@ -13,7 +13,7 @@ import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cros
 const SPACING = 5;
 const design = loadDesign('blank');
 const p = design.params;
-const options = (part: 'top' | 'back', flags: Record<string, string | boolean> = {}): ModesOptions => ({ ...readMeshOptions(p, part, flags), part });
+const options = (part: 'top' | 'back', flags: Record<string, string | boolean> = {}) => readMeshOptions(p, part, flags);
 const points = calcPoints(p, 'top').map(q => [q.x, q.y]);
 
 describe('the field of a shape', () => {

@@ -11,10 +11,10 @@ import { polylineCrossingsAtY } from '../src/app/helpers/math/vibeMath';
 import { Pt } from '../src/app/models/types';
 import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
 import {
-  buildFemDeck, buildGarlandDeck, buildNeckDeck, buildViolinDeck, calcSeedStep, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemViolin,
+  buildFemDeck, buildGarlandDeck, buildNeckDeck, buildInstrumentDeck, calcSeedStep, solvedFem, solvedFemGarland, solvedFemNeck, solvedFemInstrument,
 } from '../src/app/recipes/violin-family/panels/export-3d-panel/export-3d-panel';
 
-export const MESH_PARTS = ['top', 'back', 'garland', 'neck', 'violin'] as const;
+export const MESH_PARTS = ['top', 'back', 'garland', 'neck', 'instrument'] as const;
 export type MeshPart = typeof MESH_PARTS[number];
 
 export interface MeshOptions {
@@ -41,18 +41,18 @@ export function readMeshOptions(p: ViolinFamilyParams, word: string | undefined,
     part,
     step: number('step', calcSeedStep(p), false),
     modes: number('modes', 12, true),
-    bar: flags['bar'] !== false && !!p.bassBar && (part === 'top' || part === 'violin'),
-    post: flags['post'] !== false && !!p.stringSetup && part === 'violin',
+    bar: flags['bar'] !== false && !!p.bassBar && (part === 'top' || part === 'instrument'),
+    post: flags['post'] !== false && !!p.stringSetup && part === 'instrument',
   };
 }
 
 type Built = { nodes: { x: number; y: number; z: number }[]; failures: { message: string; unsolved: readonly string[] }[] };
 
-// the panel offers a mesh once the plates are graduated, and the neck's and the whole violin's once
+// the panel offers a mesh once the plates are graduated, and the neck's and the whole instrument's once
 // the neck, scroll and string setup are drafted
 export function buildMesh(p: ViolinFamilyParams, o: MeshOptions): { mesh: Built; deck: (name: string) => string } {
   if (!p.graduation) throw new CliError('needsGraduation');
-  if ((o.part === 'neck' || o.part === 'violin') && !(p.neck && p.scroll && p.stringSetup)) throw new CliError('needsNeck', { part: o.part });
+  if ((o.part === 'neck' || o.part === 'instrument') && !(p.neck && p.scroll && p.stringSetup)) throw new CliError('needsNeck', { part: o.part });
   if (o.part === 'top' || o.part === 'back') {
     let mesh = solvedFem(p, { plate: o.part, step: o.step, bar: o.bar })!;
     return { mesh, deck: name => buildFemDeck(p, mesh, o.modes, name) };
@@ -65,8 +65,8 @@ export function buildMesh(p: ViolinFamilyParams, o: MeshOptions): { mesh: Built;
     let mesh = solvedFemNeck(p, o.step)!;
     return { mesh, deck: name => buildNeckDeck(p, mesh, o.modes, name) };
   }
-  let mesh = solvedFemViolin(p, o.step, o.bar, o.post)!;
-  return { mesh, deck: name => buildViolinDeck(p, mesh, o.modes, name) };
+  let mesh = solvedFemInstrument(p, o.step, o.bar, o.post)!;
+  return { mesh, deck: name => buildInstrumentDeck(p, mesh, o.modes, name) };
 }
 
 export function hashParams(p: unknown): string {

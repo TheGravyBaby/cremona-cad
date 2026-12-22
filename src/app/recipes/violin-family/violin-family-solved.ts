@@ -16,18 +16,18 @@ export function updateSolved(p: ViolinFamilyParams): void {
       fluting: { solve: undefined, children: ['crossArchingTop', 'crossArchingBack'], lastParams: '' },
       crossArchingTop: { solve: undefined, children: ['landTop'], lastParams: '' },
       crossArchingBack: { solve: undefined, children: ['landBack'], lastParams: '' },
-      graduation: { solve: undefined, children: ['landTop', 'landBack', 'femGarland', 'femViolin', 'woodVolumes'], lastParams: '' },
+      graduation: { solve: undefined, children: ['landTop', 'landBack', 'femGarland', 'femInstrument', 'woodVolumes'], lastParams: '' },
       landTop: { solve: undefined, children: ['thicknessFieldTop'], lastParams: '' },
       landBack: { solve: undefined, children: ['thicknessFieldBack'], lastParams: '' },
-      thicknessFieldTop: { solve: undefined, children: ['thicknessBandsTop', 'bassBarContact', 'femMesh', 'femViolin', 'woodVolumes'], lastParams: '' },
-      thicknessFieldBack: { solve: undefined, children: ['thicknessBandsBack', 'femMesh', 'femViolin', 'woodVolumes'], lastParams: '' },
+      thicknessFieldTop: { solve: undefined, children: ['thicknessBandsTop', 'bassBarContact', 'femMesh', 'femInstrument', 'woodVolumes'], lastParams: '' },
+      thicknessFieldBack: { solve: undefined, children: ['thicknessBandsBack', 'femMesh', 'femInstrument', 'woodVolumes'], lastParams: '' },
       thicknessBandsTop: { solve: undefined, children: [], lastParams: '' },
       thicknessBandsBack: { solve: undefined, children: [], lastParams: '' },
       bassBarContact: { solve: undefined, children: [], lastParams: '' },
       femMesh: { solve: undefined, children: [], lastParams: '' },
       femGarland: { solve: undefined, children: [], lastParams: '' },
       femNeck: { solve: undefined, children: [], lastParams: '' },
-      femViolin: { solve: undefined, children: [], lastParams: '' },
+      femInstrument: { solve: undefined, children: [], lastParams: '' },
       woodVolumes: { solve: undefined, children: [], lastParams: '' },
     };
     Object.defineProperty(p, 'solved', { value: solved, enumerable: false });
@@ -111,10 +111,10 @@ export function updateSolved(p: ViolinFamilyParams): void {
     clearSolved(s, 'femNeck');
   }
 
-  let femViolin = JSON.stringify([femMesh, femGarland, femNeck]);
-  if (s.femViolin.lastParams !== femViolin) {
-    s.femViolin.lastParams = femViolin;
-    clearSolved(s, 'femViolin');
+  let femInstrument = JSON.stringify([femMesh, femGarland, femNeck]);
+  if (s.femInstrument.lastParams !== femInstrument) {
+    s.femInstrument.lastParams = femInstrument;
+    clearSolved(s, 'femInstrument');
   }
 
   // every part's shape but the plates', which clear it through their thickness fields; never the wood

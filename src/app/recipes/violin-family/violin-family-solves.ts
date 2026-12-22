@@ -61,7 +61,7 @@ export interface ViolinFamilySolved {
   // the garland as last built and the element size it was built at; cleared like the plate's mesh
   femGarland: { solve: { step: number; mesh: GarlandFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   femNeck: { solve: { step: number; mesh: NeckFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
-  femViolin: { solve: { options: string; mesh: ViolinFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
+  femInstrument: { solve: { options: string; mesh: InstrumentFemSolve } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   // what each part's wood fills, for its weight: no wood edit clears it
   woodVolumes: { solve: WoodVolumes | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
 }
@@ -587,13 +587,14 @@ export interface GarlandRun {
 // neck, and the wedges run between the rows in three layers, a cheek, the middle and a cheek; the
 // middle is left out over the pegbox's hollow. `bricks` are the fingerboard, glued to the neck's
 // front by the neck's own nodes and running on free over the body; `board` is its side view, a
-// closed outline. `seat` is the nodes of the heel's end, the face glued to the neck block. The
-// volumes are in mm³
+// closed outline. `seat` is the nodes of the heel's end, the face glued to the neck block, and
+// `foot` those under the heel past it, the face glued to the back's button. The volumes are in mm³
 export interface NeckFemSolve {
   side: Pt[];
   triangles: number[][];
   board: Pt[];
   seat: number[];
+  foot: number[];
   nodes: Pt3D[];
   wedges: number[][];
   bricks: number[][];
@@ -608,11 +609,12 @@ export interface NeckFemSolve {
 // it. The back is turned over onto the garland about the body's long axis; the top is set on the
 // rib taper. `shares` is what each garland part's density is scaled by for the wood its longer
 // columns double with the plates', and the bar's as on the top alone. The neck is glued by `heel`,
-// the nodes of its end face, to `mortise`, the neck block's outer face: each a wedge of `blocks`
-// and which of its faces. The sound post is a column of wedges, six round, on the plates' own
+// the nodes of its end face with the block behind them, to `mortise`, the neck block's outer face:
+// each a wedge of `blocks` and which of its faces; and by `foot`, the nodes under the heel, to
+// `button`, the triangles of `back` they stand on. The sound post is a column of wedges, six round, on the plates' own
 // nodes at each end, so it too runs half a plate into each and is lightened for it. `volumes` are
 // each part's wood as it is carved, mm³
-export interface ViolinFemSolve {
+export interface InstrumentFemSolve {
   nodes: Pt3D[];
   thickness: number[];
   plateNormals: Vec3[];
@@ -627,6 +629,8 @@ export interface ViolinFemSolve {
   post: number[][];
   heel: number[];
   mortise: { element: number; face: number }[];
+  foot: number[];
+  button: number[];
   shares: { ribs: number; linings: number; blocks: number; bassBar: number; soundPost: number };
   volumes: { top: number; back: number; bassBar: number; ribs: number; linings: number; blocks: number; neck: number; fingerboard: number; soundPost: number };
   failures: FemFailure[];

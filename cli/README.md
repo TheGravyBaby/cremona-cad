@@ -199,7 +199,7 @@ For just one, use `topPlate`, `backPlate` or `innerContour`.
 cremona mesh top
 ```
 
-The parts are `top`, `back`, `garland` (the ribs, linings and blocks), `neck` and `violin`. This writes the file and stops there. To have CalculiX run for you, use `modes`.
+The parts are `top`, `back`, `garland` (the ribs, linings and blocks), `neck` and `instrument`. This writes the file and stops there. To have CalculiX run for you, use `modes`.
 
 Files go in the folder you are in, and the reply says where each one went. To choose another folder, add `--output`:
 
@@ -234,13 +234,13 @@ Give each version its own `--name`. The `.json` files from `mesh` and `modes` li
 
 ## Finding how a part vibrates
 
-`modes` finds the frequencies at which a part rings, and the shape it moves in at each. The parts are `top`, `back`, `garland` (the ribs, linings and blocks) and `neck` (with its head and fingerboard). The part is on its own and held nowhere, as a plate is when you tap it. It needs [CalculiX](https://www.calculix.de) installed, so that `ccx` runs in your terminal.
+`modes` finds the frequencies at which a part rings, and the shape it moves in at each. The parts are `top`, `back`, `garland` (the ribs, linings and blocks), `neck` (with its head and fingerboard) and `instrument` (all of them glued up, with the sound post). The part is on its own and held nowhere, as a plate is when you tap it. It needs [CalculiX](https://www.calculix.de) installed, so that `ccx` runs in your terminal.
 
 ```
 cremona modes top --modes 20 --output research --name base
 ```
 
-This finds 20 modes and writes `research/base.modes.json`. Without `--modes` it finds 12.
+This finds 20 modes and writes `research/base.modes.json`. Without `--modes` it finds 12. The whole instrument takes a minute or so.
 
 For the top and the back it also writes `research/base.modes.svg`, a picture of every mode like the ones sand makes on a Chladni plate. Red and blue move opposite ways, and grey stays still, which is where the sand would gather. The plate is seen from outside with the neck end up, and the top shows its bass bar. Each mode is coloured on its own scale, so compare the patterns, not how strong the colours are between modes. Red in one file may be blue in another, as a mode moves both ways.
 
@@ -265,8 +265,8 @@ Your design stays as it was. See [Trying a change](#trying-a-change).
 | `modes` | Each mode's frequency, `hz`, and its `shape`: how each point moves. A shape lists its values in the order of `points`. |
 | `rigid` | The six ways the part moves whole, without bending, written like `modes` with an `hz` of 0. They aren't counted in `--modes`. |
 | `points` | Where the points are, in millimetres. |
-| `parts` | For the neck, how many of the points are on the neck and how many on the fingerboard, in that order. |
-| `options` | The part, the step, the number of modes, and whether the bass bar was on. |
+| `parts` | For the neck and the instrument, how many of the points are on each of their parts, in order. |
+| `options` | The part, the step, the number of modes, and whether the bass bar and the sound post were in. |
 | `design` | The whole design, without its reference images. |
 | `with` | The changes made with `--with`, if there were any. `design` already includes them. |
 | `warnings` | Anything CalculiX warned about. |
@@ -278,6 +278,7 @@ What a point and its movement look like depends on the part:
 | `top`, `back` | `[x, y]`, x across from the joint and y up the body, every 5 mm. | One number: how far it moves square to the plate. |
 | `garland` | `[x, y, z]`, z up from the back. 240 stations round the ribs from the bottom of the joint, each with five heights from the back to the top. | Three numbers, along x, y and z. |
 | `neck` | `[x, y, z]`, in the same frame. Every 5 mm on both sides of the neck and head, then 51 stations up the fingerboard, each at the bass edge, the middle and the treble edge. | Three numbers, along x, y and z. |
+| `instrument` | `[x, y, z]`, in the same frame. The points of the `top`, the `back`, the ribs and the `neck`, one after another. The back is turned over onto the ribs, so its x is the other way round from the `back` on its own. | Three numbers, along x, y and z. |
 
 The points are the same whatever the step. On the plates and the neck they change if the outline does, so match them by position if you compare two outlines. The garland's stations always line up in order.
 
