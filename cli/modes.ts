@@ -44,7 +44,7 @@ export function readCcxVersion(): string {
 }
 
 // runs a deck and returns what CalculiX wrote; the folder goes whatever happens
-function runCcx(deck: string): { dat: string; frd: string; warnings: string[] } {
+export function runCcx(deck: string): { dat: string; frd: string; warnings: string[] } {
   let dir = mkdtempSync(join(tmpdir(), 'cremona-ccx-'));
   try {
     writeFileSync(join(dir, 'part.inp'), deck);
