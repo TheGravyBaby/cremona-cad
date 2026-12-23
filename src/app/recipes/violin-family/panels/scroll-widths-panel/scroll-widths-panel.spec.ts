@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { pointOnCircle } from '../../../../helpers/math/simpleGeometry';
+import { dist, pointOnCircle } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { cubicPointAt, CubicSpan, spansPointAtY } from '../../../../helpers/math/vibeMath';
 import { Pt } from '../../../../models/types';
 import {
-  calcPegboxCavity, calcPegboxHipHeight, pegboxWidthAt, buildScrollBackStrip, buildScrollBackViewStrokes, buildScrollFrontViewStrokes, calcScrollPathStretches, calcScrollWidthStations,
+  calcPegboxCavity, calcPegboxHipHeight, pegboxWidthAt, buildScrollBackStrip, buildScrollBackViewStrokes, buildScrollCompassWalk, buildScrollFrontViewStrokes, calcScrollPathStretches, calcScrollWidthStations,
   solveScrollWidths,
 } from './scroll-widths-panel';
 import { VolutePanel } from '../volute-panel/volute-panel';
@@ -59,6 +59,19 @@ describe('the scroll widths', () => {
     expect(calcScrollWidthStations(p, s).find(st => st.key === 'duckTail')!.at.y).toBeCloseTo(round, 3);
     const straight = samplePathToPolyline(buildScrollBackStrip(p, s).d, 0.1).filter(pt => Math.abs(pt.x - r) < 1e-6).map(pt => pt.y);
     expect(Math.max(...straight) - Math.min(...straight)).toBeGreaterThan(0);
+  });
+
+  it('end the compass walk and the back strip in the throat, where the pegbox\'s front lands on the volute', () => {
+    const p = seeded();
+    const s = whole(p);
+    const walk = buildScrollCompassWalk(p, s);
+    const strip = buildScrollBackStrip(p, s);
+    expect(dist(walk.stations.at(-1)!.at, pointOnCircle(s.F1!, s.F1!.start))).toBeLessThan(1e-6);
+    const across = samplePathToPolyline(strip.d, 0.1).filter(pt => Math.abs(pt.y - strip.length) < 1e-6).map(pt => pt.x);
+    // read off samples 0.1 apart, so the corner is only found that closely
+    expect(Math.abs(Math.max(...across) - walk.stations.at(-1)!.half)).toBeLessThan(0.1);
+    // the compass cuts the bends short, so it never measures more than the strip
+    expect(walk.length).toBeLessThan(strip.length);
   });
 
   it('set the front at the nut, the hips and the throat, tapering by height between', () => {

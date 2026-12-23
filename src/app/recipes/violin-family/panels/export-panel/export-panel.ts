@@ -483,7 +483,7 @@ function neckTemplateOnSheet(p: ViolinFamilyParams): NeckTemplate | null {
 
 // the compass walk as a box to cut, the spine up its middle with a crosshair and a circle at each
 // station etched in it, the duck tail's at the bottom with room to breathe. The last station is the
-// second turn's bottom, a flat, so its circle is the half hanging under its level, swept from 0 to
+// throat, where the back runs out, so its circle is the half hanging under its level, swept from 0 to
 // π the negative way as the crown's is on the widths panel, with the flat drawn across its top as
 // the end of the path. Faint straight edges run through the circles' sides, the back's outline
 // roughly, where the strip has it in full
