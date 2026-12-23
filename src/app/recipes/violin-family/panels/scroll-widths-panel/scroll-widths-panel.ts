@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { dist, normalizeRadians, pointOnCircle, TURN } from '../../../../helpers/math/simpleGeometry';
+import { angleFromCenter, dist, normalizeRadians, pointOnCircle, TURN } from '../../../../helpers/math/simpleGeometry';
 import { arcRun, joinedRun, riseAlongRun, Run, straightRun } from '../../../../helpers/math/draftMath';
 import {
   calcArcSpans, calcHermiteSpan, calcLineSpan, clipSpansAtY, CubicSpan, hermiteEvaluator, hymanFilterSlopes, naturalSplineSlopes, rayPolylineIntersection, sliceSpans,
@@ -433,10 +433,12 @@ export function calcPegboxHipHeight(p: ViolinFamilyParams): number {
 // "the path": the back from the foot, over the crown and round the spiral in to the eye. `poll` is how far along it the back of the head reaches furthest back, its tangent
 // running straight up the neck, or null where no arc of the back passes that way above the path's
 // start; `crown` where the back tops out, and `turns` where the spiral levels after that: the bottom
-// of the first turn, the top and bottom of the second, the top of the last. `round` is how far the
+// of the first turn, the top and bottom of the second, the top of the last. `throat` is where the
+// pegbox's front lands on the spiral: past it the path runs in between the turns, a width across the
+// cheeks with no back left to lay a template on. `round` is how far the
 // duck tail sits below the path's start along the back, so `at` reaches it at -round, and `straight`
 // how far the round's top does
-type ScrollPath = Run & { round: number; straight: number; poll: number | null; crown: number; turns: number[] };
+type ScrollPath = Run & { round: number; straight: number; poll: number | null; crown: number; turns: number[]; throat: number };
 
 // an arc walked clockwise is level where it passes straight above or below its centre: how far
 // along the arc that is, or null where its sweep never passes that way
@@ -472,8 +474,12 @@ function buildScrollPath(p: ViolinFamilyParams, s: ScrollSolve): ScrollPath {
   }
   let crown = tops.length ? tops.reduce((best, at) => whole.at(start + at).y > whole.at(start + best).y ? at : best) : along;
 
+  let landing = pointOnCircle(s.F3!, s.F3!.start);
+  let throat: number | null = null;
   let levels: number[] = [];
   for (let arc of s.spiral!) {
+    let landsAt = Math.abs(dist(arc, landing) - arc.r) < 1e-6 ? calcLevelOnArc(arc, angleFromCenter(arc, landing)) : null;
+    if (throat === null && landsAt !== null) throat = along + landsAt;
     for (let angle of [TURN.quarter, -TURN.quarter]) {
       let level = calcLevelOnArc(arc, angle);
       if (level !== null) levels.push(along + level);
@@ -484,7 +490,7 @@ function buildScrollPath(p: ViolinFamilyParams, s: ScrollSolve): ScrollPath {
   levels.sort((a, b) => a - b);
   let turns = levels.filter((at, i) => at < length - 1e-6 && (i === 0 || at - levels[i - 1] > 1e-6));
 
-  return { length, at: at => whole.at(start + at), round: start, straight: start - roundTop, poll, crown, turns };
+  return { length, at: at => whole.at(start + at), round: start, straight: start - roundTop, poll, crown, turns, throat: throat ?? length };
 }
 
 function buildScrollFront(p: ViolinFamilyParams, s: ScrollSolve): Run {
@@ -606,7 +612,7 @@ export function calcScrollPathWidths(p: ViolinFamilyParams, s: ScrollSolve, step
   return { pts: along.map(at => path.at(at)), widths: along.map(width), volute: along.findIndex(at => at >= from - 1e-9) };
 }
 
-// the back unrolled into a strip, the duck tail to the bottom of the second turn: up the strip is
+// the back unrolled into a strip, the duck tail to the throat, as far as it can be laid: up the strip is
 // distance along the side profile, across it the back's width there, so laid on the carved back it
 // bends back into place and the maker draws round it. Below the path's start it is the duck tail's
 // round, closing to a point at the duck tail, and its straight; a foot wider than the round steps out
@@ -619,7 +625,7 @@ export function buildScrollBackStrip(p: ViolinFamilyParams, s: ScrollSolve): Scr
   let width = buildPathWidth(p, path);
   let r = calcDuckTailRadius(p);
   let roundTop = calcDuckTailRoundTop(p, s);
-  let end = path.turns[2] ?? path.length;
+  let end = path.throat;
 
   // the round's width read along the back, by the angle round the round, in two spans: it leaves
   // the duck tail level and meets the straight upright
@@ -654,11 +660,11 @@ export function buildScrollBackStrip(p: ViolinFamilyParams, s: ScrollSolve): Scr
 // compass distance from the last, not the distance along the path, so a compass set between two
 // crosshairs steps the same on the wood, and a circle its width across sets the compass for the
 // width. The duck tail's round is at the bottom, the foot about it or up its straight where it is
-// wider or there is one, then the poll, and from there `steps` equal compass steps up the volute, the last landing
-// on the second turn's bottom. The step is found by halving: the stretch they divide, `volute`, is
+// wider or there is one, then the poll, and from there `steps` equal compass steps round the volute, the last landing
+// in the throat. The step is found by halving: the stretch they divide, `volute`, is
 // the path's own length from the poll, while the compass cuts each bend short, so the step depends
-// on how many there are and the chords never sum to it. A violin's volute runs about 175 mm, a
-// cello's 375, so a count rather than a step size keeps the walk alike on every size of instrument
+// on how many there are and the chords never sum to it. From the poll to the throat a
+// violin runs about 125 mm, a cello 230, so a count rather than a step size keeps the walk alike on every size of instrument
 export type CompassStation = { at: Pt; along: number; half: number };
 export type CompassWalk = { stations: CompassStation[]; length: number; step: number; volute: number };
 export const COMPASS_STEPS = 10;
@@ -692,7 +698,7 @@ export function buildScrollCompassWalk(p: ViolinFamilyParams, s: ScrollSolve, st
   let path = buildScrollPath(p, s);
   let width = buildPathWidth(p, path);
   let w = p.scroll!.widths;
-  let end = path.turns[2] ?? path.length;
+  let end = path.throat;
   steps = Math.max(1, Math.round(steps));
 
   let marks: { s: number; half: number }[] = [{ s: -path.straight, half: w.duckTail / 2 }];
