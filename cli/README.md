@@ -13,7 +13,7 @@ npm install
 npm link
 ```
 
-You can now type `cremona` in any folder. `cremona help` lists every command, and `cremona help set` explains one of them.
+You can now type `cremona` in any folder. On its own it shows a few commands to start with. `cremona help` lists every command, and `cremona help set` explains one of them.
 
 ## A first session
 

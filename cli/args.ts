@@ -17,7 +17,7 @@ export interface Args {
 const SHORT: Record<string, string> = { d: 'design', h: 'help', o: 'output', w: 'workspace' };
 
 // flags that are on or off, never given a value
-const SWITCHES = new Set(['json', 'table', 'help', 'version', 'force', 'bar', 'post']);
+const SWITCHES = new Set(['json', 'table', 'help', 'force', 'bar', 'post']);
 
 // flags that need a value
 const VALUED = new Set(['design', 'workspace', 'root', 'output', 'name', 'step', 'modes', 'with']);

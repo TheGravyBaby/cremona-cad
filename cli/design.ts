@@ -1,7 +1,6 @@
 // A design as the CLI holds it: a saved file read the way the app reads one, or the blank, with the
 // stages it lacks seeded in bench order. Also the provenance every reply carries, and param paths.
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,16 +87,8 @@ export function findRepoRoot(): string {
   return dir;
 }
 
-const repoRoot = findRepoRoot();
-
-export function calcProvenance(): { version: string; commit: string | null } {
-  let commit: string | null = null;
-  try {
-    let git = (args: string[]) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    commit = git(['rev-parse', '--short', 'HEAD']) + (git(['status', '--porcelain']) ? '+dirty' : '');
-  } catch {}
-  return { version: APP_VERSION, commit };
-}
+// the app version, on every JSON reply and in the files that record where they came from
+export const PROVENANCE = { version: APP_VERSION };
 
 // the panels whose params go by another name in the file. `inspect` and the failures speak of panels,
 // so a path may start with either

@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CliError, loadDesign } from './design';
-import { inspectDesign } from './inspect';
+import { inspectUnweighed } from './inspect';
 import {
   checkName, checkoutDesign, currentName, describeWorkspace, listSnapshots, listWorkspaces, readWorking, resolveWorkspace,
-  readLog, readParams, saveWorking, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, writeWorking,
+  readLog, readParams, saveWorking, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withChecks, withLock, writeWorking,
 } from './workspace';
 import { applyAssignments, diffParams, parseAssignments } from './change';
 import { ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
@@ -71,7 +71,7 @@ describe('a workspace', () => {
     saveWorking(root, 'strad', out, false);
     const back = loadDesign(out);
     expect(back.params).toEqual(blank.params);
-    expect(inspectDesign(back.params)).toEqual(inspectDesign(blank.params));
+    expect(inspectUnweighed(back.params)).toEqual(inspectUnweighed(blank.params));
     expect(readWorking(root, 'strad').params).toEqual(blank.params);
   });
 
@@ -215,6 +215,20 @@ describe('which workspace a command acts on', () => {
   });
 });
 
+describe('the failures a workspace keeps', () => {
+  it('are there for the next command of the same build, and dropped by another or if the file is spoilt', () => {
+    const root = temp();
+    startWorkspace(root, 'strad', blank, {});
+    const keys = (build: string | undefined) => withChecks(root, 'strad', held => Object.keys(held), build);
+    withChecks(root, 'strad', held => { held['corners x'] = []; }, 'one');
+    expect(keys('one')).toEqual(['corners x']);
+    expect(keys('two')).toEqual([]);
+    expect(keys(undefined)).toEqual([]);
+    writeFileSync(join(root, 'workspaces/strad/checks.json'), '{');
+    expect(keys('one')).toEqual([]);
+  });
+});
+
 describe('the lock', () => {
   it('turns a second caller away, and is gone once the first finishes, even by an error', () => {
     const root = temp();
@@ -239,14 +253,29 @@ describe('the lock', () => {
 });
 
 describe('the command, run as a caller would', () => {
-  it('puts a new bundle in place of the old, never writing over one another call may be loading', () => {
-    const run = () => spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), '--version', '--json'], { encoding: 'utf8' });
+  it('builds again only when a source has moved, never writing over a bundle another call may be loading', () => {
+    const bundle = join(__dirname, '../dist/cli/cremona.mjs');
+    const run = () => spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), 'help'], { encoding: 'utf8' });
     run();
+    const built = readFileSync(bundle, 'utf8');
+    const { ino } = statSync(bundle);
+    run();
+    expect(statSync(bundle).ino).toBe(ino);
+
+    // the same bundle, as if from a source saved since
+    const [first, ...rest] = built.split('\n');
+    const stamps = JSON.parse(first.slice(3));
+    expect(stamps.map((s: [string]) => s[0])).toContain('cli/main.ts');
+    stamps[0][1] -= 1;
+    const tmp = `${bundle}.${process.pid}.spec.tmp`;
+    writeFileSync(tmp, [`// ${JSON.stringify(stamps)}`, ...rest].join('\n'));
+    renameSync(tmp, bundle);
     // held open, as a call loading it holds it, so its inode can't be given to the new one
-    const loading = openSync(join(__dirname, '../dist/cli/cremona.mjs'), 'r');
+    const loading = openSync(bundle, 'r');
     try {
-      expect(JSON.parse(run().stdout).version).toBeTruthy();
-      expect(statSync(join(__dirname, '../dist/cli/cremona.mjs')).ino).not.toBe(fstatSync(loading).ino);
+      expect(run().status).toBe(0);
+      expect(statSync(bundle).ino).not.toBe(fstatSync(loading).ino);
+      expect(readFileSync(bundle, 'utf8')).toBe(built);
     } finally {
       closeSync(loading);
     }

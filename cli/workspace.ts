@@ -5,6 +5,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CliError, findRepoRoot, loadDesign } from './design';
+import { HeldChecks } from './inspect';
 import { ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 
 // what `head` holds while the original is checked out, and the two words a snapshot can't take
@@ -255,6 +256,28 @@ export function saveWorking(root: string, name: string, file: string, force: boo
     throw new CliError('cannotWriteFile', { file });
   }
   return path;
+}
+
+// the most answers a workspace keeps: a dozen or so designs' worth, so an undo finds its own
+const MOST_CHECKS = 200;
+
+// the build of the CLI running, as build.mjs names it; none under a spec
+const BUILD = (globalThis as { CREMONA_BUILD?: string }).CREMONA_BUILD;
+
+// runs with the failures this workspace has already found, and keeps those `run` adds. Another
+// build may solve differently, so its answers are dropped; losing the file only costs time
+export function withChecks<T>(root: string, name: string, run: (held: HeldChecks) => T, build = BUILD): T {
+  let file = join(dirOf(root, name), 'checks.json');
+  let held: HeldChecks = {};
+  try {
+    let kept = JSON.parse(readFileSync(file, 'utf8'));
+    if (build && kept.build === build) held = kept.held;
+  } catch {}
+  let had = Object.keys(held).length;
+  let result = run(held);
+  let entries = Object.entries(held);
+  if (build && entries.length > had) writeAtomic(file, JSON.stringify({ build, held: Object.fromEntries(entries.slice(-MOST_CHECKS)) }));
+  return result;
 }
 
 export function logCommand(root: string, name: string, entry: Record<string, unknown>): void {

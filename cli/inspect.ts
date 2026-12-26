@@ -1,9 +1,11 @@
 // What a design holds and whether it draws: each stage's solve, its failures, and the readouts a
 // study reads first. Calls the panels' own solvers and readings; computes nothing of its own but grams.
 
+import { createHash } from 'node:crypto';
 import { Failure } from './change';
 import { calcReadingRange } from './graduate';
 import { ViolinFamilyParams, WoodPart } from '../src/app/recipes/violin-family/violin-family-types';
+import { BassBarSolve } from '../src/app/recipes/violin-family/violin-family-solves';
 import { solveMainBouts } from '../src/app/recipes/violin-family/panels/main-bouts-panel/main-bouts-panel';
 import { solveCorners } from '../src/app/recipes/violin-family/panels/corners-panel/corners-panel';
 import { solveMould } from '../src/app/recipes/violin-family/panels/mould-panel/mould-panel';
@@ -23,23 +25,38 @@ import { solvedWoodVolumes } from '../src/app/recipes/violin-family/panels/expor
 
 type StageSolve = { failures: { message: string; unsolved: string[] }[] } | null;
 
-// stage, the params it needs, its solver; in bench order
-const STAGES: [string, keyof ViolinFamilyParams, (p: ViolinFamilyParams) => StageSolve][] = [
-  ['mainBouts', 'bouts', solveMainBouts],
-  ['corners', 'corners', solveCorners],
-  ['mould', 'mould', solveMould],
-  ['plateContour', 'plateContour', solvedPlateContour],
-  ['fluting', 'fluting', solvedFluting],
-  ['longArching', 'arching', solveLongArching],
-  ['crossArching', 'arching', solvedCrossArching],
-  ['fHoleContours', 'fHoleContours', solveFholeContours],
-  ['neck', 'neck', solveNeck],
-  ['scroll', 'scroll', solveScroll],
-  ['scrollWidths', 'scroll', solveScrollWidths],
-  ['stringSetup', 'stringSetup', solveStringSetup],
-  ['graduation', 'graduation', solvedGraduation],
-  ['bassBar', 'bassBar', solveBassBar],
+type ParamGroup = Exclude<keyof ViolinFamilyParams, 'solved'>;
+
+const CORNERS: ParamGroup[] = ['body', 'bouts', 'corners'];
+const PLATE: ParamGroup[] = [...CORNERS, 'plateContour'];
+const FLUTING: ParamGroup[] = [...PLATE, 'fluting'];
+const ARCHING: ParamGroup[] = [...FLUTING, 'arching'];
+const NECK: ParamGroup[] = [...ARCHING, 'neck'];
+const HOLES: ParamGroup[] = ['fHoles', 'fHoleContours'];
+
+// stage, the params it needs, its solver, and every group of params that solver reads, its own and
+// the earlier stages'; in bench order. inspect.spec.ts watches the solvers read, and fails where one
+// reads a group its line leaves out
+export const STAGES: [stage: string, key: ParamGroup, solve: (p: ViolinFamilyParams) => StageSolve, reads: ParamGroup[]][] = [
+  ['mainBouts', 'bouts', solveMainBouts, ['body', 'bouts']],
+  ['corners', 'corners', solveCorners, CORNERS],
+  ['mould', 'mould', solveMould, [...CORNERS, 'mould']],
+  ['plateContour', 'plateContour', solvedPlateContour, PLATE],
+  ['fluting', 'fluting', solvedFluting, FLUTING],
+  ['longArching', 'arching', solveLongArching, ARCHING],
+  ['crossArching', 'arching', solvedCrossArching, ARCHING],
+  ['fHoleContours', 'fHoleContours', solveFholeContours, HOLES],
+  ['neck', 'neck', solveNeck, NECK],
+  ['scroll', 'scroll', solveScroll, [...NECK, 'scroll']],
+  ['scrollWidths', 'scroll', solveScrollWidths, [...NECK, 'scroll']],
+  ['stringSetup', 'stringSetup', solveStringSetup, [...NECK, 'stringSetup']],
+  ['graduation', 'graduation', solvedGraduation, [...PLATE, ...HOLES, 'mould', 'graduation']],
+  ['bassBar', 'bassBar', solveBassBar, [...ARCHING, ...HOLES, 'mould', 'graduation', 'bassBar']],
 ];
+
+// the failures each stage was found to have, by the stage and a hash of all it reads, so a stage no
+// change has reached is not solved again. `readouts` stands beside them, held once they have read
+export type HeldChecks = Record<string, Failure[]>;
 
 const WEIGHED: WoodPart[] = ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'];
 
@@ -51,11 +68,35 @@ export function inspectUnweighed(p: ViolinFamilyParams) {
   for (let [stage, key, solve] of STAGES) {
     let seeded = p[key] !== undefined;
     let s = seeded ? solve(p) : null;
-    let own = (s?.failures ?? []).map(f => ({ stage, message: f.message, unsolved: [...f.unsolved] }));
+    let own = listFailures(stage, s);
     failures.push(...own);
     stages[stage] = { seeded, solves: !!s && own.length === 0, failures: own.length };
   }
   return { stages, failures, readouts: calcReadouts(p) };
+}
+
+function listFailures(stage: string, s: StageSolve): Failure[] {
+  return (s?.failures ?? []).map(f => ({ stage, message: f.message, unsolved: [...f.unsolved] }));
+}
+
+// the failures of `inspectUnweighed` alone, solving only what `held` has no answer for and adding
+// what it finds. Throws where the solvers or the readouts choke, as `inspectUnweighed` does
+export function checkDesign(p: ViolinFamilyParams, held: HeldChecks): Failure[] {
+  let failures: Failure[] = [];
+  let barHeld = false;
+  for (let [stage, key, solve, reads] of STAGES) {
+    if (p[key] === undefined) continue;
+    let at = keyOf(stage, reads.map(group => p[group]));
+    if (stage === 'bassBar') barHeld = !!held[at];
+    failures.push(...(held[at] ??= listFailures(stage, solve(p))));
+  }
+  // the bar is slow to solve, and one already held has been read
+  held[keyOf('readouts', p)] ??= (calcReadouts(p, barHeld ? null : undefined), []);
+  return failures;
+}
+
+function keyOf(stage: string, read: unknown): string {
+  return `${stage} ${createHash('sha1').update(JSON.stringify(read)).digest('hex')}`;
 }
 
 export function inspectDesign(p: ViolinFamilyParams) {
@@ -63,7 +104,7 @@ export function inspectDesign(p: ViolinFamilyParams) {
   return { ...unweighed, readouts: { ...unweighed.readouts, grams: calcGrams(p) } };
 }
 
-function calcReadouts(p: ViolinFamilyParams) {
+function calcReadouts(p: ViolinFamilyParams, bar = p.bassBar ? solveBassBar(p) : null) {
   let a = p.arching;
   let plate = (side: 'top' | 'back') => a && {
     long: { type: a[side].long.type, height: a[side].long.height, peak: a[side].long.peak },
@@ -74,18 +115,17 @@ function calcReadouts(p: ViolinFamilyParams) {
     body: { height: p.body.height, width: p.body.width },
     arching: a ? { ribHeightLower: a.ribHeightLower, ribHeightUpper: a.ribHeightUpper, top: plate('top'), back: plate('back') } : null,
     graduation: p.graduation ? { top: calcReadingRange(p, 'top'), back: calcReadingRange(p, 'back') } : null,
-    positions: calcPositions(p),
+    positions: calcPositions(p, bar),
   };
 }
 
 // where the parts that meet at the bridge stand on the top: x across from the joint, negative to the
 // bass side, and y up the body from its lower end, as the results of `modes` have them. The bridge
 // stands plumb on a top the rib taper tilts, so its y is a hair off the body's height less the stop
-function calcPositions(p: ViolinFamilyParams) {
+function calcPositions(p: ViolinFamilyParams, bar: BassBarSolve | null) {
   let setup = solveStringSetup(p);
   let trebleFoot = setup && calcSoundPostAnchor(p, setup);
   let post = setup?.soundPost;
-  let bar = p.bassBar ? solveBassBar(p) : null;
   let atBridge = bar && trebleFoot ? bassBarAt(p, trebleFoot.y) : null;
   // off the eyes alone the clearance would flatter a hole that doesn't draw
   let [bass, treble] = bar && solveFholeContours(p)?.path ? calcFholeClearances(p) : [];

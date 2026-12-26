@@ -17,91 +17,146 @@ export const HEADER = [
 ];
 
 // under the header, and alone where the terminal is too narrow for it
-export const tagline = (version: string) => `CremonaCad at the command line, \`${version}\``;
+export const TAGLINE = 'CremonaCad at the command line';
+
+// what `cremona` alone says: one path through a first session, each line ready to type. Everything
+// else is for `cremona help`
+export const LANDING = {
+  steps: {
+    Start: [
+      ['cremona new myViolin', 'Start from the default violin,'],
+      ['cremona open betts.json', 'or from a design saved in the app.'],
+    ],
+    Look: [
+      ['cremona get', 'See every measurement.'],
+      ['cremona inspect', 'See what draws and what it weighs.'],
+    ],
+    Change: [
+      ['cremona set bouts.UBW=164', 'Widen the upper bout.'],
+      ['cremona undo', 'Take it back.'],
+    ],
+    Keep: [
+      ['cremona snapshot base', 'Keep a version to come back to.'],
+      ['cremona save myViolin.json', 'Write a file the app opens.'],
+    ],
+    Make: [
+      ['cremona export contours', 'Draw the plates as SVG files.'],
+    ],
+  },
+  more: '`cremona help` lists every command.',
+};
 
 export const HELP = {
   usage: 'cremona <command> [<options>]',
-  headings: { usage: 'Usage', commands: 'Commands', options: 'Options' },
+  headings: { usage: 'Usage', options: 'Options' },
+  more: '`cremona help <command>` explains one in full, and `cremona help <path>` says what a measurement is.',
+  // every command once, in the order a design goes through them
+  groups: {
+    Start: ['new', 'open', 'use'],
+    Look: ['get', 'inspect', 'status', 'help'],
+    Change: ['set', 'graduate', 'undo'],
+    Keep: ['snapshot', 'snapshots', 'checkout', 'diff', 'log', 'save'],
+    Make: ['export', 'mesh', 'modes'],
+  },
   commands: {
     new: {
       usage: 'new <name>',
+      brief: 'Start from the default violin.',
       summary: 'Start a workspace on the blank instrument, seeded at every stage, and make it current.',
     },
     open: {
       usage: 'open <file> [<name>]',
+      brief: 'Start from a design saved in the app.',
       summary: 'Start a workspace on a saved design, named after the file unless you give a name, and make it current. A stage the file lacks starts at the app\'s defaults, and the reply names it.',
     },
     use: {
       usage: 'use [<name>]',
+      brief: 'Switch to another workspace, or list them.',
       summary: 'Make another workspace current. With no name, list the workspaces.',
     },
     status: {
       usage: 'status',
+      brief: 'Where you are, what has changed and what needs fixing.',
       summary: 'The workspace, the snapshot checked out, whether the working design differs from it, the folder its files go in once `--output` has named one, and its failures.',
     },
     snapshot: {
       usage: 'snapshot <name>',
+      brief: 'Keep this version under a name.',
       summary: 'Save the working design under a name, and check that snapshot out.',
     },
     checkout: {
       usage: 'checkout <name>',
+      brief: 'Go back to a snapshot, or to the `original`.',
       summary: 'Make a snapshot, or `original`, the working design. Changes made since the last checkout are replaced.',
     },
     snapshots: {
       usage: 'snapshots',
+      brief: 'List the versions you kept.',
       summary: 'The snapshots of the workspace, oldest first, each with how many paths differ from the original.',
     },
     set: {
       usage: 'set <path>=<value> [<path>=<value> ...]',
+      brief: 'Change measurements.',
       summary:
         'Change the working design. A value is read as JSON when it parses, and as a string otherwise, so `arching.top.long.height=15` is a number and `\'"15"\'` a string. All the paths are one step for `undo`. The reply lists each old and new value, and the failures raised and cleared.',
     },
     graduate: {
       usage: 'graduate <plate> <step> [<step> ...]',
+      brief: 'Lay out or change a plate\'s thicknesses.',
       summary:
         'Lay out or change the readings of the `top` or `back`, step after step: `layout zones`, `layout grid <mm>`, `scale <k>`, `offset <mm>` and `zone <Name>=<mm>`, as in `graduate back layout zones scale 1.05`. A zone is named as the panel names it, such as `Island` or `Lower edge` for both its sides; quote a name with a space. A design with no graduation is seeded first, as opening the panel seeds it. The steps are one change for `undo`.',
     },
     mesh: {
       usage: 'mesh <part> [--with <path>=<value> ...] [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
+      brief: 'Write a part as a mesh for CalculiX.',
       summary:
         'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `instrument`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part. A mesh with failures writes nothing.',
     },
     modes: {
       usage: 'modes <part> [--with <path>=<value> ...] [--modes <n>] [--step <mm>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
+      brief: 'Find how a part vibrates. Needs CalculiX.',
       summary:
         'Find how the `top`, `back`, `garland`, `neck` or the whole `instrument` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate and the whole instrument it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part.',
     },
     export: {
       usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
+      brief: 'Draw the plates and the inner contour as SVG files.',
       summary:
         'Write sheets as SVG files, `<design>-<sheet>.svg`, as the Export panel draws them, one unit to the millimetre. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three, less any the design can\'t draw yet. `--name` stands in for the design\'s name.',
     },
     diff: {
       usage: 'diff [<a>] [<b>]',
+      brief: 'What differs between two versions.',
       summary: 'The paths that differ between two designs, each `original`, `working` or a snapshot. One name is compared with the working design, and none compares the original with it.',
     },
     undo: {
       usage: 'undo',
+      brief: 'Take back the last change.',
       summary: 'Put the working design back as it was before the last `set`, `graduate` or `checkout`, with the snapshot checked out then, and list the paths that changed.',
     },
     log: {
       usage: 'log',
+      brief: 'What has been done here, in order.',
       summary: 'The commands that changed the workspace, in order.',
     },
     save: {
       usage: 'save <file> [--force]',
+      brief: 'Write a design file the app opens.',
       summary: 'Write the working design as a saved file the app opens. It refuses to replace a file unless you add `--force`.',
     },
     inspect: {
       usage: 'inspect [--with <path>=<value> ...] [-d <file|blank>]',
-      summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post, and the bass bar with its place under the bridge and its clearance from each f-hole. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
+      brief: 'What draws, what fails, the weights and the positions.',
+      summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post and the bass bar, and in JSON the bar\'s place under the bridge and its clearance from each f-hole. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
     },
     get: {
       usage: 'get [<path>] [-d <file|blank>]',
+      brief: 'Read a measurement, a group, or the whole instrument.',
       summary: 'The value at a param path, such as `bouts.UBW` or `arching.top.cross.stations[0].d`, or everything in a group, such as `bouts`. With no path, the whole instrument, group by group. A path may start with a panel\'s name as `inspect` gives it, so `mainBouts.UBW` is `bouts.UBW`. In zsh, quote a path with brackets. `cremona help <path>` says what a value measures.',
     },
     help: {
       usage: 'help [<command>|<path>]',
+      brief: 'Explain a command or a measurement.',
       summary: "This list, one command's help, or what a param measures, with its unit and where it is measured from, as in `cremona help bassBar.xOffset`. A group such as `bassBar` lists every param in it.",
     },
   },
@@ -116,7 +171,6 @@ export const HELP = {
     '--table': 'Print for people. What a terminal gets unless it asks for `--json`.',
     '--json': "Print JSON, for a program. What a pipe or an agent's shell gets unless it asks for `--table`.",
     '-h, --help': "This list, or one command's help with `cremona help <command>`.",
-    '--version': 'The app version and git commit.',
   },
 };
 
@@ -221,8 +275,6 @@ export const TABLE = {
   soundPost: (x: number, y: number, diameter: number) => `sound post: centred at x \`${x}\`, y \`${y}\`, \`${diameter}\` mm across`,
   bassBar: (lower: { x: number; y: number }, upper: { x: number; y: number }) =>
     `bass bar: from x \`${lower.x}\`, y \`${lower.y}\` to x \`${upper.x}\`, y \`${upper.y}\``,
-  barAtBridge: (bass: number, treble: number) => `bass bar at the bridge: from x \`${bass}\` to x \`${treble}\``,
-  barClearance: (bass: number, treble: number) => `bass bar to the f-holes: \`${bass}\` mm clear of the bass, \`${treble}\` mm of the treble`,
   solves: 'draws',
   failures: (n: number) => (n === 1 ? '1 failure' : `${n} failures`),
   plate: (side: string, height: number, peak: number, readings: number, grams: number | null) =>

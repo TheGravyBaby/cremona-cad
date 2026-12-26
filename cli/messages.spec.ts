@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ERRORS, HELP, TABLE } from './messages';
+import { ERRORS, HELP, LANDING, TABLE } from './messages';
 import { plain } from './ink';
 
 const detail = { flag: '--frob', allowed: ['catenary', 'spline'], reason: 'x is undefined', command: 'frob', design: 'designs/strad.json', path: 'arching.top.nope.x', missing: 'arching.top.nope', parent: 'arching.top', holds: ['long', 'cross'], name: 'my fiddle', workspace: 'strad', snapshot: 'base', file: 'out/tuned.json', pid: 4242, from: 'number', to: 'string', word: 'x', plate: 'top', step: 'scale', value: 'x', zone: 'Island', zones: ['Island', 'Lower edge bass'], part: 'top', sheet: 'topPlate', asked: 'frob' };
@@ -17,7 +17,9 @@ describe('the CLI\'s words', () => {
 
   it('closes every mark in the help and the table labels', () => {
     const texts = [
-      ...Object.values(HELP.commands).map(c => c.summary),
+      ...Object.values(HELP.commands).flatMap(c => [c.brief, c.summary]),
+      HELP.more,
+      LANDING.more,
       ...Object.values(HELP.options),
       TABLE.plate('top', 13, 50, 17, 68.1),
       TABLE.plate('back', 13, 50, 0, null),
@@ -39,10 +41,21 @@ describe('the CLI\'s words', () => {
       TABLE.bridge(161, -21.5, 21.5),
       TABLE.soundPost(16.5, 153, 6),
       TABLE.bassBar({ x: -16, y: 44.5 }, { x: -12, y: 311.5 }),
-      TABLE.barAtBridge(-18, -12.5),
-      TABLE.barClearance(1.2, 30),
     ];
     for (const text of texts) expect(text.split('`').length % 2, text).toBe(1);
+  });
+
+  it('lists every command in one group of the help', () => {
+    expect(Object.values(HELP.groups).flat().sort()).toEqual(Object.keys(HELP.commands).sort());
+  });
+
+  it('greets with commands that exist, and fits a plain terminal', () => {
+    const lines = Object.values(LANDING.steps).flat();
+    const longest = Math.max(...lines.map(([command]) => command.length));
+    for (const [command, means] of lines) {
+      expect(Object.keys(HELP.commands), command).toContain(command.split(' ')[1]);
+      expect(longest + means.length, command).toBeLessThan(80 - 13);
+    }
   });
 
   it('reads a locked workspace in full sentences whether or not the process is known', () => {

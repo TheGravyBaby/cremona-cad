@@ -92,10 +92,27 @@ export function paintJson(value: unknown, indent = ''): string {
   return ink('value', JSON.stringify(value) ?? 'undefined');
 }
 
+function calcColumns(): number {
+  return process.stdout.columns ?? (Number(env['COLUMNS']) || 80);
+}
+
+// a message broken to the terminal's width, its lines after the first set in by `indent`. Its marks
+// take no room, and stay for paint()
+export function wrap(message: string, indent: number): string {
+  let room = Math.max(calcColumns() - indent, 30);
+  let rows = [''];
+  for (let word of message.split(' ')) {
+    let row = rows[rows.length - 1];
+    if (row && (row + ' ' + word).replaceAll('`', '').length > room) rows.push(word);
+    else rows[rows.length - 1] = row ? `${row} ${word}` : word;
+  }
+  return rows.join('\n' + ' '.repeat(indent));
+}
+
 // a design at a glance: each group's name, then its own values run on across the terminal, to two
 // decimals, and the groups inside it named and left shut
 export function paintGroups(params: object): string[] {
-  let columns = process.stdout.columns ?? (Number(env['COLUMNS']) || 80);
+  let columns = calcColumns();
   let entries = Object.entries(params);
   let margin = Math.max(...entries.map(([name]) => name.length)) + 2;
   return entries.flatMap(([name, group]) => {

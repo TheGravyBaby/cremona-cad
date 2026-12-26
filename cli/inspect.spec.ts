@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { loadDesign } from './design';
-import { inspectUnweighed } from './inspect';
+import { checkDesign, HeldChecks, inspectUnweighed, STAGES } from './inspect';
 
 const blank = () => loadDesign('blank').params;
 const read = (p: ReturnType<typeof blank>) => inspectUnweighed(p).readouts.positions;
@@ -48,4 +48,79 @@ describe('where the parts on the top stand', () => {
     delete p.bassBar;
     expect(read(p)).toEqual({ bridge: null, soundPost: null, bassBar: null });
   });
+});
+
+describe('the failures held between commands', () => {
+  // a viol neck, tied circles and splines read down other branches; a broken outline stops them early
+  const VARIANTS: Record<string, (p: ReturnType<typeof blank>) => void> = {
+    blank: () => {},
+    viol: p => {
+      p.bouts!.useViolNeck = p.bouts!.useKellyC0 = p.corners!.useViolCornerUC = true;
+      p.bouts!.viol = { width: 40, V0R: 30, joinTurn: 20, V0Sweep: 30 };
+      p.plateContour!.neckPurflingRadius = 40;
+      p.scroll!.fitToNeck = false;
+    },
+    spline: p => {
+      for (const side of ['top', 'back'] as const) p.arching![side].long.type = p.arching![side].cross.type = 'spline';
+    },
+    broken: p => { p.corners!.U3R = 2; },
+  };
+
+  it('know every group of params their stage reads', () => {
+    for (const [name, vary] of Object.entries(VARIANTS)) {
+      const from = blank();
+      vary(from);
+      for (const [stage, , solve, reads] of STAGES) {
+        const seen = new Set<string>();
+        const watched = {} as ReturnType<typeof blank>;
+        for (const [group, value] of Object.entries(from)) {
+          Object.defineProperty(watched, group, {
+            enumerable: true,
+            // updateSolved reads every group, only to see which have moved
+            get: () => {
+              if (!new Error().stack!.split('\n')[2].includes('updateSolved')) seen.add(group);
+              return value;
+            },
+          });
+        }
+        solve(watched);
+        expect(seen.size, stage).toBeGreaterThan(0);
+        expect([...seen].filter(group => !(reads as string[]).includes(group)), `${name}: ${stage}`).toEqual([]);
+      }
+    }
+  }, 60000);
+
+  it('answer as a full solve does, through edits early and late, a break and its repair', () => {
+    const held: HeldChecks = {};
+    const p = blank();
+    const { U3R } = p.corners!;
+    const edits: (() => void)[] = [
+      () => {},
+      () => { p.neck!.length = -1; },
+      () => { p.corners!.U3R = 2; },
+      () => { p.bassBar!.xOffset = -40; },
+      () => { p.corners!.U3R = U3R; },
+    ];
+    for (const edit of edits) {
+      edit();
+      const fresh = () => JSON.parse(JSON.stringify(p)) as typeof p;
+      expect(checkDesign(fresh(), held)).toEqual(inspectUnweighed(fresh()).failures);
+    }
+  }, 60000);
+
+  it('leave a stage no change has reached unsolved', () => {
+    const held: HeldChecks = {};
+    const p = blank();
+    checkDesign(p, held);
+    const after = () => {
+      const had = new Set(Object.keys(held));
+      checkDesign(p, held);
+      return Object.keys(held).filter(k => !had.has(k)).map(k => k.split(' ')[0]);
+    };
+    expect(after()).toEqual([]);
+    p.stringSetup!.bridgeHeight += 1;
+    expect(after()).toEqual(['stringSetup', 'readouts']);
+    p.bouts!.UBW += 1;
+    expect(after()).toContain('bassBar');
+  }, 60000);
 });
