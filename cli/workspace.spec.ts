@@ -284,8 +284,8 @@ describe('the command, run as a caller would', () => {
       const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv], { cwd, env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
       return JSON.parse(r.stdout);
     };
-    cli(here, 'new', 'one');
-    cli(here, 'new', 'two');
+    cli(here, 'new', 'one', 'blank');
+    cli(here, 'new', 'two', 'blank');
     const inner = (cwd: string, ...argv: string[]) => cli(cwd, 'export', 'innerContour', ...argv);
     expect(inner(here, '-w', 'one', '--name', 'a').files.innerContour).toBe(join(here, 'a-innerContour.svg'));
     expect(cli(here, 'status', '-w', 'one').output).toBeNull();
@@ -309,7 +309,10 @@ describe('the command, run as a caller would', () => {
       const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv], { env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
       return { status: r.status, reply: JSON.parse(r.stdout) };
     };
-    expect(cli('new', 'fiddle')).toMatchObject({ status: 0, reply: { workspace: 'fiddle', checkedOut: 'original', changed: false } });
+    expect(cli('new')).toMatchObject({ status: 0, reply: { starts: expect.arrayContaining([expect.objectContaining({ name: 'blank' })]) } });
+    expect(cli('new', 'fiddle')).toMatchObject({ status: 2, reply: { error: 'needsStart', starts: expect.arrayContaining(['blank']) } });
+    expect(cli('new', 'fiddle', 'frob')).toMatchObject({ status: 2, reply: { error: 'noSuchStart' } });
+    expect(cli('new', 'fiddle', 'blank')).toMatchObject({ status: 0, reply: { workspace: 'fiddle', checkedOut: 'original', changed: false } });
     expect(cli('snapshot', 'base').reply).toMatchObject({ workspace: 'fiddle', checkedOut: 'base', snapshot: 'base', changed: false });
     expect(cli('checkout', 'original').reply).toMatchObject({ checkedOut: 'original', changed: false, discarded: false });
     const saved = join(root, 'out.json');

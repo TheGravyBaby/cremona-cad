@@ -12,7 +12,7 @@ import { writeModes } from './modes';
 import { readSheets, writeSheets } from './export';
 import { readCut, readSection, readStep } from './section';
 import { Output, readOutput } from './output';
-import { CliError, loadDesign, openDesign, parseDesign, PROVENANCE, readPath, valueAtPath } from './design';
+import { CliError, findTemplate, listStarts, openDesign, parseDesign, PROVENANCE, readDesignFile, readPath, seedDesign, valueAtPath } from './design';
 import {
   checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, ORIGINAL, outRoot, readOutputDir, readParams, readWorking,
   rememberOutputDir, resolveWorkspace, saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withChecks, withLock, WORKING, writeWorking,
@@ -133,16 +133,21 @@ function run(args: Args): Reply {
   if (args.changes.length && !TAKES_WITH.has(args.command ?? '')) throw new CliError('withNotTaken', { command: args.command });
   switch (args.command) {
     case 'new': {
+      if (!word) return { starts: listStarts() };
       let name = checkName(word);
-      let design = loadDesign('blank');
+      let start = args.positional[1];
+      let starts = listStarts().map(s => s.name);
+      if (!start) throw new CliError('needsStart', { name, starts });
+      if (start !== 'blank' && !findTemplate(start)) throw new CliError('noSuchStart', { start, starts });
+      let { design, defaults } = openDesign(start);
       design.fileName = name;
-      return begin(root, name, design, []);
+      return begin(root, name, design, defaults);
     }
     case 'open': {
       if (!word) throw new CliError('needsFile');
       let name = checkName(args.positional[1] ?? basename(word).replace(/\.json$/i, ''));
-      let { design, defaults } = openDesign(word);
-      return begin(root, name, design, defaults);
+      let design = readDesignFile(word);
+      return begin(root, name, design, seedDesign(design));
     }
     case 'use': {
       if (!word) return { workspaces: listWorkspaces(root) };
@@ -312,6 +317,11 @@ function printTable(reply: Record<string, any>): void {
     if (!reply[list]) continue;
     if (!reply[list].length) lines.push(ink('dim', none));
     for (let item of reply[list]) lines.push(`${item.current || item.checkedOut ? ink('ok', '*') : ' '} ${ink('path', item.name)}${item.differs === undefined ? '' : '  ' + paint(TABLE.differs(item.differs))}`);
+  }
+  if (reply['starts']) {
+    let width = Math.max(...reply['starts'].map((s: any) => s.name.length)) + 2;
+    for (let s of reply['starts']) lines.push(`${ink('path', s.name.padEnd(width))}${s.title}. ${ink('dim', s.about)}`);
+    lines.push('', paint(TABLE.starts));
   }
   if (reply['with']) lines.push(TABLE.with);
   for (let c of reply['with'] ?? []) lines.push(paintChange(c));

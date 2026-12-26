@@ -19,20 +19,27 @@ export const HEADER = [
 // under the header, and alone where the terminal is too narrow for it
 export const TAGLINE = 'CremonaCad at the command line';
 
+// the default instrument, as `new` lists it beside the templates
+export const BLANK = {
+  title: 'The default violin',
+  about: 'No instrument in particular, in the app\'s own proportions.',
+};
+
 // what `cremona` alone says: one path through a first session, each line ready to type. Everything
 // else is for `cremona help`
 export const LANDING = {
   steps: {
     Start: [
-      ['cremona new myViolin', 'Start from the default violin,'],
-      ['cremona open betts.json', 'or from a design saved in the app.'],
+      ['cremona new', 'See the templates you can start from.'],
+      ['cremona new myViolin betts', 'Start from the Betts violin,'],
+      ['cremona open myDesign.json', 'or from a design saved in the app.'],
     ],
     Look: [
       ['cremona get', 'See every measurement.'],
       ['cremona inspect', 'See what draws and what it weighs.'],
     ],
     Change: [
-      ['cremona set bouts.UBW=164', 'Widen the upper bout.'],
+      ['cremona set bouts.UBW=168', 'Widen the upper bout.'],
       ['cremona undo', 'Take it back.'],
     ],
     Keep: [
@@ -72,9 +79,10 @@ export const HELP = {
   },
   commands: {
     new: {
-      usage: 'new <name>',
-      brief: 'Start from the default violin.',
-      summary: 'Start a workspace on the blank instrument, seeded at every stage, and make it current.',
+      usage: 'new [<name> <template|blank>]',
+      brief: 'Start from a template, or list them.',
+      summary: 'Start a workspace on one of the app\'s templates, or on `blank`, the default violin, and make it current. With nothing after it, list them. A stage the template has no measurements for starts at the app\'s defaults, and the reply names it: those are not the instrument\'s own. Measurements don\'t rescale with the body, so start from the instrument nearest the size you want.',
+      example: 'cremona new myViola cassavetti',
     },
     open: {
       usage: 'open <file> [<name>]',
@@ -135,7 +143,7 @@ export const HELP = {
       example: 'cremona modes top --with bassBar.xOffset=-14 --name bar-out',
     },
     export: {
-      usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
+      usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|template|blank>] [--output <dir>] [--name <name>] [--force]',
       brief: 'Draw the plates and the inner contour as SVG files.',
       summary:
         'Write sheets as SVG files, `<design>-<sheet>.svg`, as the Export panel draws them, one unit to the millimetre. The sheets are `topPlate`, `backPlate` and `innerContour`, and `contours` is all three, less any the design can\'t draw yet. `--name` stands in for the design\'s name.',
@@ -156,7 +164,7 @@ export const HELP = {
       summary: 'Write the working design as a saved file the app opens. It refuses to replace a file unless you add `--force`.',
     },
     inspect: {
-      usage: 'inspect [--with <path>=<value> ...] [-d <file|blank>]',
+      usage: 'inspect [--with <path>=<value> ...] [-d <file|template|blank>]',
       brief: 'What draws, what fails, the weights and the positions.',
       summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post and the bass bar. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
     },
@@ -171,7 +179,7 @@ export const HELP = {
       example: 'cremona section top 160 --with arching.top.cross.type=catenary',
     },
     get: {
-      usage: 'get [<path>] [-d <file|blank>]',
+      usage: 'get [<path>] [-d <file|template|blank>]',
       brief: 'Read a measurement, a group, or the whole instrument.',
       summary: 'The value at a param path, such as `bouts.UBW` or `arching.top.cross.stations[0].d`, or everything in a group, such as `bouts`. With no path, the whole instrument, group by group. A path may start with a panel\'s name as `inspect` gives it, so `mainBouts.UBW` is `bouts.UBW`. In zsh, quote a path with brackets. `cremona help <path>` says what a value measures.',
     },
@@ -182,7 +190,7 @@ export const HELP = {
     },
   },
   options: {
-    '-d, --design <file|blank>': 'Act on a saved design, or on `blank`, the default instrument seeded at every stage, with no workspace.',
+    '-d, --design <file|template|blank>': 'Act on a saved design, a template or `blank`, the default violin, with no workspace. `cremona new` lists the templates.',
     '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
     '-o, --output <dir>': 'Write files into this folder, and keep using it for this workspace until you name another. Until you name one, files go in the folder you are in.',
     '--with <path>=<value>': 'Read the design with this change made, and leave the design itself alone, for `inspect`, `section`, `mesh`, `modes` and `export`. It takes several changes, written as `set` takes them. If they leave part of the design that can\'t be drawn, no file is written.',
@@ -209,13 +217,15 @@ export const ERRORS = {
   unknownCommand: (d: Detail) => `There is no command \`${d['command']}\`. \`cremona --help\` lists them.`,
   unknownFlag: (d: Detail) => `There is no flag \`${d['flag']}\`. \`cremona --help\` lists them.`,
   flagNeedsValue: (d: Detail) => `\`${d['flag']}\` needs a value after it. \`cremona --help\` says what it takes.`,
-  needsName: () => 'Name it, as in `cremona new newFiddle`.',
+  needsName: () => 'Name it, as in `cremona new myViolin betts` or `cremona snapshot base`.',
+  needsStart: (d: Detail) => `Say what \`${d['name']}\` starts from, as in \`cremona new myViolin betts\`. Pick one of ${(d['starts'] as string[]).map(s => `\`${s}\``).join(', ')}.`,
+  noSuchStart: (d: Detail) => `There is no template \`${d['start']}\`. Pick one of ${(d['starts'] as string[]).map(s => `\`${s}\``).join(', ')}. For a design of your own, use \`cremona open <file>\`.`,
   needsFile: () => 'Name a design file, such as `strad.json`.',
   badName: (d: Detail) =>
     `\`${d['name']}\` can't name a workspace or a snapshot. Use letters, digits, dots, dashes and underscores, start with a letter or a digit, and avoid \`original\` and \`working\`.`,
   workspaceExists: (d: Detail) => `There is already a workspace \`${d['workspace']}\`. Pick another name, or switch to it with \`cremona use ${d['workspace']}\`.`,
   noSuchWorkspace: (d: Detail) => `There is no workspace \`${d['workspace']}\`. \`cremona use\` lists them.`,
-  noWorkspace: () => 'No workspace is current. Start one with `cremona new <name>` or `cremona open <file>`, or name a design with `-d <file|blank>`.',
+  noWorkspace: () => 'No workspace is current. Start one with `cremona new <name> <template>` or `cremona open <file>`, or name a design with `-d <file|template|blank>`.',
   workspaceLocked: (d: Detail) =>
     d['pid'] ? `Workspace \`${d['workspace']}\` is in use by process \`${d['pid']}\`. Wait for it to finish, or work in another workspace with \`-w\`.` : `Workspace \`${d['workspace']}\` is in use. Wait for it to finish, or work in another workspace with \`-w\`.`,
   noSuchSnapshot: (d: Detail) => `Workspace \`${d['workspace']}\` has no snapshot \`${d['snapshot']}\`. \`cremona snapshot\` lists them.`,
@@ -260,7 +270,7 @@ export const ERRORS = {
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
   noHelp: (d: Detail) => `There is no command or param \`${d['asked']}\`. \`cremona --help\` lists the commands, and \`cremona help\` with a stage, such as \`bassBar\`, lists its params.`,
   withNotTaken: (d: Detail) => `\`${d['command']}\` takes no \`--with\`. It works with \`inspect\`, \`section\`, \`mesh\`, \`modes\` and \`export\`. To change the design itself, use \`cremona set\`.`,
-  cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
+  cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there. For a template, \`cremona new\` lists their names.`,
   notJson: (d: Detail) => `\`${d['design']}\` isn't JSON. Name a design saved from the app.`,
   notDesign: (d: Detail) => `\`${d['design']}\` isn't a Violin Family design. Name a design saved from the app.`,
   badPath: (d: Detail) => `Can't read the path \`${d['path']}\`. Join keys with dots and put indices in brackets, as in \`arching.top.cross.stations[0].d\`.`,
@@ -292,7 +302,8 @@ export const TABLE = {
   wrote: (file: string) => `Wrote \`${file}\`.`,
   output: (dir: string) => `Files go in \`${dir}\`.`,
   skipped: (sheets: string[]) => `Skipped, as the design can't draw them yet: ${sheets.map(s => `\`${s}\``).join(', ')}.`,
-  defaults: (stages: string[]) => `Not in the file, so started at the app's defaults: ${stages.map(s => `\`${s}\``).join(', ')}.`,
+  defaults: (stages: string[]) => `Not in the design, so started at the app's defaults: ${stages.map(s => `\`${s}\``).join(', ')}.`,
+  starts: 'Start from one with `cremona new <name> <template>`.',
   with: 'With these changes, for this command only:',
   nothingWritten: 'Nothing was written.',
   groups: 'A name ending in `…` holds more. See inside with its path, as in `cremona get arching.top`.',

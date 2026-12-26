@@ -18,14 +18,14 @@ npm link
 ## A first session
 
 ```
-cremona new myViolin
+cremona new myViolin betts
 cremona get bouts
-cremona set bouts.UBW=164
+cremona set bouts.UBW=168
 cremona undo
 cremona save myViolin.json
 ```
 
-`new` starts from the default violin. To start from a design saved in the app, use `cremona open betts.json`. Either way you work on a copy, called a **workspace**, which keeps your changes between commands. Your own file is never touched.
+`new` starts from one of the app's templates, here the Betts violin; `cremona new` alone lists them. To start from a design saved in the app, use `cremona open myDesign.json`. Either way you work on a copy, called a **workspace**, which keeps your changes between commands. Your own file is never touched.
 
 ## Measurements
 

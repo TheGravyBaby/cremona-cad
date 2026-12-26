@@ -18,7 +18,7 @@ describe('a design read with changes', () => {
   const sidecar = (name: string) => JSON.parse(readFileSync(join(out, `${name}.json`), 'utf8'));
 
   it('gives the files `set` would, records the change, and leaves the workspace alone', () => {
-    cli('new', 'fiddle');
+    cli('new', 'fiddle', 'blank');
     cli('set', 'bassBar.width=6');
     const before = held();
     const change = 'bassBar.xOffset=-12';

@@ -1,13 +1,14 @@
-// A design as the CLI holds it: a saved file read the way the app reads one, or the blank, with the
-// stages it lacks seeded in bench order. Also the provenance every reply carries, and param paths.
+// A design as the CLI holds it: a saved file read the way the app reads one, a template or the blank, with
+// the stages it lacks seeded in bench order. Also the provenance every reply carries, and param paths.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ErrorCode } from './messages';
+import { BLANK, ErrorCode } from './messages';
 import { APP_VERSION } from '../src/app/models/types';
 import { normalizeViolinFamilyRecipe } from '../src/app/recipes/violin-family/normalizer/violin-family-normalizer';
-import { blankViolinFamilyRecipe, ViolinFamilyPanelId, ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
+import { blankViolinFamilyRecipe, ViolinFamilyPanelId, ViolinFamilyParams, ViolinFamilyRecipe, ViolinFamilyTemplate } from '../src/app/recipes/violin-family/violin-family-types';
+import { CORPUS_TEMPLATES, shortName } from '../src/app/recipes/violin-family/templates/corpus';
 import { MainBoutsPanel } from '../src/app/recipes/violin-family/panels/main-bouts-panel/main-bouts-panel';
 import { CornersPanel } from '../src/app/recipes/violin-family/panels/corners-panel/corners-panel';
 import { MouldPanel } from '../src/app/recipes/violin-family/panels/mould-panel/mould-panel';
@@ -52,13 +53,28 @@ export function openDesign(source: string): { design: ViolinFamilyRecipe; defaul
   return { design, defaults: source === 'blank' ? [] : seedDesign(design) };
 }
 
-// a design just as it stands in its file
+// what `new` can start from: the templates the app serves, then the blank
+export function listStarts(templates = CORPUS_TEMPLATES): { name: string; title: string; about: string }[] {
+  return [...templates.map(t => ({ name: shortName(t), title: t.fileName, about: t.description ?? '' })), { name: 'blank', ...BLANK }];
+}
+
+// a template by its short name or its key
+export function findTemplate(word: string, templates = CORPUS_TEMPLATES): ViolinFamilyTemplate | undefined {
+  return templates.find(t => shortName(t) === word || t.key === word);
+}
+
+// a design just as it stands: the blank, a template, or else a file
 export function loadDesign(source: string): ViolinFamilyRecipe {
   if (source === 'blank') {
     let d = blankViolinFamilyRecipe();
     seedDesign(d);
     return d;
   }
+  let template = findTemplate(source);
+  return template ? parseDesign(JSON.stringify(template), source) : readDesignFile(source);
+}
+
+export function readDesignFile(source: string): ViolinFamilyRecipe {
   let text: string;
   try {
     text = readFileSync(source, 'utf8');

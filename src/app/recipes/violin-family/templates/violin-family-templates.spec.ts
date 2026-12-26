@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CORPUS_TEMPLATES, isLocSourced, thumbnailHref } from './corpus';
+import { CORPUS_TEMPLATES, isLocSourced, shortName, thumbnailHref } from './corpus';
 import { VIOLIN_FAMILY_PANEL_IDS, VIOLIN_FAMILY_RECIPE_NAME } from '../violin-family-types';
 import { APP_VERSION, compareVersions } from '../../../models/types';
 import { solveMainBouts } from '../panels/main-bouts-panel/main-bouts-panel';
@@ -28,6 +28,11 @@ describe('CORPUS_TEMPLATES', () => {
     const keys = CORPUS_TEMPLATES.map(t => t.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys.every(k => k.length > 0)).toBe(true);
+  });
+
+  it('go by a short name of their own, apart from the CLI\'s `blank`', () => {
+    const names = ['blank', ...CORPUS_TEMPLATES.map(shortName)];
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('cite a record', () => {

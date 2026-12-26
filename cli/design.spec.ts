@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CliError, loadDesign, openDesign, parsePath, readPath, seedDesign, valueAtPath } from './design';
+import { CliError, findTemplate, listStarts, loadDesign, openDesign, parsePath, readPath, seedDesign, valueAtPath } from './design';
 import { inspectDesign } from './inspect';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -91,6 +91,23 @@ describe('the stages a file lacks', () => {
     expect(openDesign(file).defaults.length).toBe(3);
     expect(readFileSync(file, 'utf8')).toBe(text);
     expect(loadDesign(file).params.bassBar).toBeUndefined();
+  });
+});
+
+describe('templates', () => {
+  // made up, as a served one is re-saved whenever its instrument is retraced
+  const made = ['maker-violin-first', 'maker-cello-second'].map(key => ({ ...loadDesign('blank'), key, description: 'Made up.' }));
+
+  it('are found by short name or key, and by nothing else', () => {
+    expect(findTemplate('second', made)).toBe(made[1]);
+    expect(findTemplate('maker-violin-first', made)).toBe(made[0]);
+    for (const other of ['violin', 'first.json', './first', 'blank', '']) expect(findTemplate(other, made), other).toBeUndefined();
+  });
+
+  it('are each listed by a name that finds them, with the blank last', () => {
+    const names = listStarts(made).map(s => s.name);
+    expect(names.pop()).toBe('blank');
+    expect(names.map(name => findTemplate(name, made))).toEqual(made);
   });
 });
 

@@ -33,6 +33,11 @@ export const CORPUS_TEMPLATES: ViolinFamilyTemplate[] = [
   stradivariCelloCastelbarco2022560102 as unknown as ViolinFamilyTemplate,
 ];
 
+// the one word the CLI knows a template by, the instrument's own name: `betts`
+export function shortName(template: ViolinFamilyTemplate): string {
+  return template.key.split('-').at(-1)!;
+}
+
 const LOC_HOST = 'https://tile.loc.gov/';
 
 // the Library of Congress's IIIF service sends the CORS header a browser needs to read an image's
