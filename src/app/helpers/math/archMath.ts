@@ -167,13 +167,14 @@ export function splineZAt(hEff: number, span: number, points: ArchSplineControlP
 }
 
 // where an arch lands on the channel: how far from the channel's centreline (0 the trough,
-// negative on the outer flank), how deep it is there, the channel's slope there, and whether the
-// meeting is a true tangency or the closest the arch could come
+// negative on the outer flank), how deep it is there, the channel's slope there, whether the meeting is
+// a true tangency or the closest the arch could come, and the angle it turns through if not, in radians
 export interface ArchTakeoff {
   contactS: number;
   takeoffDepth: number;
   slope: number;
   tangent: boolean;
+  kink: number;
 }
 
 // the slope the arch arrives with if it is made to land at contactS, takeoffDepth deep there.
@@ -188,8 +189,11 @@ function calcSlopeMismatchAt(width: number, depth: number, arrivalSlopeAt: ArchA
   return arrivalSlopeAt(-channelProfileZAt(s, width, depth), s) - channelProfileSlopeAt(s, width, depth);
 }
 
-function buildTakeoffAt(width: number, depth: number, contactS: number, tangent: boolean): ArchTakeoff {
-  return { contactS, takeoffDepth: -channelProfileZAt(contactS, width, depth), slope: channelProfileSlopeAt(contactS, width, depth), tangent };
+function buildTakeoffAt(width: number, depth: number, contactS: number, tangent: boolean, arrivalSlopeAt: ArchArrivalSlopeAt): ArchTakeoff {
+  let takeoffDepth = -channelProfileZAt(contactS, width, depth);
+  let slope = channelProfileSlopeAt(contactS, width, depth);
+  let kink = tangent ? 0 : Math.abs(Math.atan(arrivalSlopeAt(takeoffDepth, contactS)) - Math.atan(slope));
+  return { contactS, takeoffDepth, slope, tangent, kink };
 }
 
 // walks one flank from the trough outward in coarse steps until the mismatch changes sign, and
@@ -233,7 +237,7 @@ export function solveArchTakeoff(width: number, depth: number, arrivalSlopeAt: A
   let nearest = { s: lo, mag: Infinity };
   let crossing = scanFlankForSlopeCrossing(width, depth, arrivalSlopeAt, lo, hi, 1, scanSteps, nearest)
     ?? scanFlankForSlopeCrossing(width, depth, arrivalSlopeAt, lo, hi, -1, scanSteps, nearest);
-  if (!crossing) return buildTakeoffAt(width, depth, nearest.s, false);
+  if (!crossing) return buildTakeoffAt(width, depth, nearest.s, false, arrivalSlopeAt);
 
   let [x0, r0, x1] = crossing;
   for (let i = 0; i < 60 && x1 - x0 > 1e-9; i++) {
@@ -241,7 +245,7 @@ export function solveArchTakeoff(width: number, depth: number, arrivalSlopeAt: A
     let rMid = calcSlopeMismatchAt(width, depth, arrivalSlopeAt, mid);
     if (r0 * rMid <= 0) x1 = mid; else { x0 = mid; r0 = rMid; }
   }
-  return buildTakeoffAt(width, depth, (x0 + x1) / 2, true);
+  return buildTakeoffAt(width, depth, (x0 + x1) / 2, true, arrivalSlopeAt);
 }
 
 // a one-sided catenary from the crown out to xEnd, where it meets the channel at zEnd. Evaluated

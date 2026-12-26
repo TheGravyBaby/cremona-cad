@@ -10,6 +10,7 @@ import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } 
 import { readMeshOptions, writeMesh } from './mesh';
 import { writeModes } from './modes';
 import { readSheets, writeSheets } from './export';
+import { readCut, readSection, readStep } from './section';
 import { Output, readOutput } from './output';
 import { CliError, loadDesign, openDesign, parseDesign, PROVENANCE, readPath, valueAtPath } from './design';
 import {
@@ -26,7 +27,7 @@ import { ink, paint, paintHeader, paintJson, paintParams, paintSyntax, plain, wr
 type Reply = Record<string, unknown>;
 
 // what reads a design and leaves it alone, and so can read it with changes
-const TAKES_WITH = new Set(['inspect', 'mesh', 'modes', 'export']);
+const TAKES_WITH = new Set(['inspect', 'section', 'mesh', 'modes', 'export']);
 
 const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'save', 'set', 'diff', 'undo', 'graduate']);
 
@@ -62,8 +63,9 @@ function varyDesign(design: ViolinFamilyRecipe, words: string[], held: HeldCheck
 
 // a command that writes files from a design. `--output` stays the workspace's folder until another
 // is named, even when this command writes nothing, so a second try goes where the first was sent.
-// `sidecar` is what a file keeps that the reply leaves out. Changes from `--with` that raise a failure
-// write nothing, whichever part it is in, so a batch never gathers a design that can't be drawn
+// `sidecar` is what a file keeps that the reply leaves out. Changes from `--with` that leave a part that
+// can't be drawn write nothing, whichever part it is, so a batch never gathers a broken design. One that
+// draws all the same, such as an arch with a kink, is written, and the reply says what it raised
 function onOutput(args: Args, root: string, write: (design: ViolinFamilyRecipe, out: Output, about: Reply, sidecar: Reply) => Reply): Reply {
   let file = args.flags['design'] as string | undefined;
   if (file !== undefined) {
@@ -71,8 +73,8 @@ function onOutput(args: Args, root: string, write: (design: ViolinFamilyRecipe, 
     let { design, defaults } = openDesign(file);
     let varied = varyDesign(design, args.changes, {});
     let about = { design: file, defaults, ...(varied && { with: varied.changes }) };
-    if (varied?.raised.length) return { ...about, raised: varied.raised, failures: varied.raised, files: null };
-    return { ...about, ...write(design, out, about, {}) };
+    if (varied?.raised.some(f => f.unsolved.length)) return { ...about, raised: varied.raised, failures: varied.raised, files: null };
+    return { ...about, ...(varied && { raised: varied.raised, cleared: varied.cleared }), ...write(design, out, about, {}) };
   }
   return onWorkspace(args, root, name => {
     let out = readOutput(args.flags, readOutputDir(root, name));
@@ -80,9 +82,9 @@ function onOutput(args: Args, root: string, write: (design: ViolinFamilyRecipe, 
     let design = readWorking(root, name);
     let varied = withChecks(root, name, held => varyDesign(design, args.changes, held));
     let about = { ...describeWorkspace(root, name), ...(varied && { with: varied.changes }) };
-    if (varied?.raised.length) return { ...about, raised: varied.raised, failures: varied.raised, files: null };
+    if (varied?.raised.some(f => f.unsolved.length)) return { ...about, raised: varied.raised, failures: varied.raised, files: null };
     let diff = diffParams(readParams(root, name, ORIGINAL), JSON.parse(JSON.stringify(design.params)));
-    return { ...about, ...write(design, out, about, { diff }) };
+    return { ...about, ...(varied && { raised: varied.raised, cleared: varied.cleared }), ...write(design, out, about, { diff }) };
   });
 }
 
@@ -231,6 +233,12 @@ function run(args: Args): Reply {
       return { params: describeParams(word) };
     case 'inspect':
       return onDesign(args, root, inspectDesign);
+    case 'section': {
+      let plate = checkPlate(word);
+      let cut = readCut(args.positional[1]);
+      let step = readStep(args.flags['step']);
+      return onDesign(args, root, p => ({ section: readSection(p, plate, cut, step) }));
+    }
     case 'get': {
       if (!word) return onDesign(args, root, p => ({ path: null, value: p }));
       let path = readPath(word);
@@ -324,6 +332,7 @@ function printTable(reply: Record<string, any>): void {
   if (reply['differs'] !== undefined) lines.push(paint(TABLE.differs(reply['differs'])));
   if (reply['output']) lines.push(paint(TABLE.output(reply['output'])));
   for (let line of reply['params'] ?? []) lines.push(`${ink('path', line.path)}${line.unit ? `  ${ink('dim', line.unit)}` : ''}`, `    ${paint(line.means)}${line.allowed ? ' ' + paint(TABLE.allowed(line.allowed)) : ''}`);
+  if (reply['section']) lines.push(...listSection(reply['section']));
   if ('value' in reply) {
     let { rows, shut } = paintParams(reply['value']);
     lines.push(...rows);
@@ -350,6 +359,15 @@ function printTable(reply: Record<string, any>): void {
   if (at?.soundPost) lines.push(paint(TABLE.soundPost(at.soundPost.x, at.soundPost.y, at.soundPost.diameter)));
   if (at?.bassBar) lines.push(paint(TABLE.bassBar(at.bassBar.lowerEnd, at.bassBar.upperEnd)));
   console.log(lines.join('\n'));
+}
+
+function listSection(s: ReturnType<typeof readSection>): string[] {
+  let lines = [paint(TABLE.cut(s.plate, s.cut)), paint(TABLE.peak(s.cut, s.peak.at, s.peak.height, s.fullness))];
+  for (let [end, l] of Object.entries(s.landings ?? {})) lines.push(paint(TABLE.landing(s.cut, end, l.at, l.height, l.kink)));
+  let row = (cells: string[]) => cells.map(cell => cell.padStart(11)).join('');
+  lines.push('', ink('dim', row([s.cut === 'long' ? 'y' : 'x', ...TABLE.sectionColumns])));
+  for (let q of s.points) lines.push(row([q.at, q.outside, q.inside, q.thickness].map(v => (v === null ? '-' : v.toFixed(2)))));
+  return lines;
 }
 
 function isCommand(name: string | undefined): name is CommandName {

@@ -65,7 +65,7 @@ export const HELP = {
   // every command once, in the order a design goes through them
   groups: {
     Start: ['new', 'open', 'use'],
-    Look: ['get', 'inspect', 'status', 'help'],
+    Look: ['get', 'inspect', 'section', 'status', 'help'],
     Change: ['set', 'graduate', 'undo'],
     Keep: ['snapshot', 'checkout', 'diff', 'save'],
     Make: ['export', 'mesh', 'modes'],
@@ -160,6 +160,16 @@ export const HELP = {
       brief: 'What draws, what fails, the weights and the positions.',
       summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post and the bass bar. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
     },
+    section: {
+      usage: 'section <plate> <long|y> [<options>]',
+      brief: 'Read a plate\'s arch, inside and thickness along a cut.',
+      summary: 'Cut the `top` or `back` and read the finished surface. `long` cuts along the body at the centre joint, and a number cuts across it that many mm up from the lower end. It gives the height of the outside and inside above the plate\'s edge, the thickness square to the outside, the peak, the fullness, which is the mean height over the peak\'s, and where the arch lands on the channel, with the angle of any kink there. In an f-hole there is no inside or thickness.',
+      details: {
+        '--step <mm>': 'How far apart the points are, `5` unless you say.',
+        '--with <path>=<value>': 'Make this change for this reading only.',
+      },
+      example: 'cremona section top 160 --with arching.top.cross.type=catenary',
+    },
     get: {
       usage: 'get [<path>] [-d <file|blank>]',
       brief: 'Read a measurement, a group, or the whole instrument.',
@@ -175,7 +185,7 @@ export const HELP = {
     '-d, --design <file|blank>': 'Act on a saved design, or on `blank`, the default instrument seeded at every stage, with no workspace.',
     '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
     '-o, --output <dir>': 'Write files into this folder, and keep using it for this workspace until you name another. Until you name one, files go in the folder you are in.',
-    '--with <path>=<value>': 'Read the design with this change made, and leave the design itself alone, for `inspect`, `mesh`, `modes` and `export`. It takes several changes, written as `set` takes them. If they leave part of the design that can\'t be drawn, no file is written.',
+    '--with <path>=<value>': 'Read the design with this change made, and leave the design itself alone, for `inspect`, `section`, `mesh`, `modes` and `export`. It takes several changes, written as `set` takes them. If they leave part of the design that can\'t be drawn, no file is written.',
     '--name <name>': 'Name the files a command writes.',
     '--force': 'Replace a file that already exists.',
     '-h, --help': "This list, or one command's help with `cremona help <command>`.",
@@ -224,6 +234,10 @@ export const ERRORS = {
   nothingToUndo: (d: Detail) => `Workspace \`${d['workspace']}\` has nothing to undo.`,
   needsPlate: () => 'Name a plate, `top` or `back`.',
   noSuchPlate: (d: Detail) => `There is no plate \`${d['plate']}\`. Name \`top\` or \`back\`.`,
+  needsCut: () => 'Say where to cut, as in `cremona section top long` or `cremona section top 160`.',
+  noSuchCut: (d: Detail) => `Can't cut at \`${d['cut']}\`. Write \`long\`, or a height up the body in mm, such as \`160\`.`,
+  cutOffBody: (d: Detail) => `A cut at \`${d['cut']}\` misses the body. Give a height between \`0\` and \`${d['height']}\` mm.`,
+  sectionNotDrawn: (d: Detail) => `The ${d['plate']}'s arch can't be drawn, so there is nothing to cut. \`cremona inspect\` shows what to fix first.`,
   needsStep: () => 'Name a step, such as `layout zones`, `scale 0.9` or `zone Island=3.4`.',
   unknownStep: (d: Detail) => `There is no step \`${d['step']}\`. The steps are \`layout\`, \`scale\`, \`offset\` and \`zone\`.`,
   badStepValue: (d: Detail) =>
@@ -245,7 +259,7 @@ export const ERRORS = {
   needsNeck: (d: Detail) => `The \`${d['part']}\` mesh needs the neck, the scroll and the string setup drawn. Draw them in the app first.`,
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
   noHelp: (d: Detail) => `There is no command or param \`${d['asked']}\`. \`cremona --help\` lists the commands, and \`cremona help\` with a stage, such as \`bassBar\`, lists its params.`,
-  withNotTaken: (d: Detail) => `\`${d['command']}\` takes no \`--with\`. It works with \`inspect\`, \`mesh\`, \`modes\` and \`export\`. To change the design itself, use \`cremona set\`.`,
+  withNotTaken: (d: Detail) => `\`${d['command']}\` takes no \`--with\`. It works with \`inspect\`, \`section\`, \`mesh\`, \`modes\` and \`export\`. To change the design itself, use \`cremona set\`.`,
   cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
   notJson: (d: Detail) => `\`${d['design']}\` isn't JSON. Name a design saved from the app.`,
   notDesign: (d: Detail) => `\`${d['design']}\` isn't a Violin Family design. Name a design saved from the app.`,
@@ -292,6 +306,13 @@ export const TABLE = {
   soundPost: (x: number, y: number, diameter: number) => `sound post: centred at x \`${x}\`, y \`${y}\`, \`${diameter}\` mm across`,
   bassBar: (lower: { x: number; y: number }, upper: { x: number; y: number }) =>
     `bass bar: from x \`${lower.x}\`, y \`${lower.y}\` to x \`${upper.x}\`, y \`${upper.y}\``,
+  cut: (plate: string, cut: string | number) =>
+    `${plate}, ${cut === 'long' ? 'along the centre joint' : `across at y \`${cut}\``}. Heights in mm, from the outside of the plate's edge.`,
+  peak: (cut: string | number, at: number, height: number, fullness: number | null) =>
+    `peak: \`${height}\` mm at ${cut === 'long' ? 'y' : 'x'} \`${at}\`${fullness === null ? '' : `, fullness \`${fullness}\``}`,
+  landing: (cut: string | number, end: string, at: number, height: number, kink: number) =>
+    `${end} landing: ${cut === 'long' ? 'y' : 'x'} \`${at}\`, height \`${height}\`${kink ? `, with a kink of \`${kink}\`°` : ''}`,
+  sectionColumns: ['outside', 'inside', 'thickness'],
   solves: 'draws',
   failures: (n: number) => (n === 1 ? '1 failure' : `${n} failures`),
   plate: (side: string, height: number, peak: number, readings: number, grams: number | null) =>

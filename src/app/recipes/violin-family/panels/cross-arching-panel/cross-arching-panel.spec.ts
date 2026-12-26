@@ -87,6 +87,24 @@ describe('the cross arching solve', () => {
     expect(bad(c => { c.stations.push({ y: 100, d: 40, pct: 90, peak: 50, points: [] }, { y: 100.2, d: 50, pct: 90, peak: 50, points: [] }); })).toEqual(['back']);
   });
 
+  it('reports a crown too full to land smoothly on its own plate, still drawn, and stops once it is eased', () => {
+    const p = seeded();
+    const cross = p.arching!.back.cross;
+    const kinks = () => {
+      const s = solveCrossArching(p)!;
+      expect(s.back).not.toBeNull();
+      return s.failures.map(f => f.unsolved);
+    };
+    Object.assign(cross, { type: 'cycloid', d: 0, pct: 100 });
+    expect(kinks()).toEqual([]);
+    cross.d = 100;
+    expect(kinks()).toEqual([[]]);
+    Object.assign(cross, { type: 'spline', peak: 50, points: [{ x: 95, z: 50, mirror: true }] });
+    expect(kinks()).toEqual([[]]);
+    cross.points[0].z = 10;
+    expect(kinks()).toEqual([]);
+  });
+
   it('lists the five landmarks up the body in order, off the recipe', () => {
     const p = seeded();
     const marks = calcBodyLandmarks(p);
@@ -115,6 +133,19 @@ describe('a section', () => {
     // no seam where the arch hands over to the channel
     const xEnd = HALF - s.right!.contactS;
     expect(s.zAt(xEnd - 1e-6)).toBeCloseTo(s.zAt(xEnd + 1e-6), 6);
+  });
+
+  it('calls a landing tangent only where the drawn arch arrives at the slope of the channel', () => {
+    for (const peak of [0.35, 0.42, 0.44, 0.46, 0.5]) for (const x of [0.6, 0.83, 0.95]) {
+      const knots = [{ x, z: 0.5 }];
+      const s = solveCrossArchSection(ARCH, 60, 8, D, { ...row, left: knots, right: knots, peak })!;
+      for (const [side, landing, xEnd] of [[-1, s.left!, s.xEndLeft], [1, s.right!, s.xEndRight]] as const) {
+        const arrival = (s.zAt(side * (xEnd - 1e-3)) - s.zAt(side * xEnd)) / 1e-3;
+        const turn = Math.abs(Math.atan(arrival) - Math.atan(landing.slope));
+        expect(landing.kink).toBeCloseTo(turn, 2);
+        expect(landing.tangent).toBe(landing.kink === 0);
+      }
+    }
   });
 
   it('holds a point where it was put while an uneven crown lands its two sides apart', () => {
@@ -281,7 +312,8 @@ describe('the surface', () => {
     const q = seeded();
     q.arching!.top.cross.type = 'spline';
     q.arching!.top.cross.peak = 42;
-    const s = topSurface(q);
+    // the seeded points may kink under a crown moved this far, which is reported and still drawn
+    const s = solveCrossArching(q)!.top!;
     const y = q.bouts!.C0Y;
     const section = sectionAt(s, y)!;
     expect(section.xPeak).toBeLessThan(0);

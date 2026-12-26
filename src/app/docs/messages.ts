@@ -97,6 +97,16 @@ export function archKink(section: string, end: string): string {
   return `${section}: the arch has a kink at the ${end} end. Move the point nearest that end.`;
 }
 
+const KINK_REMEDY = {
+  cycloid: 'Make the curtate smaller.',
+  catenary: 'Make the arch lower, or the fluting deeper.',
+  spline: 'Move the outermost points inward.',
+};
+
+export function crossArchKink(section: string, type: keyof typeof KINK_REMEDY, kink: number, y: number): string {
+  return `${section}: the arch has a kink where it meets the fluting, up to ${amount(kink, '°')} at ${mm(y)} up the body. ${KINK_REMEDY[type]}`;
+}
+
 export function pointOnJoint(section: string): string {
   return `${section}: a point sits on the centre joint. Move it at least 1% away from 50%.`;
 }

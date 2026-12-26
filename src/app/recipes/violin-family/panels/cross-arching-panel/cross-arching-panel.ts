@@ -1,6 +1,6 @@
 import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { clamp, normalizeDegrees, smoothstep } from '../../../../helpers/math/simpleGeometry';
+import { clamp, normalizeDegrees, smoothstep, TURN } from '../../../../helpers/math/simpleGeometry';
 import {
   buildProjection, calcGraphSamples, calcHalfChord, isInsideCrossings, isOnOrInsideCrossings, makeMonotoneSpline, outlineCrossingsAtY,
   outlineDistanceAt, polylineCrossingsAtY, projectedBounds,
@@ -55,7 +55,7 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import {
   BACK_ARCH_INK, calcSideViewOffsetX, CHANNEL_INK, longArchHeightAt, renderBodySideProfile, ribHeightAt, solveLongArching, TOP_ARCH_INK,
 } from '../long-arching-panel/long-arching-panel';
-import { drawFirst, fillEveryField, needsValue, outOfRange, pointOnJoint, stationsOverlap, tooLarge, tooSmall } from '../../../../docs/messages';
+import { crossArchKink, drawFirst, fillEveryField, needsValue, outOfRange, pointOnJoint, stationsOverlap, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The crown across the plate, and the surface the whole arching comes to. The maker authors only
 // the crown; where it stops, the run-out into the channel, is solved the way the long arch's ends
@@ -758,12 +758,25 @@ export function solveCrossArchSection(archH: number, centerHalf: number, width: 
 
   return {
     centerHalf, halfWidth, width, archH, xPeak,
-    left: takeL, right: takeR,
+    left: takeL && calcLandingAsDrawn(takeL, zAt, endL.xEnd, -1), right: takeR && calcLandingAsDrawn(takeR, zAt, endR.xEnd, 1),
     xEndLeft: endL.xEnd, xEndRight: endR.xEnd,
     innerEdge: frame.innerEdge,
     datumLeft: calcCrownKnotHeight(archH, frame, endL, 0), datumRight: calcCrownKnotHeight(archH, frame, endR, 0),
     zAt,
   };
+}
+
+// a turn smaller than this is the slope's own rounding
+const TANGENT_TOLERANCE = 0.1 * TURN.degree;
+
+// a landing with its kink read off the finished section. An uneven spline can change over between its
+// smooth and its monotone profile as the landing slides, and its slope jumps there: the search takes
+// that jump for a tangent meeting
+function calcLandingAsDrawn(takeoff: ArchTakeoff, zAt: (x: number) => number, xEnd: number, side: 1 | -1): ArchTakeoff {
+  let eps = Math.max(xEnd * 1e-4, 1e-6);
+  let kink = Math.abs(Math.atan((zAt(side * (xEnd - eps)) - zAt(side * xEnd)) / eps) - Math.atan(takeoff.slope));
+  let tangent = kink < TANGENT_TOLERANCE;
+  return { ...takeoff, tangent, kink: tangent ? 0 : kink };
 }
 
 // the module guide for a station's crown: what it was built from rather than what it came out as.
@@ -816,6 +829,22 @@ export function sectionAt(surface: PlateSurface, y: number): CrossArchSection | 
   // the crown the cross shape hangs from: the long arch's height, or the channel's depth past it
   let archH = surface.longArch ? longArchHeightAt(surface.longArch, y) : 0;
   return solveCrossArchSection(archH, centerHalf, width, surface.gouge.depth, surface.resolveCross(y), chordFrac);
+}
+
+// a kink gentler than this is gone with a pass of the scraper; near the caps whether an arch lands
+// tangent can come down to the last digits
+const KINK_MIN = TURN.degree;
+const KINK_STEP_MM = 5;
+
+// the sharpest turn the arch makes landing on the channel, and the station it makes it at
+function calcSharpestKink(surface: PlateSurface, bodyHeight: number): { y: number; kink: number } {
+  let sharpest = { y: 0, kink: 0 };
+  for (let y = KINK_STEP_MM; y < bodyHeight; y += KINK_STEP_MM) {
+    let section = sectionAt(surface, y);
+    let kink = Math.max(section?.left?.kink ?? 0, section?.right?.kink ?? 0);
+    if (kink > sharpest.kink) sharpest = { y, kink };
+  }
+  return sharpest;
 }
 
 // half width of the run of plate the centreline sits in at a station
@@ -973,7 +1002,8 @@ export function solvedCrossArching(p: ViolinFamilyParams): CrossArchingSolve | n
   return { top: top.solve.surface, back: back.solve.surface, failures: [...top.solve.failures, ...back.solve.failures] };
 }
 
-// both plates' surfaces from the params, calculated at every call (~5ms a plate) and never writing
+// both plates' surfaces from the params, calculated at every call (~30ms a plate, most of it the
+// look for kinks) and never writing
 // to them. Everything but a spec reads solvedCrossArching() rather than calling this
 export function solveCrossArching(p: ViolinFamilyParams): CrossArchingSolve | null {
   if (!p.arching || !p.fluting) return null;
@@ -1041,6 +1071,8 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: Plat
       resolveCross: buildCrossArchResolver(cross, p.body.height),
       longArch: solveLongArching(p)![plate],
     };
+    let sharpest = surface.longArch && calcSharpestKink(surface, p.body.height);
+    if (sharpest && sharpest.kink >= KINK_MIN) return buildMiss(crossArchKink(label, cross.type, sharpest.kink / TURN.degree, sharpest.y), []);
     return null;
   });
   return { surface, failures };

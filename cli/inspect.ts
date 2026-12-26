@@ -141,7 +141,7 @@ function calcPositions(p: ViolinFamilyParams, bar: BassBarSolve | null) {
   };
 }
 
-function round(mm: number): number {
+export function round(mm: number): number {
   // toFixed clears the last bits first, or two ends of a straight bar can round apart
   return Math.round(Number((mm * 100).toFixed(6))) / 100;
 }

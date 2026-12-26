@@ -48,6 +48,13 @@ describe('a design read with changes', () => {
     expect(seen.reply.readouts.positions.bassBar.fHoleClearance.bass).toBeLessThan(0);
   }, 90000);
 
+  it('writes an arch with a kink, which still draws, and says it was raised', () => {
+    const kinked = cli('export', 'topPlate', '-d', 'blank', '--with', 'arching.top.cross.d=100', 'arching.top.cross.pct=100', '--name', 'kinked');
+    expect(kinked.status).toBe(0);
+    expect(kinked.reply.raised.map((f: { stage: string }) => f.stage)).toEqual(['crossArching']);
+    expect(readdirSync(out).some(file => file.startsWith('kinked'))).toBe(true);
+  }, 90000);
+
   it('refuses what `set` refuses, and a command that would ignore it', () => {
     const code = (...argv: string[]) => {
       const { status, reply } = cli(...argv);
