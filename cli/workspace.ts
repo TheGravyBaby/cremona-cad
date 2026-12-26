@@ -1,8 +1,8 @@
 // A workspace as files: the working design, the original it began as, named snapshots, which of them
-// is checked out, a log and a lock. Every design in it is an ordinary saved file the app opens. Each
+// is checked out, and a lock. Every design in it is an ordinary saved file the app opens. Each
 // call here reads and writes the directory and keeps nothing in memory; the caller holds the lock.
 
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CliError, findRepoRoot, loadDesign } from './design';
 import { HeldChecks } from './inspect';
@@ -20,9 +20,7 @@ export interface WorkspaceState {
   changed: boolean;
 }
 
-export function outRoot(flags: Record<string, string | boolean>, env = process.env): string {
-  let out = flags['root'];
-  if (typeof out === 'string') return resolve(out);
+export function outRoot(env = process.env): string {
   return env['CREMONA_OUT'] ? resolve(env['CREMONA_OUT']) : join(findRepoRoot(), 'cli-output');
 }
 
@@ -127,7 +125,7 @@ export function withLock<T>(root: string, name: string, run: () => T): T {
   }
 }
 
-export function startWorkspace(root: string, name: string, design: ViolinFamilyRecipe, entry: Record<string, unknown>): void {
+export function startWorkspace(root: string, name: string, design: ViolinFamilyRecipe): void {
   mkdirSync(join(root, 'workspaces'), { recursive: true });
   try {
     mkdirSync(dirOf(root, name));
@@ -140,7 +138,6 @@ export function startWorkspace(root: string, name: string, design: ViolinFamilyR
     let text = serialize(design);
     writeAtomic(originalFile(root, name), text);
     writeAtomic(workingFile(root, name), text);
-    logCommand(root, name, entry);
     // head is written last: a workspace exists once it has one
     writeAtomic(headFile(root, name), ORIGINAL);
     setCurrent(root, name);
@@ -231,10 +228,6 @@ export function readParams(root: string, name: string, which: string): unknown {
   return JSON.parse(readFileSync(file, 'utf8')).params;
 }
 
-export function readLog(root: string, name: string): Record<string, unknown>[] {
-  return readFileSync(join(dirOf(root, name), 'log.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
-}
-
 // oldest first, as they were made
 export function listSnapshots(root: string, name: string): { name: string; checkedOut: boolean }[] {
   let dir = join(dirOf(root, name), 'snapshots');
@@ -278,8 +271,4 @@ export function withChecks<T>(root: string, name: string, run: (held: HeldChecks
   let entries = Object.entries(held);
   if (build && entries.length > had) writeAtomic(file, JSON.stringify({ build, held: Object.fromEntries(entries.slice(-MOST_CHECKS)) }));
   return result;
-}
-
-export function logCommand(root: string, name: string, entry: Record<string, unknown>): void {
-  appendFileSync(join(dirOf(root, name), 'log.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
 }

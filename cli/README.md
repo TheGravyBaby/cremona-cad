@@ -23,7 +23,7 @@ Open a design you saved from the app:
 cremona open betts.json
 ```
 
-This makes a copy to work on, called a **workspace**. Your own file is never changed. The reply lists each stage of the instrument and whether it draws. A stage missing from the file starts at the app's default values, and the reply names it.
+This makes a copy to work on, called a **workspace**. Your own file is never changed. The reply says where you are, and names anything that can't be drawn. A stage missing from the file starts at the app's default values, and the reply names it.
 
 If you don't have a file, start from the default violin with `cremona new myViolin`.
 
@@ -179,7 +179,7 @@ Take a snapshot of each version you want to keep. Say you have one called `base`
 
 | Command | What it does |
 |---|---|
-| `cremona snapshots` | Lists your snapshots. |
+| `cremona snapshot` | Lists your snapshots. |
 | `cremona diff base arch13` | Shows every value that differs between the two. |
 | `cremona checkout base` | Goes back to `base`. |
 | `cremona checkout original` | Goes back to the design as you opened it. |
@@ -312,5 +312,5 @@ cremona inspect -d betts.json
 - **Errors.** An error in JSON has an `error` code and a `message`. Check the code, as the wording may change.
 - **Where you are.** Replies in a workspace carry `workspace`, `checkedOut` (the snapshot) and `changed`.
 - **Several at once.** Give each agent its own workspace, and name it on every command with `-w`. Two commands can't use one workspace at the same time.
-- **Another folder.** `--root` keeps the workspaces somewhere other than `cli-output`. `CREMONA_OUT` does the same for a whole session.
+- **Another folder.** Set `CREMONA_OUT` to keep the workspaces somewhere other than `cli-output`.
 - **Meshes.** Each `.inp` file has a `.json` beside it with the position of every node, the options used and the version of the design it came from.

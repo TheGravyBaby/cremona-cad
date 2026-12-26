@@ -93,7 +93,8 @@ export function paintJson(value: unknown, indent = ''): string {
 }
 
 function calcColumns(): number {
-  return process.stdout.columns ?? (Number(env['COLUMNS']) || 80);
+  // a terminal that doesn't know its width says 0
+  return process.stdout.columns || Number(env['COLUMNS']) || 80;
 }
 
 // a message broken to the terminal's width, its lines after the first set in by `indent`. Its marks
@@ -109,26 +110,44 @@ export function wrap(message: string, indent: number): string {
   return rows.join('\n' + ' '.repeat(indent));
 }
 
-// a design at a glance: each group's name, then its own values run on across the terminal, to two
-// decimals, and the groups inside it named and left shut
-export function paintGroups(params: object): string[] {
+// a value as `get` shows it. One value stands alone and exact. A group has a row to each thing in it,
+// a group within running its own values on across the terminal, to three decimals; one deeper is
+// named and left shut, and `shut` says there was one
+export function paintParams(value: unknown): { rows: string[]; shut: boolean } {
+  if (!isGroup(value)) return { rows: [ink('value', textOf(value))], shut: false };
   let columns = calcColumns();
-  let entries = Object.entries(params);
+  let entries = Object.entries(value).map(([key, inner]) => [Array.isArray(value) ? `[${key}]` : key, inner] as const);
   let margin = Math.max(...entries.map(([name]) => name.length)) + 2;
-  return entries.flatMap(([name, group]) => {
-    let rows = [''];
+  let shut = false;
+  let rows = entries.flatMap(([name, inner]) => {
+    if (!isGroup(inner)) return [ink('path', name.padEnd(margin)) + ink('value', textOf(inner, 3))];
+    let lines = [''];
     let used = margin;
-    for (let [key, value] of Object.entries(group)) {
-      let shut = value !== null && typeof value === 'object';
-      let text = shut ? '…' : JSON.stringify(typeof value === 'number' ? Math.round(value * 100) / 100 : value);
-      let width = key.length + 1 + text.length + 2;
+    for (let [key, leaf] of Object.entries(inner)) {
+      let closed = isGroup(leaf);
+      shut ||= closed;
+      let label = Array.isArray(inner) && !closed ? '' : Array.isArray(inner) ? `[${key}] ` : `${key} `;
+      let text = closed ? '…' : textOf(leaf, 3);
+      let width = label.length + text.length + 2;
       if (used + width > columns && used > margin) {
-        rows.push('');
+        lines.push('');
         used = margin;
       }
-      rows[rows.length - 1] += `${key} ${ink(shut ? 'dim' : 'value', text)}  `;
+      lines[lines.length - 1] += `${label}${ink(closed ? 'dim' : 'value', text)}  `;
       used += width;
     }
-    return rows.map((row, i) => ink('path', (i ? '' : name).padEnd(margin)) + row.trimEnd());
+    return lines.map((line, i) => ink('path', (i ? '' : name).padEnd(margin)) + line.trimEnd());
   });
+  return { rows, shut };
+}
+
+// an empty list or group is a value: there is nothing inside to see
+function isGroup(value: unknown): value is object {
+  return value !== null && typeof value === 'object' && Object.keys(value).length > 0;
+}
+
+function textOf(value: unknown, decimals?: number): string {
+  if (value === null || (typeof value === 'object' && !Object.keys(value).length)) return 'none';
+  if (typeof value === 'number' && decimals !== undefined) return String(Number(value.toFixed(decimals)));
+  return value === '' ? '""' : String(value);
 }

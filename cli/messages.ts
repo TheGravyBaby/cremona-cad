@@ -46,6 +46,18 @@ export const LANDING = {
   more: '`cremona help` lists every command.',
 };
 
+// what `mesh` and `modes` both take
+const MESH_OPTIONS = {
+  '--step <mm>': 'The size of the mesh\'s elements, the 3D Export panel\'s unless you say. Compare only results found at the same one.',
+  '--modes <n>': 'How many modes to find, `12` unless you say. The six in which the part moves whole aren\'t counted.',
+  '--no-bar': 'Leave the bass bar off the top.',
+  '--no-post': 'Leave the sound post out of the instrument.',
+  '--with <path>=<value>': 'Make this change for this run only.',
+  '-o, --output <dir>': 'Write the files into this folder.',
+  '--name <name>': 'Name the files, in place of the part.',
+  '--force': 'Replace files already there.',
+};
+
 export const HELP = {
   usage: 'cremona <command> [<options>]',
   headings: { usage: 'Usage', options: 'Options' },
@@ -55,7 +67,7 @@ export const HELP = {
     Start: ['new', 'open', 'use'],
     Look: ['get', 'inspect', 'status', 'help'],
     Change: ['set', 'graduate', 'undo'],
-    Keep: ['snapshot', 'snapshots', 'checkout', 'diff', 'log', 'save'],
+    Keep: ['snapshot', 'checkout', 'diff', 'save'],
     Make: ['export', 'mesh', 'modes'],
   },
   commands: {
@@ -80,19 +92,14 @@ export const HELP = {
       summary: 'The workspace, the snapshot checked out, whether the working design differs from it, the folder its files go in once `--output` has named one, and its failures.',
     },
     snapshot: {
-      usage: 'snapshot <name>',
-      brief: 'Keep this version under a name.',
-      summary: 'Save the working design under a name, and check that snapshot out.',
+      usage: 'snapshot [<name>]',
+      brief: 'Keep this version under a name, or list those you kept.',
+      summary: 'Save the working design under a name, and check that snapshot out. With no name, list the snapshots, oldest first, each with how many paths differ from the original.',
     },
     checkout: {
       usage: 'checkout <name>',
       brief: 'Go back to a snapshot, or to the `original`.',
       summary: 'Make a snapshot, or `original`, the working design. Changes made since the last checkout are replaced.',
-    },
-    snapshots: {
-      usage: 'snapshots',
-      brief: 'List the versions you kept.',
-      summary: 'The snapshots of the workspace, oldest first, each with how many paths differ from the original.',
     },
     set: {
       usage: 'set <path>=<value> [<path>=<value> ...]',
@@ -103,20 +110,29 @@ export const HELP = {
     graduate: {
       usage: 'graduate <plate> <step> [<step> ...]',
       brief: 'Lay out or change a plate\'s thicknesses.',
-      summary:
-        'Lay out or change the readings of the `top` or `back`, step after step: `layout zones`, `layout grid <mm>`, `scale <k>`, `offset <mm>` and `zone <Name>=<mm>`, as in `graduate back layout zones scale 1.05`. A zone is named as the panel names it, such as `Island` or `Lower edge` for both its sides; quote a name with a space. A design with no graduation is seeded first, as opening the panel seeds it. The steps are one change for `undo`.',
+      summary: 'Change all the readings of the `top` or `back` at once. Steps run in the order you type them, and one `undo` takes them all back. A design with no graduation yet is laid out in zones first.',
+      details: {
+        'layout zones': 'Replace the readings with the app\'s zones.',
+        'layout grid <mm>': 'Replace the readings with a grid, this far apart.',
+        'scale <k>': 'Multiply every reading by `<k>`.',
+        'offset <mm>': 'Add this to every reading. Negative makes the plate thinner.',
+        'zone <Name>=<mm>': 'Set one zone, by its name in the app, such as `Island`. `Lower edge` sets both its sides. Quote a name with a space.',
+      },
+      example: 'cremona graduate back layout zones scale 1.05',
     },
     mesh: {
-      usage: 'mesh <part> [--with <path>=<value> ...] [--step <mm>] [--modes <n>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
+      usage: 'mesh <part> [<options>]',
       brief: 'Write a part as a mesh for CalculiX.',
-      summary:
-        'Write a CalculiX deck, `<part>.inp`, and `<part>.json` beside it, holding each node\'s plan and position and where the design came from, for the `top`, `back`, `garland`, `neck` or `instrument`, as the 3D Export panel builds them. `--step` is the element size, the panel\'s own by default; `--modes` the modes asked for past the six rigid ones, `12` by default; `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part. A mesh with failures writes nothing.',
+      summary: 'Write the `top`, `back`, `garland`, `neck` or `instrument` as a mesh to run in CalculiX yourself: `<part>.inp`, and `<part>.json` with where each node sits. To have it run for you, use `modes`.',
+      details: MESH_OPTIONS,
+      example: 'cremona mesh top --step 5 --name fine',
     },
     modes: {
-      usage: 'modes <part> [--with <path>=<value> ...] [--modes <n>] [--step <mm>] [--no-bar] [--no-post] [--output <dir>] [--name <name>] [--force]',
+      usage: 'modes <part> [<options>]',
       brief: 'Find how a part vibrates. Needs CalculiX.',
-      summary:
-        'Find how the `top`, `back`, `garland`, `neck` or the whole `instrument` vibrates on its own, held nowhere, and write `<part>.modes.json`: each mode\'s frequency and its shape, and the design they came from. For a plate and the whole instrument it also draws the shapes, as `<part>.modes.svg`. It meshes the part as `mesh` does and needs CalculiX installed as `ccx`. `--modes` is how many modes to find, `12` by default, not counting the six in which the part moves whole. `--step` is the element size: compare only results found at the same one. `--no-bar` leaves the bass bar off the top, and `--no-post` the sound post out of the instrument. `--name` names the files in place of the part.',
+      summary: 'Find the frequencies the `top`, `back`, `garland`, `neck` or whole `instrument` rings at, held nowhere, and the shape it moves in at each. It writes `<part>.modes.json`, and draws the shapes of a plate or the instrument in `<part>.modes.svg`. CalculiX has to be installed as `ccx`.',
+      details: MESH_OPTIONS,
+      example: 'cremona modes top --with bassBar.xOffset=-14 --name bar-out',
     },
     export: {
       usage: 'export <sheet> [<sheet> ...] [--with <path>=<value> ...] [--design <file|blank>] [--output <dir>] [--name <name>] [--force]',
@@ -133,11 +149,6 @@ export const HELP = {
       usage: 'undo',
       brief: 'Take back the last change.',
       summary: 'Put the working design back as it was before the last `set`, `graduate` or `checkout`, with the snapshot checked out then, and list the paths that changed.',
-    },
-    log: {
-      usage: 'log',
-      brief: 'What has been done here, in order.',
-      summary: 'The commands that changed the workspace, in order.',
     },
     save: {
       usage: 'save <file> [--force]',
@@ -163,7 +174,6 @@ export const HELP = {
   options: {
     '-d, --design <file|blank>': 'Act on a saved design, or on `blank`, the default instrument seeded at every stage, with no workspace.',
     '-w, --workspace <name>': 'Act on this workspace for one command, in place of the current one. `CREMONA_WORKSPACE` does the same for a session.',
-    '--root <dir>': 'Keep workspaces in this folder, in place of `cli-output` at the repo root. `CREMONA_OUT` does the same for a session.',
     '-o, --output <dir>': 'Write files into this folder, and keep using it for this workspace until you name another. Until you name one, files go in the folder you are in.',
     '--with <path>=<value>': 'Read the design with this change made, and leave the design itself alone, for `inspect`, `mesh`, `modes` and `export`. It takes several changes, written as `set` takes them. If they leave part of the design that can\'t be drawn, no file is written.',
     '--name <name>': 'Name the files a command writes.',
@@ -173,6 +183,15 @@ export const HELP = {
 };
 
 export type CommandName = keyof typeof HELP.commands;
+
+// a command's help. `details` are its own options or steps, one to a line
+export interface CommandHelp {
+  usage: string;
+  brief: string;
+  summary: string;
+  details?: Record<string, string>;
+  example?: string;
+}
 
 type Detail = Record<string, any>;
 
@@ -189,7 +208,7 @@ export const ERRORS = {
   noWorkspace: () => 'No workspace is current. Start one with `cremona new <name>` or `cremona open <file>`, or name a design with `-d <file|blank>`.',
   workspaceLocked: (d: Detail) =>
     d['pid'] ? `Workspace \`${d['workspace']}\` is in use by process \`${d['pid']}\`. Wait for it to finish, or work in another workspace with \`-w\`.` : `Workspace \`${d['workspace']}\` is in use. Wait for it to finish, or work in another workspace with \`-w\`.`,
-  noSuchSnapshot: (d: Detail) => `Workspace \`${d['workspace']}\` has no snapshot \`${d['snapshot']}\`. \`cremona snapshots\` lists them.`,
+  noSuchSnapshot: (d: Detail) => `Workspace \`${d['workspace']}\` has no snapshot \`${d['snapshot']}\`. \`cremona snapshot\` lists them.`,
   snapshotExists: (d: Detail) => `Workspace \`${d['workspace']}\` already has a snapshot \`${d['snapshot']}\`. Pick another name.`,
   fileExists: (d: Detail) => `\`${d['file']}\` already exists. Pick another name, or add \`--force\` to replace it.`,
   outputExists: (d: Detail) => `\`${d['file']}\` already exists, so nothing was written. Give another name with \`--name\`, or add \`--force\` to replace it.`,

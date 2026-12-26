@@ -14,7 +14,7 @@ describe('a design read with changes', () => {
     const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv], { cwd: out, env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
     return { status: r.status, reply: JSON.parse(r.stdout) };
   };
-  const held = () => ['working.json', 'log.jsonl'].map(file => readFileSync(join(root, 'workspaces/fiddle', file), 'utf8'));
+  const held = () => readFileSync(join(root, 'workspaces/fiddle/working.json'), 'utf8');
   const sidecar = (name: string) => JSON.parse(readFileSync(join(out, `${name}.json`), 'utf8'));
 
   it('gives the files `set` would, records the change, and leaves the workspace alone', () => {

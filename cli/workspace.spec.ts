@@ -8,7 +8,7 @@ import { CliError, loadDesign } from './design';
 import { inspectUnweighed } from './inspect';
 import {
   checkName, checkoutDesign, currentName, describeWorkspace, listSnapshots, listWorkspaces, readWorking, resolveWorkspace,
-  readLog, readParams, saveWorking, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withChecks, withLock, writeWorking,
+  readParams, saveWorking, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withChecks, withLock, writeWorking,
 } from './workspace';
 import { applyAssignments, diffParams, parseAssignments } from './change';
 import { ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
@@ -46,7 +46,7 @@ describe('workspace names', () => {
 describe('a workspace', () => {
   it('starts on the original, current and unchanged', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, { command: 'new' });
+    startWorkspace(root, 'strad', blank);
     expect(currentName(root)).toBe('strad');
     expect(describeWorkspace(root, 'strad')).toEqual({ workspace: 'strad', checkedOut: 'original', changed: false });
     expect(readFileSync(join(root, 'workspaces/strad/working.json'), 'utf8')).toBe(readFileSync(join(root, 'workspaces/strad/original.json'), 'utf8'));
@@ -55,13 +55,13 @@ describe('a workspace', () => {
 
   it('will not start over a workspace that is there', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
-    expect(code(() => startWorkspace(root, 'strad', blank, {}))).toBe('workspaceExists');
+    startWorkspace(root, 'strad', blank);
+    expect(code(() => startWorkspace(root, 'strad', blank))).toBe('workspaceExists');
   });
 
   it('snapshots, checks out and saves a design that reads back as the one it began with', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     snapshotWorking(root, 'strad', 'base');
     edit(root, 'strad');
     expect(describeWorkspace(root, 'strad')).toMatchObject({ checkedOut: 'base', changed: true });
@@ -77,7 +77,7 @@ describe('a workspace', () => {
 
   it('checks out the original, and checking out twice changes nothing', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     snapshotWorking(root, 'strad', 'base');
     edit(root, 'strad');
     checkoutDesign(root, 'strad', 'original');
@@ -89,7 +89,7 @@ describe('a workspace', () => {
 
   it('never overwrites a snapshot, and says when a snapshot is missing', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     snapshotWorking(root, 'strad', 'base');
     expect(code(() => snapshotWorking(root, 'strad', 'base'))).toBe('snapshotExists');
     expect(code(() => checkoutDesign(root, 'strad', 'nope'))).toBe('noSuchSnapshot');
@@ -97,7 +97,7 @@ describe('a workspace', () => {
 
   it('lists snapshots in the order they were made', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     for (const name of ['zeta', 'alpha', 'mid']) snapshotWorking(root, 'strad', name);
     expect(listSnapshots(root, 'strad').map(s => s.name).sort()).toEqual(['alpha', 'mid', 'zeta']);
     expect(listSnapshots(root, 'strad').filter(s => s.checkedOut).map(s => s.name)).toEqual(['mid']);
@@ -105,7 +105,7 @@ describe('a workspace', () => {
 
   it('will not replace a saved file unless told to', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     const out = join(root, 'tuned.json');
     writeFileSync(out, 'mine');
     expect(code(() => saveWorking(root, 'strad', out, false))).toBe('fileExists');
@@ -126,7 +126,7 @@ describe('history', () => {
 
   it('takes each step back exactly, newest first, until none is left', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     const texts = [working(root)];
     set(root, 'body.width=1', 'body.height=2');
     texts.push(working(root));
@@ -141,7 +141,7 @@ describe('history', () => {
 
   it('counts several paths as one step, and a set that changes nothing as none', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     const first = working(root);
     set(root, 'body.width=1', 'body.height=2');
     set(root, 'body.width=1');
@@ -151,7 +151,7 @@ describe('history', () => {
 
   it('brings back what a checkout replaced', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     snapshotWorking(root, 'strad', 'base');
     set(root, 'body.width=1');
     const edited = working(root);
@@ -163,7 +163,7 @@ describe('history', () => {
 
   it('puts back what was checked out along with the design', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     set(root, 'body.width=1');
     snapshotWorking(root, 'strad', 'narrow');
     checkoutDesign(root, 'strad', 'original');
@@ -175,7 +175,7 @@ describe('history', () => {
 
   it('compares the original, the working design and the snapshots by name', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     set(root, 'body.width=1');
     snapshotWorking(root, 'strad', 'narrow');
     set(root, 'body.height=2');
@@ -186,18 +186,12 @@ describe('history', () => {
     expect(code(() => readParams(root, 'strad', 'nope'))).toBe('noSuchSnapshot');
     expect(code(() => readParams(root, 'strad', '../../x'))).toBe('noSuchSnapshot');
   });
-
-  it('logs what it was asked, in order', () => {
-    const root = temp();
-    startWorkspace(root, 'strad', blank, { command: 'new' });
-    expect(readLog(root, 'strad').map(e => e['command'])).toEqual(['new']);
-  });
 });
 
 describe('which workspace a command acts on', () => {
   it('takes the flag, then the environment, then the current one', () => {
     const root = temp();
-    for (const name of ['a', 'b', 'c']) startWorkspace(root, name, blank, {});
+    for (const name of ['a', 'b', 'c']) startWorkspace(root, name, blank);
     expect(resolveWorkspace(root, {}, {})).toBe('c');
     expect(resolveWorkspace(root, {}, { CREMONA_WORKSPACE: 'b' })).toBe('b');
     expect(resolveWorkspace(root, { workspace: 'a' }, { CREMONA_WORKSPACE: 'b' })).toBe('a');
@@ -207,8 +201,8 @@ describe('which workspace a command acts on', () => {
   it('switches with use, and says when none is current', () => {
     const root = temp();
     expect(code(() => resolveWorkspace(root, {}, {}))).toBe('noWorkspace');
-    startWorkspace(root, 'a', blank, {});
-    startWorkspace(root, 'b', blank, {});
+    startWorkspace(root, 'a', blank);
+    startWorkspace(root, 'b', blank);
     useWorkspace(root, 'a');
     expect(listWorkspaces(root)).toEqual([{ name: 'a', current: true }, { name: 'b', current: false }]);
     expect(code(() => useWorkspace(root, 'zzz'))).toBe('noSuchWorkspace');
@@ -218,7 +212,7 @@ describe('which workspace a command acts on', () => {
 describe('the failures a workspace keeps', () => {
   it('are there for the next command of the same build, and dropped by another or if the file is spoilt', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     const keys = (build: string | undefined) => withChecks(root, 'strad', held => Object.keys(held), build);
     withChecks(root, 'strad', held => { held['corners x'] = []; }, 'one');
     expect(keys('one')).toEqual(['corners x']);
@@ -232,7 +226,7 @@ describe('the failures a workspace keeps', () => {
 describe('the lock', () => {
   it('turns a second caller away, and is gone once the first finishes, even by an error', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     const lock = join(root, 'workspaces/strad/lock');
     withLock(root, 'strad', () => {
       expect(readFileSync(lock, 'utf8')).toBe(String(process.pid));
@@ -245,7 +239,7 @@ describe('the lock', () => {
 
   it('takes over a lock whose process is gone', () => {
     const root = temp();
-    startWorkspace(root, 'strad', blank, {});
+    startWorkspace(root, 'strad', blank);
     const dead = spawnSync(process.execPath, ['-e', '']).pid!;
     writeFileSync(join(root, 'workspaces/strad/lock'), String(dead));
     expect(withLock(root, 'strad', () => 'ran')).toBe('ran');
@@ -321,8 +315,9 @@ describe('the command, run as a caller would', () => {
     const saved = join(root, 'out.json');
     expect(cli('save', saved).reply.saved).toBe(saved);
     expect(loadDesign(saved).params).toEqual(blank.params);
-    expect(cli('snapshots', '-d', 'blank')).toMatchObject({ status: 2, reply: { error: 'workspaceOnly' } });
+    expect(cli('snapshot', '-d', 'blank')).toMatchObject({ status: 2, reply: { error: 'workspaceOnly' } });
     expect(cli('snapshot', 'base').reply.error).toBe('snapshotExists');
+    expect(cli('snapshot').reply.snapshots).toMatchObject([{ name: 'base', differs: 0 }]);
 
     const working = () => readFileSync(join(root, 'workspaces/fiddle/working.json'), 'utf8');
     const first = working();
@@ -335,13 +330,11 @@ describe('the command, run as a caller would', () => {
     expect(cli('undo').reply.changes).toEqual([{ path: 'arching.top.long.height', from: 12, to: blank.params.arching!.top.long.height }]);
     expect(working()).toBe(first);
     expect(cli('undo').reply.error).toBe('nothingToUndo');
-    expect(cli('log').reply.log.map((e: { command: string }) => e.command)).toEqual(['new', 'snapshot', 'checkout', 'save', 'set', 'undo']);
 
-    // refused before anything is written, so the design and the log stand as they were
+    // refused before anything is written, so the design stands as it was
     expect(cli('set', 'arching.top.cross={}')).toMatchObject({ status: 2, reply: { error: 'breaksDesign' } });
     expect(cli('set', 'body.width=1', '--workspce', 'fiddle')).toMatchObject({ status: 2, reply: { error: 'unknownFlag' } });
     expect(working()).toBe(first);
-    expect(cli('log').reply.log.length).toBe(6);
 
     const scaled = cli('graduate', 'top', 'scale', '0.9');
     expect(scaled.reply).toMatchObject({ plate: 'top', seeded: false, changed: true });

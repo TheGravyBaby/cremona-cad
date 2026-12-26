@@ -13,14 +13,14 @@ import { readSheets, writeSheets } from './export';
 import { Output, readOutput } from './output';
 import { CliError, loadDesign, openDesign, parseDesign, PROVENANCE, readPath, valueAtPath } from './design';
 import {
-  checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readOutputDir, readParams, readWorking,
+  checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, ORIGINAL, outRoot, readOutputDir, readParams, readWorking,
   rememberOutputDir, resolveWorkspace, saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withChecks, withLock, WORKING, writeWorking,
 } from './workspace';
 import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { checkDesign, HeldChecks, inspectDesign } from './inspect';
 import { ParamHelp, readParamHelp } from './params';
-import { CommandName, ERRORS, HELP, LANDING, TABLE, TAGLINE } from './messages';
-import { ink, paint, paintGroups, paintHeader, paintJson, paintSyntax, plain, wrap } from './ink';
+import { CommandHelp, CommandName, ERRORS, HELP, LANDING, TABLE, TAGLINE } from './messages';
+import { ink, paint, paintHeader, paintJson, paintParams, paintSyntax, plain, wrap } from './ink';
 
 // what a command answers: JSON as it stands, or a table of the same
 type Reply = Record<string, unknown>;
@@ -28,7 +28,7 @@ type Reply = Record<string, unknown>;
 // what reads a design and leaves it alone, and so can read it with changes
 const TAKES_WITH = new Set(['inspect', 'mesh', 'modes', 'export']);
 
-const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'snapshots', 'save', 'set', 'diff', 'undo', 'log', 'graduate']);
+const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'save', 'set', 'diff', 'undo', 'graduate']);
 
 // the workspace a command acts on, held for the length of the command
 function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Reply {
@@ -86,12 +86,13 @@ function onOutput(args: Args, root: string, write: (design: ViolinFamilyRecipe, 
   });
 }
 
-function begin(root: string, name: string, design: ViolinFamilyRecipe, defaults: string[], args: Args): Reply {
-  let inspected = inspectDesign(design.params);
-  startWorkspace(root, name, design, { command: args.command, args: args.positional, defaults });
-  // its solves stand on the params, so this only keeps what they found for the first change
-  withLock(root, name, () => withChecks(root, name, held => checkDesign(design.params, held)));
-  return { ...describeWorkspace(root, name), defaults, ...inspected };
+// checked before the workspace is made, so a design the solvers choke on never starts one
+function begin(root: string, name: string, design: ViolinFamilyRecipe, defaults: string[]): Reply {
+  let found: HeldChecks = {};
+  let failures = checkDesign(design.params, found);
+  startWorkspace(root, name, design);
+  withLock(root, name, () => withChecks(root, name, held => Object.assign(held, found)));
+  return { ...describeWorkspace(root, name), defaults, failures };
 }
 
 interface Checked { params: ViolinFamilyParams; raised: Failure[]; cleared: Failure[]; failures: Failure[] }
@@ -124,7 +125,7 @@ function commitDesign(root: string, name: string, design: ViolinFamilyRecipe): C
 }
 
 function run(args: Args): Reply {
-  let root = outRoot(args.flags);
+  let root = outRoot();
   let word = args.positional[0];
   if (ON_WORKSPACE.has(args.command ?? '') && args.flags['design'] !== undefined) throw new CliError('workspaceOnly', { command: args.command });
   if (args.changes.length && !TAKES_WITH.has(args.command ?? '')) throw new CliError('withNotTaken', { command: args.command });
@@ -133,13 +134,13 @@ function run(args: Args): Reply {
       let name = checkName(word);
       let design = loadDesign('blank');
       design.fileName = name;
-      return begin(root, name, design, [], args);
+      return begin(root, name, design, []);
     }
     case 'open': {
       if (!word) throw new CliError('needsFile');
       let name = checkName(args.positional[1] ?? basename(word).replace(/\.json$/i, ''));
       let { design, defaults } = openDesign(word);
-      return begin(root, name, design, defaults, args);
+      return begin(root, name, design, defaults);
     }
     case 'use': {
       if (!word) return { workspaces: listWorkspaces(root) };
@@ -153,10 +154,13 @@ function run(args: Args): Reply {
         return { ...state, differs, output: readOutputDir(root, name), failures: withChecks(root, name, held => checkDesign(readWorking(root, name).params, held)) };
       });
     case 'snapshot': {
+      if (!word) return onWorkspace(args, root, name => ({
+        ...describeWorkspace(root, name),
+        snapshots: listSnapshots(root, name).map(s => ({ ...s, differs: diffParams(readParams(root, name, ORIGINAL), readParams(root, name, s.name)).length })),
+      }));
       let snapshot = checkName(word);
       return onWorkspace(args, root, name => {
         snapshotWorking(root, name, snapshot);
-        logCommand(root, name, { command: 'snapshot', args: [snapshot] });
         return { ...describeWorkspace(root, name), snapshot };
       });
     }
@@ -166,15 +170,9 @@ function run(args: Args): Reply {
         let before = readParams(root, name, WORKING);
         let { discarded } = checkoutDesign(root, name, word);
         let paths = diffParams(before, readParams(root, name, WORKING)).map(c => c.path);
-        logCommand(root, name, { command: 'checkout', args: [word], paths });
         return { ...describeWorkspace(root, name), discarded, changes: diffParams(before, readParams(root, name, WORKING)) };
       });
     }
-    case 'snapshots':
-      return onWorkspace(args, root, name => ({
-        ...describeWorkspace(root, name),
-        snapshots: listSnapshots(root, name).map(s => ({ ...s, differs: diffParams(readParams(root, name, ORIGINAL), readParams(root, name, s.name)).length })),
-      }));
     case 'set': {
       let assignments = parseAssignments(args.positional);
       return onWorkspace(args, root, name => {
@@ -182,7 +180,6 @@ function run(args: Args): Reply {
         let { params, changes } = applyAssignments(design.params, assignments);
         design.params = params;
         let { raised, cleared, failures } = commitDesign(root, name, design);
-        logCommand(root, name, { command: 'set', args: args.positional, paths: changes.map(c => c.path) });
         return { ...describeWorkspace(root, name), changes, raised, cleared, failures };
       });
     }
@@ -195,7 +192,6 @@ function run(args: Args): Reply {
         let was = calcReadingRange(design.params, plate);
         applySteps(design.params, plate, steps);
         let { params, raised, cleared, failures } = commitDesign(root, name, design);
-        logCommand(root, name, { command: 'graduate', args: args.positional, paths: seeded ? ['graduation'] : [`graduation.${plate}.points`] });
         return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(params, plate), raised, cleared, failures };
       });
     }
@@ -222,16 +218,12 @@ function run(args: Args): Reply {
       return onWorkspace(args, root, name => {
         let { before, after } = undoWorking(root, name);
         let changes = diffParams(JSON.parse(before).params, JSON.parse(after).params);
-        logCommand(root, name, { command: 'undo', args: [], paths: changes.map(c => c.path) });
         return { ...describeWorkspace(root, name), changes };
       });
-    case 'log':
-      return onWorkspace(args, root, name => ({ ...describeWorkspace(root, name), log: readLog(root, name) }));
     case 'save': {
       if (!word) throw new CliError('needsFile');
       return onWorkspace(args, root, name => {
         let saved = saveWorking(root, name, word, args.flags['force'] === true);
-        logCommand(root, name, { command: 'save', args: [word] });
         return { ...describeWorkspace(root, name), saved };
       });
     }
@@ -261,8 +253,11 @@ function describeParams(path: string): (ParamHelp & { allowed?: string[] })[] {
 
 function printHelp(command: CommandName | undefined): void {
   if (command) {
-    let c = HELP.commands[command];
-    console.log(`${paintSyntax(`cremona ${c.usage}`)}\n\n  ${paint(wrap(c.summary, 2))}`);
+    let c: CommandHelp = HELP.commands[command];
+    let lines = [paintSyntax(`cremona ${c.usage}`), '', `  ${paint(wrap(c.summary, 2))}`];
+    if (c.details) lines.push('', ...listOptions(c.details));
+    if (c.example) lines.push('', `  ${paintSyntax(c.example)}`);
+    console.log(lines.join('\n'));
     return;
   }
   let lines = [TAGLINE, '', ink('heading', HELP.headings.usage), `  ${paintSyntax(HELP.usage)}`];
@@ -271,9 +266,13 @@ function printHelp(command: CommandName | undefined): void {
     for (let name of names) lines.push(`  ${ink('command', name.padEnd(12))}${paint(HELP.commands[name as CommandName].brief)}`);
   }
   lines.push('', paint(HELP.more), '', ink('heading', HELP.headings.options));
-  let width = Math.max(...Object.keys(HELP.options).map(o => o.length)) + 5;
-  for (let [option, text] of Object.entries(HELP.options)) lines.push(`  ${paintSyntax(option)}${' '.repeat(width - option.length - 2)}${paint(wrap(text, width))}`);
+  lines.push(...listOptions(HELP.options));
   console.log(lines.join('\n'));
+}
+
+function listOptions(options: Record<string, string>): string[] {
+  let width = Math.max(...Object.keys(options).map(o => o.length)) + 5;
+  return Object.entries(options).map(([option, text]) => `  ${paintSyntax(option)}${' '.repeat(width - option.length - 2)}${paint(wrap(text, width))}`);
 }
 
 function printLanding(): void {
@@ -322,12 +321,14 @@ function printTable(reply: Record<string, any>): void {
   for (let [list, role, label] of [['raised', 'fail', TABLE.raised], ['cleared', 'ok', TABLE.cleared]] as const) {
     for (let f of reply[list] ?? []) lines.push(`  ${ink(role, label)} ${ink('path', f.stage)}  ${f.message}`);
   }
-  for (let entry of reply['log'] ?? []) lines.push(`${ink('dim', entry.at)}  ${ink('command', entry.command)} ${(entry.args ?? []).join(' ')}`);
   if (reply['differs'] !== undefined) lines.push(paint(TABLE.differs(reply['differs'])));
   if (reply['output']) lines.push(paint(TABLE.output(reply['output'])));
   for (let line of reply['params'] ?? []) lines.push(`${ink('path', line.path)}${line.unit ? `  ${ink('dim', line.unit)}` : ''}`, `    ${paint(line.means)}${line.allowed ? ' ' + paint(TABLE.allowed(line.allowed)) : ''}`);
-  if (reply['path'] === null) lines.push(...paintGroups(reply['value']), '', paint(TABLE.groups));
-  else if ('value' in reply) lines.push(paintJson(reply['value']));
+  if ('value' in reply) {
+    let { rows, shut } = paintParams(reply['value']);
+    lines.push(...rows);
+    if (shut) lines.push('', paint(TABLE.groups));
+  }
   if (reply['stages']) {
     let width = Math.max(...Object.keys(reply['stages']).map(s => s.length)) + 2;
     for (let [stage, s] of Object.entries<any>(reply['stages'])) {
