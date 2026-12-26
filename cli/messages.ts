@@ -147,7 +147,7 @@ export const HELP = {
     inspect: {
       usage: 'inspect [--with <path>=<value> ...] [-d <file|blank>]',
       brief: 'What draws, what fails, the weights and the positions.',
-      summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post and the bass bar, and in JSON the bar\'s place under the bridge and its clearance from each f-hole. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
+      summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post and the bass bar. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
     },
     get: {
       usage: 'get [<path>] [-d <file|blank>]',
@@ -168,8 +168,6 @@ export const HELP = {
     '--with <path>=<value>': 'Read the design with this change made, and leave the design itself alone, for `inspect`, `mesh`, `modes` and `export`. It takes several changes, written as `set` takes them. If they leave part of the design that can\'t be drawn, no file is written.',
     '--name <name>': 'Name the files a command writes.',
     '--force': 'Replace a file that already exists.',
-    '--table': 'Print for people. What a terminal gets unless it asks for `--json`.',
-    '--json': "Print JSON, for a program. What a pipe or an agent's shell gets unless it asks for `--table`.",
     '-h, --help': "This list, or one command's help with `cremona help <command>`.",
   },
 };

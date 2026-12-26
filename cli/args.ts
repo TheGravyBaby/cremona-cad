@@ -1,5 +1,5 @@
 // The command line as words: the command, its positional words, and its flags. A flag's value is the
-// word after it, or after an `=`; a switch takes none, so `--json body` leaves `body` positional.
+// word after it, or after an `=`; a switch takes none, so `--force body` leaves `body` positional.
 // `--no-<switch>` turns a switch off. `--with` takes every change that follows it, and may be repeated. A word like `-0.2` is a value, not a flag. Parsing takes any
 // flag; checkFlags() refuses one no command knows, so a slip never runs as if it weren't there.
 
@@ -17,7 +17,7 @@ export interface Args {
 const SHORT: Record<string, string> = { d: 'design', h: 'help', o: 'output', w: 'workspace' };
 
 // flags that are on or off, never given a value
-const SWITCHES = new Set(['json', 'table', 'help', 'force', 'bar', 'post']);
+const SWITCHES = new Set(['help', 'force', 'bar', 'post']);
 
 // flags that need a value
 const VALUED = new Set(['design', 'workspace', 'root', 'output', 'name', 'step', 'modes', 'with']);

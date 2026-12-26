@@ -1,7 +1,6 @@
 // The CLI's entry: reads the command line, runs one command, prints one reply: a table in a
-// terminal, JSON anywhere else, either forced with `--table` or `--json`. Exit 0 when it ran clean,
-// 1 when the design has failures, 2 when the command itself could not run or broke. Its words are in
-// messages.ts, its colours in ink.ts.
+// terminal, JSON anywhere else. Exit 0 when it ran clean, 1 when the design has failures, 2 when the
+// command itself could not run or broke. Its words are in messages.ts, its colours in ink.ts.
 // the panels carry Angular decorators; with the JIT compiler loaded they are declared, never built
 import '@angular/compiler';
 import { Args, checkFlags, parseArgs } from './args';
@@ -358,7 +357,7 @@ function isCommand(name: string | undefined): name is CommandName {
 
 function main(): number {
   let args = parseArgs(process.argv.slice(2));
-  let table = args.flags['table'] === true || (args.flags['json'] !== true && !!process.stdout.isTTY);
+  let table = !!process.stdout.isTTY;
   if (!args.command && !args.flags['help']) {
     printLanding();
     return 0;

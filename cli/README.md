@@ -307,7 +307,7 @@ cremona inspect -d betts.json
 
 ## For scripts and agents
 
-- **Output.** A terminal gets a table. Anything else gets JSON. Add `--json` or `--table` to choose.
+- **Output.** A terminal gets a table. Anything else gets JSON.
 - **Exit codes.** `0` means all is well. `1` means the command ran, but part of the design can't be drawn. `2` means the command didn't run.
 - **Errors.** An error in JSON has an `error` code and a `message`. Check the code, as the wording may change.
 - **Where you are.** Replies in a workspace carry `workspace`, `checkedOut` (the snapshot) and `changed`.

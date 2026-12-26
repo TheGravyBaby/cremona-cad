@@ -287,7 +287,7 @@ describe('the command, run as a caller would', () => {
     const here = realpathSync(temp());
     const elsewhere = realpathSync(temp());
     const cli = (cwd: string, ...argv: string[]) => {
-      const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv, '--json'], { cwd, env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
+      const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv], { cwd, env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
       return JSON.parse(r.stdout);
     };
     cli(here, 'new', 'one');
@@ -312,7 +312,7 @@ describe('the command, run as a caller would', () => {
   it('answers in JSON naming the workspace and the snapshot, and its files open as the original did', () => {
     const root = temp();
     const cli = (...argv: string[]) => {
-      const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv, '--json'], { env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
+      const r = spawnSync(process.execPath, [join(__dirname, 'cremona.mjs'), ...argv], { env: { ...process.env, CREMONA_OUT: root, NO_COLOR: '1' }, encoding: 'utf8' });
       return { status: r.status, reply: JSON.parse(r.stdout) };
     };
     expect(cli('new', 'fiddle')).toMatchObject({ status: 0, reply: { workspace: 'fiddle', checkedOut: 'original', changed: false } });

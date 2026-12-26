@@ -10,8 +10,8 @@ describe('the command line', () => {
   });
 
   it('never lets a switch take the next word', () => {
-    const args = parseArgs(['get', '--json', 'body', '-d', 'blank']);
-    expect(args.flags['json']).toBe(true);
+    const args = parseArgs(['get', '--force', 'body', '-d', 'blank']);
+    expect(args.flags['force']).toBe(true);
     expect(args.positional).toEqual(['body']);
   });
 
@@ -30,8 +30,8 @@ describe('the command line', () => {
       return null;
     };
     for (const typo of [['--workspce', 'one'], ['--workspce=one'], ['-z'], ['-wone'], ['--no-such']]) expect(code('undo', ...typo), typo.join(' ')).toBe('unknownFlag');
-    for (const bare of [['-w'], ['-w', '--json'], ['--workspace='], ['-d'], ['--root'], ['--no-workspace']]) expect(code('undo', ...bare), bare.join(' ')).toBe('flagNeedsValue');
-    for (const good of [['-w', 'one'], ['-w=one'], ['--workspace=one', '--json'], ['--no-json'], ['--force']]) expect(code('undo', ...good), good.join(' ')).toBe(null);
+    for (const bare of [['-w'], ['-w', '--force'], ['--workspace='], ['-d'], ['--root'], ['--no-workspace']]) expect(code('undo', ...bare), bare.join(' ')).toBe('flagNeedsValue');
+    for (const good of [['-w', 'one'], ['-w=one'], ['--workspace=one', '--force'], ['--no-force']]) expect(code('undo', ...good), good.join(' ')).toBe(null);
     expect(parseArgs(['undo', '-w=one']).flags['workspace']).toBe('one');
   });
 
@@ -39,7 +39,7 @@ describe('the command line', () => {
     const args = parseArgs(['modes', '--with', 'bassBar.xOffset=-16', 'bassBar.width=6', 'top', '--with=body.rib=1.2', '--name', 'out']);
     expect(args.changes).toEqual(['bassBar.xOffset=-16', 'bassBar.width=6', 'body.rib=1.2']);
     expect(args).toMatchObject({ command: 'modes', positional: ['top'], flags: { name: 'out' } });
-    for (const bare of [['--with'], ['--with', '--json'], ['--with=']]) expect(() => checkFlags(parseArgs(['inspect', ...bare]).flags), bare.join(' ')).toThrow(CliError);
+    for (const bare of [['--with'], ['--with', '--force'], ['--with=']]) expect(() => checkFlags(parseArgs(['inspect', ...bare]).flags), bare.join(' ')).toThrow(CliError);
   });
 
   it('turns a switch off with no-', () => {
