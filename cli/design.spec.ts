@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CliError, loadDesign, openDesign, parsePath, seedDesign, valueAtPath } from './design';
+import { CliError, loadDesign, openDesign, parsePath, readPath, seedDesign, valueAtPath } from './design';
 import { inspectDesign } from './inspect';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +26,28 @@ describe('param paths', () => {
       expect((e as CliError).detail['missing']).toBe('arching.top.nothing');
     }
     expect(() => valueAtPath(p, 'arching.top.cross.stations[999]')).toThrow(CliError);
+  });
+
+  it('says what is there beside a missing key, at the top and inside a group', () => {
+    const p = loadDesign('blank').params;
+    const detail = (path: string) => {
+      try {
+        valueAtPath(p, path);
+      } catch (e) {
+        return (e as CliError).detail;
+      }
+      return null;
+    };
+    expect(detail('frob')).toMatchObject({ parent: '', holds: Object.keys(p) });
+    expect(detail('bouts.frob')).toMatchObject({ parent: 'bouts', holds: Object.keys(p.bouts!) });
+    expect(detail('body.width.frob')).toMatchObject({ parent: 'body.width', holds: [] });
+  });
+
+  it('may start with the name of any stage `inspect` lists', () => {
+    const p = loadDesign('blank').params;
+    for (const stage of Object.keys(inspectDesign(p).stages)) expect(() => valueAtPath(p, readPath(stage)), stage).not.toThrow();
+    expect(readPath('mainBouts.UBW')).toBe('bouts.UBW');
+    for (const own of ['bouts.UBW', 'arching.top', 'toString']) expect(readPath(own)).toBe(own);
   });
 
   it('reads back what is there', () => {

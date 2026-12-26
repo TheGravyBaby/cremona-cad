@@ -97,8 +97,8 @@ export const HELP = {
       summary: 'What a design holds: each stage, whether it draws, every failure it raises, and its readouts. They include `positions`: the bridge line and its feet\'s outer edges, the sound post, and the bass bar with its place under the bridge and its clearance from each f-hole. There, `x` is across from the centre joint, negative to the bass side, and `y` is up the body from its lower end, as in the results of `modes`.',
     },
     get: {
-      usage: 'get <path> [-d <file|blank>]',
-      summary: 'The value at a param path, such as `arching.top.long` or `arching.top.cross.stations[0].d`. In zsh, quote a path with brackets. `cremona help <path>` says what a value measures.',
+      usage: 'get [<path>] [-d <file|blank>]',
+      summary: 'The value at a param path, such as `bouts.UBW` or `arching.top.cross.stations[0].d`, or everything in a group, such as `bouts`. With no path, the whole instrument, group by group. A path may start with a panel\'s name as `inspect` gives it, so `mainBouts.UBW` is `bouts.UBW`. In zsh, quote a path with brackets. `cremona help <path>` says what a value measures.',
     },
     help: {
       usage: 'help [<command>|<path>]',
@@ -175,13 +175,13 @@ export const ERRORS = {
   workspaceOnly: (d: Detail) => `\`${d['command']}\` acts on a workspace, so it takes no \`-d\`. Drop \`-d\`, or name the workspace with \`-w\`.`,
   noHelp: (d: Detail) => `There is no command or param \`${d['asked']}\`. \`cremona --help\` lists the commands, and \`cremona help\` with a stage, such as \`bassBar\`, lists its params.`,
   withNotTaken: (d: Detail) => `\`${d['command']}\` takes no \`--with\`. It works with \`inspect\`, \`mesh\`, \`modes\` and \`export\`. To change the design itself, use \`cremona set\`.`,
-  needsPath: () => 'Name a param path, such as `arching.top.long`.',
   cannotReadFile: (d: Detail) => `Can't read \`${d['design']}\`. Check the file is there.`,
   notJson: (d: Detail) => `\`${d['design']}\` isn't JSON. Name a design saved from the app.`,
   notDesign: (d: Detail) => `\`${d['design']}\` isn't a Violin Family design. Name a design saved from the app.`,
   badPath: (d: Detail) => `Can't read the path \`${d['path']}\`. Join keys with dots and put indices in brackets, as in \`arching.top.cross.stations[0].d\`.`,
   noSuchPath: (d: Detail) =>
-    d['missing'] === d['path'] ? `This design has no \`${d['path']}\`. \`cremona get\` on its parent lists what is there.` : `This design has no \`${d['missing']}\`, so \`${d['path']}\` can't be read.`,
+    `This design has no \`${d['missing']}\`${d['missing'] === d['path'] ? '' : `, so \`${d['path']}\` can't be read`}.` +
+    (d['holds']?.length ? ` ${d['parent'] ? `\`${d['parent']}\`` : 'It'} has ${(d['holds'] as string[]).map(k => `\`${k}\``).join(', ')}.` : ''),
 } satisfies Record<string, (d: Detail) => string>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -210,6 +210,7 @@ export const TABLE = {
   defaults: (stages: string[]) => `Not in the file, so started at the app's defaults: ${stages.map(s => `\`${s}\``).join(', ')}.`,
   with: 'With these changes, for this command only:',
   nothingWritten: 'Nothing was written.',
+  groups: 'A name ending in `…` holds more. See inside with its path, as in `cremona get arching.top`.',
   allowed: (words: string[]) => `One of ${words.map(w => `\`${w}\``).join(', ')}.`,
   raised: 'raised',
   cleared: 'cleared',

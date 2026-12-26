@@ -4,7 +4,7 @@
 // The words follow messages.ts: full sentences, backticks round syntax.
 
 import { ViolinFamilyParams } from '../src/app/recipes/violin-family/violin-family-types';
-import { CliError, parsePath } from './design';
+import { CliError, parsePath, readPath } from './design';
 
 type Unit = 'mm' | '°' | '%' | 'kg/m³' | 'GPa' | 'm/s' | null;
 type Line = readonly [unit: Unit, means: string];
@@ -344,12 +344,13 @@ const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
 
 // the line for a param, or for each one inside a group. An index names an item, and every item of an
 // array shares its lines, so `bassBar.points[0].t` and `bassBar.points[].t` read alike
-export function readParamHelp(path: string): ParamHelp[] {
+export function readParamHelp(typed: string): ParamHelp[] {
+  let path = readPath(typed);
   let keys = parsePath(path.replace(/\[\]/g, '')).filter(k => typeof k === 'string');
   let at: any = LINES;
   for (let key of keys) {
     if (Object.hasOwn(at, 'each')) at = at.each;
-    if (Array.isArray(at) || !Object.hasOwn(at, key)) throw new CliError('noHelp', { asked: path });
+    if (Array.isArray(at) || !Object.hasOwn(at, key)) throw new CliError('noHelp', { asked: typed });
     at = at[key];
   }
   return listLines(at, path);

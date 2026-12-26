@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ErrorCode } from './messages';
 import { APP_VERSION } from '../src/app/models/types';
 import { normalizeViolinFamilyRecipe } from '../src/app/recipes/violin-family/normalizer/violin-family-normalizer';
-import { blankViolinFamilyRecipe, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
+import { blankViolinFamilyRecipe, ViolinFamilyPanelId, ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violin-family/violin-family-types';
 import { MainBoutsPanel } from '../src/app/recipes/violin-family/panels/main-bouts-panel/main-bouts-panel';
 import { CornersPanel } from '../src/app/recipes/violin-family/panels/corners-panel/corners-panel';
 import { MouldPanel } from '../src/app/recipes/violin-family/panels/mould-panel/mould-panel';
@@ -99,6 +99,18 @@ export function calcProvenance(): { version: string; commit: string | null } {
   return { version: APP_VERSION, commit };
 }
 
+// the panels whose params go by another name in the file. `inspect` and the failures speak of panels,
+// so a path may start with either
+const PANEL_PARAMS: Partial<Record<ViolinFamilyPanelId, keyof ViolinFamilyParams>> = {
+  base: 'body', mainBouts: 'bouts', longArching: 'arching', crossArching: 'arching', fHolePlacement: 'fHoles',
+  volute: 'scroll', pegbox: 'scroll', scrollWidths: 'scroll', materials: 'wood',
+};
+
+// a path as typed, put in the file's own words: `mainBouts.UBW` → `bouts.UBW`
+export function readPath(typed: string): string {
+  return typed.replace(/^\w+/, word => (Object.hasOwn(PANEL_PARAMS, word) ? PANEL_PARAMS[word as ViolinFamilyPanelId]! : word));
+}
+
 // `arching.top.cross.stations[1].d` → ['arching', 'top', 'cross', 'stations', 1, 'd']
 export function parsePath(path: string): (string | number)[] {
   let keys: (string | number)[] = [];
@@ -115,7 +127,10 @@ export function valueAtPath(root: unknown, path: string): unknown {
   let keys = parsePath(path);
   for (let [i, key] of keys.entries()) {
     let has = typeof key === 'number' ? Array.isArray(at) && key < at.length : at !== null && typeof at === 'object' && !Array.isArray(at) && Object.hasOwn(at, key);
-    if (!has) throw new CliError('noSuchPath', { path, missing: formatPath(keys.slice(0, i + 1)) });
+    if (!has) {
+      let holds = at !== null && typeof at === 'object' && !Array.isArray(at) ? Object.keys(at) : [];
+      throw new CliError('noSuchPath', { path, missing: formatPath(keys.slice(0, i + 1)), parent: formatPath(keys.slice(0, i)), holds });
+    }
     at = at[key];
   }
   return at;

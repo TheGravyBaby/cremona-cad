@@ -62,12 +62,15 @@ There is no need to save between commands. The workspace keeps your changes, eve
 
 ## Finding a measurement
 
-Every measurement has a name made of words joined by dots. `get` shows the value, or everything inside a group:
+Every measurement has a name made of words joined by dots. `get` shows the value, everything inside a group, or the whole instrument:
 
 ```
 cremona get bouts.UBW
 cremona get bouts
+cremona get
 ```
+
+You can also start a name with the panel's, as `inspect` lists them, so `mainBouts.UBW` is the same as `bouts.UBW`.
 
 Here are some to start with:
 
@@ -85,7 +88,7 @@ Here are some to start with:
 | `wood.top` | The wood of the top, such as `spruce`. |
 | `bassBar.xOffset` | How far the middle of the bass bar stands from the centre joint. Negative is the bass side. |
 
-To find others, `get` a whole stage, such as `corners`, `fluting`, `mould`, `neck` or `scroll`.
+To find others, type `cremona get` alone, then `get` a group it lists, such as `corners` or `neck`.
 
 To learn what a measurement means, ask for help with it. The reply gives its unit and where it is measured from:
 

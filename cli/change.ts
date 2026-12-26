@@ -1,7 +1,7 @@
 // Changes to a design's params by path, and the comparison of two designs. Knows nothing of
 // workspaces: it takes params and returns what moved. A set is checked whole before any of it lands.
 
-import { CliError, formatPath, loadDesign, parsePath, valueAtPath } from './design';
+import { CliError, formatPath, loadDesign, parsePath, readPath, valueAtPath } from './design';
 import { CrossArchParams, LongArchParams, MouldParams, ViolinFamilyParams } from '../src/app/recipes/violin-family/violin-family-types';
 import { VOLUTE_STYLE_LABELS } from '../src/app/recipes/violin-family/panels/volute-panel/volute-panel';
 import { WOOD_PARTS, WOOD_PRESETS } from '../src/app/recipes/violin-family/panels/material-properties-panel/material-properties-panel';
@@ -37,7 +37,7 @@ export function parseAssignments(words: string[]): { path: string; value: unknow
       // 1e999 parses to Infinity; kept as text, it fails as the wrong type
       if (typeof parsed !== 'number' || Number.isFinite(parsed)) value = parsed;
     } catch {}
-    return { path: word.slice(0, at), value };
+    return { path: readPath(word.slice(0, at)), value };
   });
 }
 

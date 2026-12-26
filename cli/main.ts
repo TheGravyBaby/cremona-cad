@@ -12,7 +12,7 @@ import { readMeshOptions, writeMesh } from './mesh';
 import { writeModes } from './modes';
 import { readSheets, writeSheets } from './export';
 import { Output, readOutput } from './output';
-import { calcProvenance, CliError, loadDesign, openDesign, parseDesign, valueAtPath } from './design';
+import { calcProvenance, CliError, loadDesign, openDesign, parseDesign, readPath, valueAtPath } from './design';
 import {
   checkName, checkoutDesign, describeWorkspace, listSnapshots, listWorkspaces, logCommand, ORIGINAL, outRoot, readLog, readOutputDir, readParams, readWorking,
   rememberOutputDir, resolveWorkspace, saveWorking, serialize, snapshotWorking, startWorkspace, undoWorking, useWorkspace, withLock, WORKING, writeWorking,
@@ -21,7 +21,7 @@ import { ViolinFamilyParams, ViolinFamilyRecipe } from '../src/app/recipes/violi
 import { inspectDesign, inspectUnweighed } from './inspect';
 import { ParamHelp, readParamHelp } from './params';
 import { CommandName, ERRORS, HELP, TABLE, tagline } from './messages';
-import { ink, paint, paintHeader, paintJson, paintSyntax, plain } from './ink';
+import { ink, paint, paintGroups, paintHeader, paintJson, paintSyntax, plain } from './ink';
 
 // what a command answers: JSON as it stands, or a table of the same
 type Reply = Record<string, unknown>;
@@ -239,8 +239,9 @@ function run(args: Args): Reply {
     case 'inspect':
       return onDesign(args, root, inspectDesign);
     case 'get': {
-      if (!word) throw new CliError('needsPath');
-      return onDesign(args, root, p => ({ path: word, value: valueAtPath(p, word) }));
+      if (!word) return onDesign(args, root, p => ({ path: null, value: p }));
+      let path = readPath(word);
+      return onDesign(args, root, p => ({ path, value: valueAtPath(p, path) }));
     }
     default:
       throw new CliError('unknownCommand', { command: args.command });
@@ -309,7 +310,8 @@ function printTable(reply: Record<string, any>): void {
   if (reply['differs'] !== undefined) lines.push(paint(TABLE.differs(reply['differs'])));
   if (reply['output']) lines.push(paint(TABLE.output(reply['output'])));
   for (let line of reply['params'] ?? []) lines.push(`${ink('path', line.path)}${line.unit ? `  ${ink('dim', line.unit)}` : ''}`, `    ${paint(line.means)}${line.allowed ? ' ' + paint(TABLE.allowed(line.allowed)) : ''}`);
-  if ('value' in reply) lines.push(paintJson(reply['value']));
+  if (reply['path'] === null) lines.push(...paintGroups(reply['value']), '', paint(TABLE.groups));
+  else if ('value' in reply) lines.push(paintJson(reply['value']));
   if (reply['stages']) {
     let width = Math.max(...Object.keys(reply['stages']).map(s => s.length)) + 2;
     for (let [stage, s] of Object.entries<any>(reply['stages'])) {

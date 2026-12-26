@@ -91,3 +91,27 @@ export function paintJson(value: unknown, indent = ''): string {
   }
   return ink('value', JSON.stringify(value) ?? 'undefined');
 }
+
+// a design at a glance: each group's name, then its own values run on across the terminal, to two
+// decimals, and the groups inside it named and left shut
+export function paintGroups(params: object): string[] {
+  let columns = process.stdout.columns ?? (Number(env['COLUMNS']) || 80);
+  let entries = Object.entries(params);
+  let margin = Math.max(...entries.map(([name]) => name.length)) + 2;
+  return entries.flatMap(([name, group]) => {
+    let rows = [''];
+    let used = margin;
+    for (let [key, value] of Object.entries(group)) {
+      let shut = value !== null && typeof value === 'object';
+      let text = shut ? '…' : JSON.stringify(typeof value === 'number' ? Math.round(value * 100) / 100 : value);
+      let width = key.length + 1 + text.length + 2;
+      if (used + width > columns && used > margin) {
+        rows.push('');
+        used = margin;
+      }
+      rows[rows.length - 1] += `${key} ${ink(shut ? 'dim' : 'value', text)}  `;
+      used += width;
+    }
+    return rows.map((row, i) => ink('path', (i ? '' : name).padEnd(margin)) + row.trimEnd());
+  });
+}
