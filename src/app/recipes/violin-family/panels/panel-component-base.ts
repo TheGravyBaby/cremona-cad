@@ -2,7 +2,11 @@ import { Directive, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { showFieldHelp } from '../../../docs/field-help';
 import { nearestFraction } from '../../../helpers/nearestFraction';
 import { safeRun } from '../../../helpers/validators';
+import { readWorkingState, SIDE_KEY, writeWorkingState } from '../../../helpers/workingStorage';
+import { Side } from '../../../models/types';
+import { SideMode } from '../../../shared/side-picker';
 import { PanelPalette } from '../../../theme/theme.service';
+import { isMirrored, leftSide, setMirrored, SidedStage } from '../violin-family-sides';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyViewFlags } from '../violin-family-types';
 
 // What every panel does the same way: takes the params and flags, redraws on a field's edit and on
@@ -57,5 +61,51 @@ export abstract class PanelComponentBase<HighlightKey = never, Ratios extends ob
   formatRatio(key: keyof Ratios): string {
     let value = this.ratios[key];
     return Number.isFinite(value) ? nearestFraction(value as number) : '–';
+  }
+}
+
+// a panel whose stage can hold the left side apart from the right. Its template binds the picker to
+// `sideMode` and `pickSide()`, and its fields to `sideFields`
+@Directive()
+export abstract class SidedPanelBase<Stage extends SidedStage, HighlightKey = never, Ratios extends object = Record<never, never>> extends PanelComponentBase<HighlightKey, Ratios> {
+  protected abstract readonly stage: Stage;
+  private pickedSide: Side = 'right';
+
+  // a panel is built anew each time it opens, so the side it was left on is kept for the tab
+  override ngOnInit(): void {
+    if (readWorkingState(`${SIDE_KEY}.${this.stage}`) === 'left') this.pickedSide = 'left';
+    super.ngOnInit();
+  }
+
+  // read off the params, so an undo or a new file moves the picker with it
+  get sideMode(): SideMode {
+    return isMirrored(this.params, this.stage) ? 'mirror' : this.pickedSide;
+  }
+
+  // the stage's own values for the side on show, as they are typed
+  get sideFields(): NonNullable<ViolinFamilyParams[Stage]> {
+    return (this.sideMode === 'left' ? this.params.left![this.stage] : this.params[this.stage]) as NonNullable<ViolinFamilyParams[Stage]>;
+  }
+
+  // the params as a solver takes that side
+  protected get sideParams(): ViolinFamilyParams {
+    return this.sideMode === 'left' ? leftSide(this.params) : this.params;
+  }
+
+  // whether the fields on show set this side: its parts take the panel's inks, the other side's go grey
+  protected isEditing(side: Side): boolean {
+    return this.sideMode === 'mirror' || this.sideMode === side;
+  }
+
+  // turning from one side to the other is only a view; splitting or mirroring is an edit
+  pickSide(mode: SideMode): void {
+    if (mode !== 'mirror') {
+      this.pickedSide = mode;
+      writeWorkingState(`${SIDE_KEY}.${this.stage}`, mode);
+    }
+    let mirror = mode === 'mirror';
+    if (mirror === isMirrored(this.params, this.stage)) return this.drawCanvas();
+    setMirrored(this.params, this.stage, mirror);
+    this.recordEditAndRedraw();
   }
 }

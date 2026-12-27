@@ -1,11 +1,13 @@
 import { storageFull } from '../docs/messages';
 
-// per-tab copy of the in-progress design (recipe, open panel, view toggles, toolbox shapes) — sessionStorage,
+// per-tab copy of the in-progress design (recipe, open panel, view toggles, sides, toolbox shapes) — sessionStorage,
 // so each tab is its own workspace but closing it discards the work. saving to disk is the only durable copy.
 
 export const RECIPE_KEY = 'recipeData';
 export const PANEL_KEY = 'openPanel';
 export const VIEW_FLAGS_KEY = 'viewFlags';
+// the side a panel was last on, one entry a stage: `side.fHoles`
+export const SIDE_KEY = 'side';
 export const SELECTED_RECIPE_KEY = 'selectedRecipe';
 
 let quotaWarned = false;

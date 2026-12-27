@@ -11,6 +11,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { FHolePlacementPanel } from '../fhole-placement-panel/fhole-placement-panel';
+import { setMirrored } from '../../violin-family-sides';
 import { FHoleContoursPanel, defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { FlutingPanel } from '../fluting-panel/fluting-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
@@ -706,7 +707,7 @@ describe('the f-hole toolpaths', () => {
   describe('the eyes', () => {
     const bit = eyeBit();
     const r = bit.diameter / 2;
-    const tp = fholeToolpaths(p, s, surface, seat(cradle()), pc, bit, cradle(), fholes(), true);
+    const tp = fholeToolpaths(p, surface, seat(cradle()), pc, bit, cradle(), fholes(), true);
 
     it('clear each eye both sides, inside the knife allowance, clockwise from the centre out', () => {
       expect(tp.failures).toEqual([]);
@@ -742,17 +743,27 @@ describe('the f-hole toolpaths', () => {
       expect(tp.passes).toBe(Math.ceil(through / step));
     });
 
+    it('cuts a split bass hole where it was moved to, and the treble where it was', () => {
+      const split: ViolinFamilyParams = JSON.parse(JSON.stringify(p));
+      setMirrored(split, 'fHoles', false);
+      split.left!.fHoles!.UEye.x -= 1;
+      const runs = (q: ViolinFamilyParams) => new Map(fholeToolpaths(q, surface, seat(cradle()), pc, bit, cradle(), fholes()).surfaces.map(run => [run.name, Math.min(...run.pts.map(pt => pt.x))]));
+      const was = runs(p), now = runs(split);
+      expect(now.get('Upper eye, bass')).toBeCloseTo(was.get('Upper eye, bass')! - 1, 1);
+      for (const name of ['Upper eye, treble', 'Lower eye, treble', 'Lower eye, bass']) expect(now.get(name)).toBe(was.get(name));
+    });
+
     it('refuses a ball, a bit wider than an eye, and an eye over the cradle\'s lip', () => {
-      expect(fholeToolpaths(p, s, surface, seat(cradle()), pc, ball, cradle(), fholes(), true).failures.join(' ')).toMatch(/flat/);
-      expect(fholeToolpaths(p, s, surface, seat(cradle()), pc, flat, cradle(), fholes(), true).failures.join(' ')).toMatch(/bit diameter is too large/);
-      const wide = fholeToolpaths(p, s, surface, seat(cradle()), pc, bit, cradle(), fholes(), true, { ...CRADLE, lip: 30 });
+      expect(fholeToolpaths(p, surface, seat(cradle()), pc, ball, cradle(), fholes(), true).failures.join(' ')).toMatch(/flat/);
+      expect(fholeToolpaths(p, surface, seat(cradle()), pc, flat, cradle(), fholes(), true).failures.join(' ')).toMatch(/bit diameter is too large/);
+      const wide = fholeToolpaths(p, surface, seat(cradle()), pc, bit, cradle(), fholes(), true, { ...CRADLE, lip: 30 });
       expect(wide.failures.join(' ')).toMatch(/lip/);
     });
   });
 
   describe('the scribe', () => {
     const bit = vBit();
-    const tp = fholeToolpaths(p, s, surface, seat(cradle()), pc, bit, cradle(), fholes({ stage: 'scribe' }), true);
+    const tp = fholeToolpaths(p, surface, seat(cradle()), pc, bit, cradle(), fholes({ stage: 'scribe' }), true);
 
     it('draws both outlines as drawn, one pass a scribe depth under the surface', () => {
       expect(tp.failures).toEqual([]);
@@ -772,7 +783,7 @@ describe('the f-hole toolpaths', () => {
     });
 
     it('wants a V bit', () => {
-      expect(fholeToolpaths(p, s, surface, seat(cradle()), pc, eyeBit(), cradle(), fholes({ stage: 'scribe' }), true).failures.join(' ')).toMatch(/V bit/);
+      expect(fholeToolpaths(p, surface, seat(cradle()), pc, eyeBit(), cradle(), fholes({ stage: 'scribe' }), true).failures.join(' ')).toMatch(/V bit/);
     });
   });
 
@@ -781,7 +792,7 @@ describe('the f-hole toolpaths', () => {
       const c = cradle({ plate });
       const pocket = cradleToolpaths(p, seat(c), pc, flat, c);
       for (const fh of [fholes(), fholes({ stage: 'scribe' })]) {
-        const tp = fholeToolpaths(p, s, surface, seat(c), pc, fh.stage === 'eyes' ? eyeBit() : vBit(), c, fh, true);
+        const tp = fholeToolpaths(p, surface, seat(c), pc, fh.stage === 'eyes' ? eyeBit() : vBit(), c, fh, true);
         expect(tp.failures).toEqual([]);
         expect(tp.sheetOffset).toEqual(pocket.sheetOffset);
         expect(tp.stockOrigin).toEqual({ x: 0, y: 0 });
@@ -798,7 +809,7 @@ describe('the f-hole toolpaths', () => {
     for (const fh of [fholes(), fholes({ stage: 'scribe' })]) {
       const bit = fh.stage === 'eyes' ? eyeBit() : vBit();
       const t = TOOLS.find(t => t.number === DEFAULT_SETTINGS.tools[fh.stage])!;
-      const tp = fholeToolpaths(p, s, surface, seat(cradle()), pc, bit, cradle(), fh, true);
+      const tp = fholeToolpaths(p, surface, seat(cradle()), pc, bit, cradle(), fh, true);
       const job = gcodeJob(tp, t, t.feeds.soft!);
       expect(job.passes).toEqual([]);
       expect(job.safeZ).toBeGreaterThan(Math.max(...tp.surfaces.flatMap(run => run.pts.map(pt => pt.z))));

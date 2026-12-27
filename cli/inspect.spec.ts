@@ -1,7 +1,8 @@
 // @vitest-environment node
+import { setMirrored } from '../src/app/recipes/violin-family/violin-family-sides';
 import { describe, expect, it } from 'vitest';
 import { loadDesign } from './design';
-import { checkDesign, HeldChecks, inspectUnweighed, STAGES } from './inspect';
+import { checkDesign, HeldChecks, inspectDesign, inspectUnweighed, STAGES } from './inspect';
 
 const blank = () => loadDesign('blank').params;
 const read = (p: ReturnType<typeof blank>) => inspectUnweighed(p).readouts.positions;
@@ -64,6 +65,10 @@ describe('the failures held between commands', () => {
       for (const side of ['top', 'back'] as const) p.arching![side].long.type = p.arching![side].cross.type = 'spline';
     },
     broken: p => { p.corners!.U3R = 2; },
+    split: p => {
+      setMirrored(p, 'fHoles', false);
+      setMirrored(p, 'fHoleContours', false);
+    },
   };
 
   it('know every group of params their stage reads', () => {
@@ -76,9 +81,10 @@ describe('the failures held between commands', () => {
         for (const [group, value] of Object.entries(from)) {
           Object.defineProperty(watched, group, {
             enumerable: true,
-            // updateSolved reads every group, only to see which have moved
+            // updateSolved reads every group, only to see which have moved, and leftSide copies them all
             get: () => {
-              if (!new Error().stack!.split('\n')[2].includes('updateSolved')) seen.add(group);
+              let reader = new Error().stack!.split('\n')[2];
+              if (!reader.includes('updateSolved') && !(reader.includes('leftSide') && group !== 'left')) seen.add(group);
               return value;
             },
           });
@@ -89,6 +95,17 @@ describe('the failures held between commands', () => {
       }
     }
   }, 60000);
+
+  it('name the side of an f-hole that fails on the left alone', () => {
+    const p = blank();
+    setMirrored(p, 'fHoleContours', false);
+    p.left!.fHoleContours!.U2R = NaN;
+    const { stages, failures } = inspectDesign(p);
+    expect(stages['fHoleContours'].solves).toBe(false);
+    const own = failures.filter(f => f.stage === 'fHoleContours');
+    expect(own.length).toBeGreaterThan(0);
+    for (const f of own) expect(f.message).toMatch(/^On the left side: /);
+  });
 
   it('answer as a full solve does, through edits early and late, a break and its repair', () => {
     const held: HeldChecks = {};

@@ -1,5 +1,5 @@
-import { Pt, Circle, Line, Rectangle, Arc } from "../models/types";
-import { angleFromCenter, flipArcAboutY, flipPointAboutY, normalizeRadians, pointOnCircle, TURN } from "./math/simpleGeometry";
+import { Pt, Circle, Line, Rectangle, Arc, Side } from "../models/types";
+import { angleFromCenter, circleOnSide, flipArcAboutY, flipPointAboutY, normalizeRadians, pointOnCircle, ptOnSide, TURN } from "./math/simpleGeometry";
 import { arcPathData } from "./math/pathMath";
 import { SolveFailure } from "./validators";
 import { DASH, STROKE_WEIGHT } from "../theme/palettes";
@@ -677,17 +677,20 @@ export const renderPointHalo = (P: Pt, color: string, haloR = 3, opacity = .33) 
         .attr("opacity", opacity);
 }
 export const renderSolveFailures = (failures: SolveFailure[], color: string, mirrorY = false) => (g: any, ui: any) => {
+    renderSideSolveFailures(failures, 'right', color)(g, ui);
+    if (mirrorY) renderSideSolveFailures(failures, 'left', color)(g, ui);
+}
+
+export const renderSideSolveFailures = (failures: SolveFailure[], side: Side, color: string) => (g: any, ui: any) => {
     for (let failure of failures) {
         for (let circle of failure.circles) {
-            renderCircle(circle, color, mirrorY, DASH.hidden)(g, ui);
+            renderCircle(circleOnSide(circle, side), color, false, DASH.hidden)(g, ui);
         }
         for (let [a, b] of failure.segments) {
-            renderDashedLine(a, b, color, DASH.hidden, 2, 1)(g, ui);
-            if (mirrorY) renderDashedLine({ x: -a.x, y: a.y }, { x: -b.x, y: b.y }, color, DASH.hidden, 2, 1)(g, ui);
+            renderDashedLine(ptOnSide(a, side), ptOnSide(b, side), color, DASH.hidden, 2, 1)(g, ui);
         }
         for (let point of failure.points ?? []) {
-            renderCrosshair(point, color, 4)(g, ui);
-            if (mirrorY) renderCrosshair({ x: -point.x, y: point.y }, color, 4)(g, ui);
+            renderCrosshair(ptOnSide(point, side), color, 4)(g, ui);
         }
     }
 }

@@ -184,8 +184,8 @@ export interface FlutingSolve {
 export type FholeArcKey = 'U1' | 'U2' | 'U21' | 'U3' | 'L1' | 'L2' | 'L21' | 'L3' | 'S1' | 'S2' | 'S3' | 'S4';
 export type FholeFailure = SolveFailure<FholeArcKey>;
 
-// one f-hole's arcs on the treble side, the two tips its cuts place, and its outline as one closed
-// path; renders mirror them. An arc whose section failed is null, and so is the path
+// one f-hole's arcs, drawn on the treble side whichever side it is for, the two tips its cuts place,
+// and its outline as one closed path; the bass hole's are flipped as they are drawn. An arc whose section failed is null, and so is the path
 export interface FholeContoursSolve {
   U1: Arc | null;
   U2: Arc | null;

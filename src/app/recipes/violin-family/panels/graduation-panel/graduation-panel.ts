@@ -23,6 +23,7 @@ import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { PLATE_LAYOUT_GAP, definePurflingPath, solveOffsetArcs, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
+import { leftSide } from '../../violin-family-sides';
 import { renderFholePlate } from '../fhole-placement-panel/fhole-placement-panel';
 import { solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { defineChannelLoop } from '../fluting-panel/fluting-panel';
@@ -1056,12 +1057,12 @@ export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
     let xs = loop.map(q => q.x), ys = loop.map(q => q.y);
     s.ground = { loop, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
   }
-  // the holes are the contours panel's, read for the field and the map; the bass hole is the
-  // treble's mirror, so the two are sampled alike
-  let contours = p.fHoleContours ? solveFholeContours(p) : null;
-  if (contours?.path) {
-    let treble = samplePathToPolyline(contours.path, 0.5, true);
-    s.holes = [treble, treble.map(q => new Pt(-q.x, q.y))];
+  // the holes are the contours panel's, read for the field and the map; the bass hole is sampled
+  // before it is flipped, so a mirrored pair is sampled alike. One that doesn't close leaves both out
+  let treble = solveFholeContours(p)?.path;
+  let bass = solveFholeContours(leftSide(p))?.path;
+  if (treble && bass) {
+    s.holes = [samplePathToPolyline(treble, 0.5, true), samplePathToPolyline(bass, 0.5, true).map(q => new Pt(-q.x, q.y))];
   }
   return s;
 }

@@ -1,6 +1,6 @@
-@let f = params.fHoles!;
+@let f = sideFields;
 
-<app-side-picker [(side)]="side" />
+<app-side-picker [side]="sideMode" (sideChange)="pickSide($event)" />
 
 <section class="ui-group">
     <div class="ui-group-title">Upper Eye</div>
@@ -24,7 +24,7 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Upper eye position"
                 [style.borderColor]="pal.ink(1).faint(5)" title="Arrow keys move the eye from either box">
-                <input type="number" class="basic-input" step="1" min="0" data-xy="x" aria-label="Upper eye X"
+                <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Upper eye X"
                     [(ngModel)]="f.UEye.x" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Upper eye Y"
                     [(ngModel)]="f.UEye.y" (input)="recordEditAndRedraw()" />
@@ -84,7 +84,7 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Stem centre position"
                 [style.borderColor]="pal.ink(2).faint(5)" title="Arrow keys move the stem from either box">
-                <input type="number" class="basic-input" step="1" min="0" data-xy="x" aria-label="Stem centre X"
+                <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Stem centre X"
                     [(ngModel)]="f.stem.center.x" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Stem centre Y"
                     [(ngModel)]="f.stem.center.y" (input)="recordEditAndRedraw()" />
@@ -118,7 +118,7 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Lower eye position"
                 [style.borderColor]="pal.ink(0).faint(5)" title="Arrow keys move the eye from either box">
-                <input type="number" class="basic-input" step="1" min="0" data-xy="x" aria-label="Lower eye X"
+                <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Lower eye X"
                     [(ngModel)]="f.LEye.x" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Lower eye Y"
                     [(ngModel)]="f.LEye.y" (input)="recordEditAndRedraw()" />

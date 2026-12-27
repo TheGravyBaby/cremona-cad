@@ -14,6 +14,7 @@ import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
 import { BassBarFace, BassBarSolve, LongArchingSolve, PlateSurface, ThicknessField } from '../../violin-family-solves';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
+import { leftSide } from '../../violin-family-sides';
 import { renderFholes, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { flattenPath } from '../../../../helpers/math/pathVibes';
 import { calcSideViewOffsetX, renderPlateSideProfile, solveLongArching } from '../long-arching-panel/long-arching-panel';
@@ -70,7 +71,7 @@ export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
     p.bassBar = {
       length: Math.round(h * SEED_LENGTH_SHARE),
       width: Math.round(2 * h * SEED_WIDTH_SHARE) / 2,
-      xOffset: -p.fHoles.UEye.x / 2,
+      xOffset: -leftSide(p).fHoles!.UEye.x / 2,
       angle: 90,
       points: [
         { t: 50, h: Math.round(2 * h * SEED_MIDDLE_SHARE) / 2, mirror: false },
@@ -301,15 +302,16 @@ export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false
 // first. Until the contours draw, the upper eyes stand in for the holes
 export function calcFholeClearances(p: ViolinFamilyParams): { at: Pt; clearance: number }[] {
   if (!p.fHoles || !p.bassBar) return [];
-  let { UEye } = p.fHoles;
   let bb = p.bassBar;
   let along = vecAtAngle(bb.angle * TURN.degree);
   let midpoint = { x: bb.xOffset, y: p.body.height / 2 };
-  let outline = solveFholeContours(p)?.path;
-  let traced = outline ? flattenPath(outline, FHOLE_STEP).flat() : [];
   // toward the treble side, square to the bar
   let normal = { x: Math.abs(along.y), y: -along.x * Math.sign(along.y) };
   return [-1, 1].map(side => {
+    let q = side < 0 ? leftSide(p) : p;
+    let { UEye } = q.fHoles!;
+    let outline = solveFholeContours(q)?.path;
+    let traced = outline ? flattenPath(outline, FHOLE_STEP).flat() : [];
     let eye = new Pt(side * (UEye.x - normal.x * UEye.r), UEye.y - side * normal.y * UEye.r);
     let beside = traced
       .map(q => new Pt(side * q.x, q.y))

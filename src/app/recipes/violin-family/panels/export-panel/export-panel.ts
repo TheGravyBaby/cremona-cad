@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { EXPORT_DESCRIPTIONS } from '../../../../docs/export-descriptions';
 import {
-  angleFromCenter, angleWithinSweep, dist, normalizeRadians, pointAtDistanceToward, pointOnCircle, signedArcSweep, TURN,
+  angleFromCenter, angleWithinSweep, dist, flipPointAboutY, normalizeRadians, pointAtDistanceToward, pointOnCircle, signedArcSweep, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import {
   applyMatrix, arcPathData, combinePathStrings, Matrix2D, parseSvgTransform, pathFromArc, pathFromCircle, pathFromLine, pathFromPolygon, pathFromPolyline,
@@ -27,6 +27,7 @@ import {
   ViolinFamilyParams,
   ViolinFamilyToggleKey,
 } from '../../violin-family-types';
+import { leftSide } from '../../violin-family-sides';
 import { PanelComponentBase } from '../panel-component-base';
 import {
   NeckSolve,
@@ -40,7 +41,7 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { calcStemEdgePoints, stemEdgeAt } from '../fhole-placement-panel/fhole-placement-panel';
 import { definePurflingPath, solvedPlateContour, solvePurflingArcs } from '../plate-contour-panel/plate-contour-panel';
 import { buildMiss, reportFailures } from '../../../../helpers/validators';
-import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { defineFholePath, defineFholePaths, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   archZAt, calcRibLine, calcTopPlatePlacement, channelCenterlineZAt, defineBodySideProfile, longArchHeightAt, placeOnTopPlate, solveLongArching,
 } from '../long-arching-panel/long-arching-panel';
@@ -121,6 +122,8 @@ export const EXPORT_GROUPS: ReadonlyArray<{ label: string; rows: ReadonlyArray<{
 ];
 
 const FHOLE_TEMPLATE_MARGIN = 10;
+// between the two where the holes differ
+const FHOLE_TEMPLATE_GAP = 10;
 // a curve a template is cut to keeps within a fiftieth of a millimetre of the hole or arch it's
 // drawn from, as the arch sections do
 const TEMPLATE_TOLERANCE = 0.02;
@@ -285,7 +288,7 @@ export function exportReady(p: ViolinFamilyParams): Set<ExportReady> {
   let pc = solvedPlateContour(p);
   if (pc?.top) ready.add('topPlate');
   if (pc?.back) ready.add('backPlate');
-  if (p.fHoleContours && solveFholeContours(p)?.path) {
+  if (fholes(p).length) {
     ready.add('fholeTemplate');
     // fholeTemplateNoEyes still builds through exportSheet but isn't offered, so it is in no
     // preview or bulk export; add it here to bring it back
@@ -341,8 +344,8 @@ export function exportSheet(p: ViolinFamilyParams, type: ExportType): ExportShee
     case 'fholeTemplate':
     case 'fholeTemplateNoEyes':
     case 'fholeTemplateArched': {
-      let t = fholeTemplate(p, type !== 'fholeTemplateNoEyes', type === 'fholeTemplateArched');
-      return t && sheet([black(t.blank), cutFirst(t.hole)], type === 'fholeTemplateArched' ? [{ text: 'Arched', x: t.labelPos.x, y: t.labelPos.y, fontSize: TEMPLATE_LABEL_SIZE }] : []);
+      let templates = fholeTemplates(p, type !== 'fholeTemplateNoEyes', type === 'fholeTemplateArched');
+      return templates && sheet(templates.flatMap(t => [black(t.blank), cutFirst(t.hole)]), templates.flatMap(t => t.labels));
     }
     case 'crossArchTemplates':
     case 'longArchTemplates': {
@@ -401,10 +404,10 @@ function ribOutline(p: ViolinFamilyParams): string | null {
   return rib && definePurflingPath(p, rib, 0);
 }
 
-// the two holes cut into the top plate, each its own path so either can be picked alone; empty until the contours close
+// the two holes cut into the top plate, each its own path so either can be picked alone; empty until both close
 function fholes(p: ViolinFamilyParams): string[] {
-  let s = p.fHoleContours ? solveFholeContours(p) : null;
-  return s?.path ? [s.path, defineFholePath(p, s, true)!] : [];
+  let { right, left } = defineFholePaths(p);
+  return right && left ? [right, left] : [];
 }
 
 // the single-hole cutting template, moved off the plate's real coordinates onto its own sheet: the
@@ -415,27 +418,42 @@ function fholes(p: ViolinFamilyParams): string[] {
 // along a spine up the hole's middle, so a card bent across the plate there traces the hole drawn.
 // The arched one is labelled in the blank's bottom right corner, so it can be told from the flat
 // one once cut out.
+// Where the two holes differ each has its own, side by side as they stand on the plate and labelled in
+// the bottom left corner; a mirrored pair is one template, turned over for the bass side.
 // With renderEyes off the eyes close with a short arc, for hand-cut eyes: not offered at present
 // (see exportReady), kept for if the template comes back
-function fholeTemplate(p: ViolinFamilyParams, renderEyes: boolean, arched = false): { blank: string; hole: string; labelPos: Pt } | null {
-  let s = p.fHoleContours ? solveFholeContours(p) : null;
-  let raw = s?.path ? defineFholePath(p, s, false, renderEyes) : null;
-  if (!raw) return null;
-  if (arched) {
-    let surface = p.arching ? solvedCrossArching(p)?.top : null;
-    if (!surface) return null;
-    let flat = pathsBounds([raw]);
-    let spine = new Pt((flat.minX + flat.maxX) / 2, (flat.minY + flat.maxY) / 2);
-    raw = warpPath(raw, buildSurfaceDevelopment(plateZAt(surface), flat, spine), TEMPLATE_TOLERANCE);
+function fholeTemplates(p: ViolinFamilyParams, renderEyes: boolean, arched = false): { blank: string; hole: string; labels: SvgTextExport[] }[] | null {
+  let left = leftSide(p);
+  let surface = arched && p.arching ? solvedCrossArching(p)?.top : null;
+  if (arched && !surface) return null;
+  let cards: { raw: string; b: ReturnType<typeof pathsBounds>; width: number; label: string }[] = [];
+  for (let [q, flip, label] of left === p ? [[p, false, ''] as const] : [[left, true, 'Left'] as const, [p, false, 'Right'] as const]) {
+    let s = solveFholeContours(q);
+    let raw = s?.path ? defineFholePath(q, s, flip, renderEyes) : null;
+    if (!raw) return null;
+    if (surface) {
+      let flat = pathsBounds([raw]);
+      let spine = new Pt((flat.minX + flat.maxX) / 2, (flat.minY + flat.maxY) / 2);
+      raw = warpPath(raw, buildSurfaceDevelopment(plateZAt(surface), flat, spine), TEMPLATE_TOLERANCE);
+    }
+    let b = pathsBounds([raw]);
+    cards.push({ raw, b, width: Math.ceil(b.width + 2 * FHOLE_TEMPLATE_MARGIN), label });
   }
-  let b = pathsBounds([raw]);
-  let width = Math.ceil(b.width + 2 * FHOLE_TEMPLATE_MARGIN);
-  let height = Math.ceil(b.height + 2 * FHOLE_TEMPLATE_MARGIN);
-  return {
-    blank: pathFromRect(new Rectangle(new Pt(-width / 2, 0), new Pt(width / 2, height))),
-    hole: translatePath(raw, -(b.minX + b.maxX) / 2, (height - b.height) / 2 - b.minY),
-    labelPos: new Pt(width / 2 - FHOLE_LABEL_INSET, (height - b.height) / 4),
-  };
+  let x = -(cards.reduce((sum, card) => sum + card.width, 0) + FHOLE_TEMPLATE_GAP * (cards.length - 1)) / 2;
+  return cards.map(({ raw, b, width, label }) => {
+    let height = Math.ceil(b.height + 2 * FHOLE_TEMPLATE_MARGIN);
+    let from = x, to = x + width;
+    x = to + FHOLE_TEMPLATE_GAP;
+    let labels: SvgTextExport[] = [];
+    let labelY = (height - b.height) / 4;
+    if (arched) labels.push({ text: 'Arched', x: to - FHOLE_LABEL_INSET, y: labelY, fontSize: TEMPLATE_LABEL_SIZE });
+    if (label) labels.push({ text: label, x: from + FHOLE_LABEL_INSET, y: labelY, fontSize: TEMPLATE_LABEL_SIZE });
+    return {
+      blank: pathFromRect(new Rectangle(new Pt(from, 0), new Pt(to, height))),
+      hole: translatePath(raw, (from + to) / 2 - (b.minX + b.maxX) / 2, (height - b.height) / 2 - b.minY),
+      labels,
+    };
+  });
 }
 
 // the neck set against the arch, whole, or null
@@ -566,6 +584,12 @@ export function buildSchematic(p: ViolinFamilyParams, heading: SheetHeading): Pa
 // to `places`. Null while any is missing
 function formatValues(values: (number | null | undefined)[], between = ' / ', after = '', places = 2): string | null {
   return values.every(v => typeof v === 'number' && Number.isFinite(v)) ? values.map(v => formatMm(v!, places)).join(between) + after : null;
+}
+
+// a measure of both f-holes: one figure where they print alike, else each marked with its side
+function formatSides(left: number, right: number, places = 2): string | null {
+  let l = formatValues([left], '', '', places), r = formatValues([right], '', '', places);
+  return l === null || r === null || l === r ? r : `L ${l} / R ${r}`;
 }
 
 // a row with nothing to say is left out
@@ -779,35 +803,42 @@ function buildArchingPage(p: ViolinFamilyParams): SheetPageSpec | null {
 
 // both holes in place on the top, boxed, the plate's edge and purfling running through the box
 function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
-  let s = p.fHoleContours ? solveFholeContours(p) : null;
-  if (!s?.path || !s.UTip || !s.LTip) return null;
-  let f = p.fHoles!;
+  let left = leftSide(p);
+  let s = solveFholeContours(p), bassS = solveFholeContours(left);
+  let [treble, bass] = fholes(p);
+  if (!treble || !bass || !s?.UTip || !s.LTip || !bassS?.UTip || !bassS.LTip) return null;
   let pc = solvedPlateContour(p);
-  let { UEye, LEye, stem } = f;
-  let bass = defineFholePath(p, s, true)!;
-  let b = pathsBounds([s.path]);
+  let { UEye, LEye, stem } = p.fHoles!;
+  let own = left.fHoles!;
+  let b = pathsBounds([treble]), bassB = pathsBounds([bass]);
   let pad = 0.14 * b.height;
-  let box = pathFromRect(new Rectangle(new Pt(-b.maxX - 2 * pad, b.minY - pad), new Pt(b.maxX + 2 * pad, b.maxY + pad)));
+  let half = Math.max(b.maxX, -bassB.minX) + 2 * pad;
+  let bottom = Math.min(b.minY, bassB.minY) - pad, top = Math.max(b.maxY, bassB.maxY) + pad;
+  let box = pathFromRect(new Rectangle(new Pt(-half, bottom), new Pt(half, top)));
   let edges = calcStemEdgePoints(stem);
   let notch = stemEdgeAt(stem, edges.inner, stem.center.y);
+  let bassNotch = flipPointAboutY(stemEdgeAt(own.stem, calcStemEdgePoints(own.stem).inner, own.stem.center.y));
 
   let strokes: SheetStroke[] = [
     { d: box, ink: 'note', weight: 'heavy' },
-    { d: s.path },
+    { d: treble },
     { d: bass },
-    { d: pathFromLine(new Pt(0, b.minY - pad), new Pt(0, b.maxY + pad)), ink: 'note', dashed: true },
-    { d: pathFromLine(new Pt(-notch.x, notch.y), notch), ink: 'note', dashed: true },
+    { d: pathFromLine(new Pt(0, bottom), new Pt(0, top)), ink: 'note', dashed: true },
+    // one line across while the notches stand level, else a line from each to the joint
+    ...(bassNotch.y === notch.y ? [[bassNotch, notch]] : [[bassNotch, new Pt(0, bassNotch.y)], [new Pt(0, notch.y), notch]])
+      .map(([from, to]): SheetStroke => ({ d: pathFromLine(from, to), ink: 'note', dashed: true })),
   ];
   if (pc?.top) strokes.push({ d: occludePath(pc.top, box).hidden });
   for (let d of [pc?.purfling, pc?.outerPurfling]) if (d) strokes.push({ d: occludePath(d, box).hidden, weight: 'light' });
 
   // the two measures that run aslant, eye to eye and wing point to wing point, are drawn on the
   // bass hole and read off beside it, where their figures don't lie along the hole's own edge
-  let bassUEye = new Pt(-UEye.x, UEye.y), bassLEye = new Pt(-LEye.x, LEye.y);
-  let bassUTip = new Pt(-s.UTip.x, s.UTip.y), bassLTip = new Pt(-s.LTip.x, s.LTip.y);
+  let bassUEye = flipPointAboutY(own.UEye), bassLEye = flipPointAboutY(own.LEye);
+  let bassUTip = flipPointAboutY(bassS.UTip), bassLTip = flipPointAboutY(bassS.LTip);
   let marks: SheetMark[] = [
-    { kind: 'dimension', from: new Pt(-(UEye.x - UEye.r), UEye.y), to: new Pt(UEye.x - UEye.r, UEye.y), textAt: 0.62 },
-    { kind: 'dimension', from: new Pt(-(LEye.x - LEye.r), LEye.y), to: new Pt(LEye.x - LEye.r, LEye.y), textAt: 0.62 },
+    // between the eyes is measured level, at the treble eye's height
+    { kind: 'dimension', from: new Pt(-(own.UEye.x - own.UEye.r), UEye.y), to: new Pt(UEye.x - UEye.r, UEye.y), textAt: 0.62 },
+    { kind: 'dimension', from: new Pt(-(own.LEye.x - own.LEye.r), LEye.y), to: new Pt(LEye.x - LEye.r, LEye.y), textAt: 0.62 },
     { kind: 'dimension', from: new Pt(UEye.x - UEye.r, UEye.y), to: new Pt(UEye.x + UEye.r, UEye.y), through: new Pt(0, UEye.y - UEye.r), offset: -6.5 },
     { kind: 'dimension', from: new Pt(LEye.x - LEye.r, LEye.y), to: new Pt(LEye.x + LEye.r, LEye.y), through: new Pt(0, LEye.y + LEye.r), offset: 3 },
     { kind: 'dimension', from: edges.inner, to: edges.outer, text: formatMm(stem.width, 2) },
@@ -815,22 +846,25 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
     { kind: 'callout', at: pointAtDistanceToward(bassUEye, bassLEye, 0.3 * dist(bassUEye, bassLEye)), dx: 16, dy: 4, text: formatMm(dist(bassUEye, bassLEye)) },
     { kind: 'dimension', from: bassUTip, to: bassLTip, text: '' },
     { kind: 'callout', at: pointAtDistanceToward(bassUTip, bassLTip, 0.62 * dist(bassUTip, bassLTip)), dx: 18, dy: -5, text: formatMm(dist(bassUTip, bassLTip)) },
-    { kind: 'dimension', from: new Pt(-b.maxX, b.minY), to: new Pt(-b.maxX, b.maxY), offset: 5 },
+    { kind: 'dimension', from: new Pt(bassB.minX, bassB.minY), to: new Pt(bassB.minX, bassB.maxY), offset: 5 },
   ];
 
+  let height = p.body.height;
   let lengths = buildRows([
-    ['Stop, upper edge to notches', formatValues([p.body.height - stem.center.y])],
-    ['Length', formatValues([b.height], '', '', 1)],
-    ['Between upper eyes', formatValues([2 * (UEye.x - UEye.r)])],
-    ['Between lower eyes', formatValues([2 * (LEye.x - LEye.r)])],
-    ['Upper eye to lower eye', formatValues([dist(UEye, LEye)], '', '', 1)],
+    ['Stop, upper edge to notches', formatSides(height - own.stem.center.y, height - stem.center.y)],
+    ['Length', formatSides(bassB.height, b.height, 1)],
+    ['Between upper eyes', formatValues([own.UEye.x - own.UEye.r + UEye.x - UEye.r])],
+    ['Between lower eyes', formatValues([own.LEye.x - own.LEye.r + LEye.x - LEye.r])],
+    ['Upper eye to lower eye', formatSides(dist(own.UEye, own.LEye), dist(UEye, LEye), 1)],
   ]);
   let widths = buildRows([
-    ['Upper eye diameter', formatValues([2 * UEye.r])],
-    ['Lower eye diameter', formatValues([2 * LEye.r])],
-    ['Eye centres from joint, upper / lower', formatValues([UEye.x, LEye.x])],
-    ['Stem width', formatValues([stem.width])],
-    ['Between wing points', formatValues([dist(s.UTip, s.LTip)], '', '', 1)],
+    ['Upper eye diameter', formatSides(2 * own.UEye.r, 2 * UEye.r)],
+    ['Lower eye diameter', formatSides(2 * own.LEye.r, 2 * LEye.r)],
+    ...(own.UEye.x === UEye.x && own.LEye.x === LEye.x
+      ? [['Eye centres from joint, upper / lower', formatValues([UEye.x, LEye.x])] as [string, string | null]]
+      : [['Upper eye centre from joint', formatSides(own.UEye.x, UEye.x)], ['Lower eye centre from joint', formatSides(own.LEye.x, LEye.x)]] as [string, string | null][]),
+    ['Stem width', formatSides(own.stem.width, stem.width)],
+    ['Between wing points', formatSides(dist(bassS.UTip, bassS.LTip), dist(s.UTip, s.LTip), 1)],
   ]);
   return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view: { strokes, marks }, h: SCHEMATIC_AREA.height - TABLE_ROOM }, { tables: [lengths, widths], w: BODY_TABLE_WIDTH }] }] };
 }

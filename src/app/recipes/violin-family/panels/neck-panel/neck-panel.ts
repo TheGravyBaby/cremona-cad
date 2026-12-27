@@ -20,7 +20,7 @@ import { PanelComponentBase } from '../panel-component-base';
 import { NeckSolve, PlateContourSolve, ScrollSolve } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
 import { PLATE_LAYOUT_GAP, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { defineFholePaths } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   placeOnTopPlate, renderBodySideProfile, ribHeightAt, calcSideViewOffsetX, solveLongArching, calcTopPlatePlacement,
 } from '../long-arching-panel/long-arching-panel';
@@ -256,10 +256,9 @@ const renderNeckFrontView = (p: ViolinFamilyParams, n: NeckSolve, pc: PlateConto
   if (!n.neckTop) return;
   let nk = p.neck!;
   let neck = defineNeckInPlan(p, n);
-  let holes = p.fHoleContours ? solveFholeContours(p)! : null;
-  let fHoles = holes?.path ? [holes.path, defineFholePath(p, holes, true)!] : [];
+  let holes = defineFholePaths(p);
   if (pc.top) renderPath(occludePath(pc.top, neck).visible, pal.neutral, STROKE_WEIGHT.trace)(g, ui);
-  for (let d of [pc.purfling, pc.outerPurfling, ...fHoles]) if (d) renderPath(occludePath(d, neck).visible, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  for (let d of [pc.purfling, pc.outerPurfling, holes.right, holes.left]) if (d) renderPath(occludePath(d, neck).visible, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
   renderPath(neck, pal.neutral, STROKE_WEIGHT.section)(g, ui);
 
   let dx = -p.body.width * PLATE_LAYOUT_GAP;

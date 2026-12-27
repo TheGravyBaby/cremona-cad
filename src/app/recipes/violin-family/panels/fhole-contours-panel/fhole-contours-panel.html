@@ -1,4 +1,6 @@
-@let k = params.fHoleContours!;
+@let k = sideFields;
+
+<app-side-picker [side]="sideMode" (sideChange)="pickSide($event)" />
 
 <section class="ui-group">
     <div class="ui-group-title">Upper</div>

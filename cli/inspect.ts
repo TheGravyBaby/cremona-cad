@@ -13,7 +13,9 @@ import { solvedPlateContour } from '../src/app/recipes/violin-family/panels/plat
 import { solvedFluting } from '../src/app/recipes/violin-family/panels/fluting-panel/fluting-panel';
 import { solveLongArching } from '../src/app/recipes/violin-family/panels/long-arching-panel/long-arching-panel';
 import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
-import { solveFholeContours } from '../src/app/recipes/violin-family/panels/fhole-contours-panel/fhole-contours-panel';
+import { onLeft } from './messages';
+import { leftSide } from '../src/app/recipes/violin-family/violin-family-sides';
+import { defineFholePaths, solveFholeContours } from '../src/app/recipes/violin-family/panels/fhole-contours-panel/fhole-contours-panel';
 import { solveNeck } from '../src/app/recipes/violin-family/panels/neck-panel/neck-panel';
 import { solveScroll } from '../src/app/recipes/violin-family/panels/pegbox-panel/pegbox-panel';
 import { solveScrollWidths } from '../src/app/recipes/violin-family/panels/scroll-widths-panel/scroll-widths-panel';
@@ -32,7 +34,7 @@ const PLATE: ParamGroup[] = [...CORNERS, 'plateContour'];
 const FLUTING: ParamGroup[] = [...PLATE, 'fluting'];
 const ARCHING: ParamGroup[] = [...FLUTING, 'arching'];
 const NECK: ParamGroup[] = [...ARCHING, 'neck'];
-const HOLES: ParamGroup[] = ['fHoles', 'fHoleContours'];
+const HOLES: ParamGroup[] = ['fHoles', 'fHoleContours', 'left'];
 
 // stage, the params it needs, its solver, and every group of params that solver reads, its own and
 // the earlier stages'; in bench order. inspect.spec.ts watches the solvers read, and fails where one
@@ -45,7 +47,7 @@ export const STAGES: [stage: string, key: ParamGroup, solve: (p: ViolinFamilyPar
   ['fluting', 'fluting', solvedFluting, FLUTING],
   ['longArching', 'arching', solveLongArching, ARCHING],
   ['crossArching', 'arching', solvedCrossArching, ARCHING],
-  ['fHoleContours', 'fHoleContours', solveFholeContours, HOLES],
+  ['fHoleContours', 'fHoleContours', solveBothFholes, HOLES],
   ['neck', 'neck', solveNeck, NECK],
   ['scroll', 'scroll', solveScroll, [...NECK, 'scroll']],
   ['scrollWidths', 'scroll', solveScrollWidths, [...NECK, 'scroll']],
@@ -53,6 +55,15 @@ export const STAGES: [stage: string, key: ParamGroup, solve: (p: ViolinFamilyPar
   ['graduation', 'graduation', solvedGraduation, [...PLATE, ...HOLES, 'mould', 'graduation']],
   ['bassBar', 'bassBar', solveBassBar, [...ARCHING, ...HOLES, 'mould', 'graduation', 'bassBar']],
 ];
+
+// the two holes as one stage, a failure of the left's own marked as the left's
+function solveBothFholes(p: ViolinFamilyParams): StageSolve {
+  let right = solveFholeContours(p);
+  let left = leftSide(p);
+  if (!right || left === p) return right;
+  let own = solveFholeContours(left)!.failures.map(f => ({ ...f, message: onLeft(f.message) }));
+  return { failures: [...right.failures, ...own] };
+}
 
 // the failures each stage was found to have, by the stage and a hash of all it reads, so a stage no
 // change has reached is not solved again. `readouts` stands beside them, held once they have read
@@ -128,7 +139,8 @@ function calcPositions(p: ViolinFamilyParams, bar: BassBarSolve | null) {
   let post = setup?.soundPost;
   let atBridge = bar && trebleFoot ? bassBarAt(p, trebleFoot.y) : null;
   // off the eyes alone the clearance would flatter a hole that doesn't draw
-  let [bass, treble] = bar && solveFholeContours(p)?.path ? calcFholeClearances(p) : [];
+  let holes = defineFholePaths(p);
+  let [bass, treble] = bar && holes.left && holes.right ? calcFholeClearances(p) : [];
   return {
     bridge: trebleFoot ? { y: round(trebleFoot.y), bassEdge: round(-trebleFoot.x), trebleEdge: round(trebleFoot.x) } : null,
     soundPost: post ? { x: round(post.x), y: round(post.y), diameter: round(2 * post.r) } : null,

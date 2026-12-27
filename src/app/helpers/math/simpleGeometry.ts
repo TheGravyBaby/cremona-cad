@@ -1,4 +1,4 @@
-import { Pt, Pt3D, Circle, Line, Rectangle, Arc, arcFromCircle, Vec2, Vec3 } from "../../models/types";
+import { Pt, Pt3D, Circle, Line, Rectangle, Arc, arcFromCircle, Side, Vec2, Vec3 } from "../../models/types";
 
 export const TURN = {
   degree: Math.PI / 180,
@@ -565,4 +565,20 @@ export function offsetRectangle(rect: Rectangle, offset: number): Rectangle {
     throw new Error('Offset cannot be so negative that it produces a rectangle with non-positive width or height.');
   }
   return new Rectangle(new Pt(x0, y0), new Pt(x1, y1));
+}
+
+// ===== Sides =====
+
+// a shape given on the right, where it stands on `side`: itself, or its mirror across the y axis
+
+export function ptOnSide(point: Pt, side: Side): Pt {
+  return side === 'left' ? flipPointAboutY(point) : point;
+}
+
+export function circleOnSide(circle: Circle, side: Side): Circle {
+  return side === 'left' ? flipCircleAboutY(circle) : circle;
+}
+
+export function arcOnSide(arc: Arc, side: Side): Arc {
+  return side === 'left' ? flipArcAboutY(arc) : arc;
 }

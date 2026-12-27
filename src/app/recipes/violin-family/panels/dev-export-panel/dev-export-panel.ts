@@ -1,7 +1,7 @@
 import { Component, inject, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { buildGcode, downloadGcodeFile } from '../../../../helpers/gcodeExporter';
-import { angleFromCenter, angleWithinSweep, closestPointOnSegment, dist, flipPointAboutY, normalizeRadians, pointInPolygon, pointOnCircle, signedPolygonArea, TURN } from '../../../../helpers/math/simpleGeometry';
+import { angleFromCenter, angleWithinSweep, closestPointOnSegment, dist, flipCircleAboutY, flipPointAboutY, normalizeRadians, pointInPolygon, pointOnCircle, signedPolygonArea, TURN } from '../../../../helpers/math/simpleGeometry';
 import { Matrix2D, pathFromCircle, pathFromPolyline, pathsBounds, samplePathToPolyline, transformPath } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed, polylineCumulativeLengths, simplifyPolyline3D } from '../../../../helpers/math/vibeMath';
 import { erodePolygon, flattenPath, offsetPath, unifyConnectedSvgPathGroups } from '../../../../helpers/math/pathVibes';
@@ -16,7 +16,7 @@ import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyVie
 import { PanelComponentBase } from '../panel-component-base';
 import { Bit, CRADLE, CradleSettings, CradleSpec, DEFAULT_SETTINGS, DevExportSettings, EXPORTS, FHOLE, FholeSettings, Feeds, FINGERBOARD, FingerboardSettings, MACHINE, MOULD_TABS, PLATE_TABS, PlateSettings, PREVIEW_GRID, readSettings, SCROLL, ScrollSettings, Stage, STAGE_SHAPE, StageKey, stageOf, STOCK_OF, StockSettings, SURFACE, Tool, toolFor, TOOLS, ToolShape, Wood, writeSettings } from './dev-export-shop';
 import { Bounds, boundsOf, centreInSheet, climbingLoop, emptyToolpaths, evenStations, fail, gcodeJob, jobNotes, placeInSheet, serpentine, SHEET_MARGIN, tabsAlong, terrainGrid, tipHeights, Toolpaths, withTabs } from './dev-export-toolpaths';
-import { FholeContoursSolve, MouldRelief, MouldSolve, NeckSolve, PlateContourSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve } from '../../violin-family-solves';
+import { MouldRelief, MouldSolve, NeckSolve, PlateContourSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve } from '../../violin-family-solves';
 import { buildSurfaceContours, calcContourSampleSteps, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
 import { BACK_ARCH_INK, CHANNEL_INK, TOP_ARCH_INK } from '../long-arching-panel/long-arching-panel';
 import { MOULD_EXPORT_STEP, renderMould, solveMould } from '../mould-panel/mould-panel';
@@ -25,7 +25,8 @@ import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { error } from '../../../../shared/message-emitter';
 import { bitCantFollow, drawFirst, drawingOffBoard, emptyLayer, eyeOverLip, fenceCoversProfile, holeForOtherBit, needsAboveZero, needsZeroOrMore, nestedShapes, noFeeds, noInlayLayer, noMarks, openLines, outOfRange, tooLarge, tooSmall, tooThinBy, wrongBit } from '../../../../docs/messages';
-import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { leftSide } from '../../violin-family-sides';
+import { defineFholePaths } from '../fhole-contours-panel/fhole-contours-panel';
 import { calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
@@ -263,10 +264,10 @@ export function planExport(p: ViolinFamilyParams, settings: DevExportSettings, b
       let arching = solvedCrossArching(p);
       let surface = arching?.top, seat = arching?.[c.plate];
       let pc = solvedPlateContour(p);
-      let s = p.fHoleContours ? solveFholeContours(p) : null;
-      if (!surface || !seat || !pc || !s?.path) return null;
-      let toolpaths = fholeToolpaths(p, s, surface, seat, pc, bit, c, settings.fholes, fine);
-      return { toolpaths, layers: [renderOutline(surface, pal), renderHole(pc, c.plate, pal), renderLines([s.path, defineFholePath(p, s, true)], pal), renderToolpaths(toolpaths, pal), renderSheet(toolpaths, c, pal)] };
+      let { right, left } = defineFholePaths(p);
+      if (!surface || !seat || !pc || !right || !left) return null;
+      let toolpaths = fholeToolpaths(p, surface, seat, pc, bit, c, settings.fholes, fine);
+      return { toolpaths, layers: [renderOutline(surface, pal), renderHole(pc, c.plate, pal), renderLines([right, left], pal), renderToolpaths(toolpaths, pal), renderSheet(toolpaths, c, pal)] };
     }
     case 'scroll': {
       let n = solveNeck(p), s = solveScroll(p);
@@ -721,7 +722,7 @@ export function purflingToolpaths(p: ViolinFamilyParams, surface: PlateSurface, 
 // the slab. The plate sits where the cradle put it: centred by the outline the cradle was cut to
 export const GRADUATED_PLATE = 'EXPECTS THE GRADUATED TOP, FACE UP IN ITS CRADLE.';
 
-export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, surface: PlateSurface, seat: PlateSurface, pc: PlateContourSolve, bit: Bit, g: CradleSettings, fh: FholeSettings, fine = false, cradle: CradleSpec = CRADLE): Toolpaths {
+export function fholeToolpaths(p: ViolinFamilyParams, surface: PlateSurface, seat: PlateSurface, pc: PlateContourSolve, bit: Bit, g: CradleSettings, fh: FholeSettings, fine = false, cradle: CradleSpec = CRADLE): Toolpaths {
   let lipZ = -cradle.wall;
   let edge = p.arching!.top.thickness;
   let crown = lipZ + edge + p.arching!.top.long.height;
@@ -735,8 +736,11 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
   centreInSheet(out, boundsOf(seat.outline, cradle.clearance), g);
   let zAt = (pt: Pt) => lipZ + edge + (surfaceZAt(surface, pt.x, pt.y) ?? 0);
   let step = fine ? 0.1 : 0.5;
-  let f = p.fHoles!;
-  let eyes: [string, Circle][] = [['Upper eye', f.UEye], ['Lower eye', f.LEye]];
+  let f = p.fHoles!, own = leftSide(p).fHoles!;
+  let eyes: [name: string, side: string, eye: Circle][] = [
+    ['Upper eye', 'treble', f.UEye], ['Lower eye', 'treble', f.LEye],
+    ['Upper eye', 'bass', flipCircleAboutY(own.UEye)], ['Lower eye', 'bass', flipCircleAboutY(own.LEye)],
+  ];
   let add = (name: string, pts: Pt3D[]) => {
     out.surfaces.push({ name, pts: simplifyPolyline3D(pts, SURFACE.chordTolerance) });
     out.floorZ = pts.reduce((z, pt) => Math.min(z, pt.z), out.floorZ);
@@ -746,16 +750,17 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     if (bit.shape !== 'flat') fail(out, wrongBit('the eyes', 'flat'));
     if (!bit.feeds) fail(out, noFeeds());
     if (!(fh.thickness > 0)) fail(out, needsAboveZero('Graduation', 'f-hole thickness'));
-    for (let [name, eye] of eyes) {
-      if (eye.r - FHOLE.allowance - r < 0.05) fail(out, tooLarge('Bit', 'bit diameter', 2 * (eye.r - FHOLE.allowance)));
+    for (let [, , eye] of eyes) {
+      let message = tooLarge('Bit', 'bit diameter', 2 * (eye.r - FHOLE.allowance));
+      if (eye.r - FHOLE.allowance - r < 0.05 && !out.failures.includes(message)) fail(out, message);
     }
     let outline = pc[g.plate];
     let holeD = outline && insideOutline(outline, cradle.lip);
     if (!holeD) fail(out, drawFirst('F-holes', 'cradle'));
     else {
       let hole = samplePathToPolyline(holeD, 1), idx = buildPolylineIndex(hole);
-      for (let [name, eye] of eyes) {
-        if (!pointInPolygon(eye, hole) || distPointToPolylineIndexed(eye, idx) < eye.r) fail(out, eyeOverLip(name.toLowerCase()));
+      for (let [name, side, eye] of eyes) {
+        if (!pointInPolygon(eye, hole) || distPointToPolylineIndexed(eye, idx) < eye.r) fail(out, eyeOverLip(`${side} ${name.toLowerCase()}`));
       }
     }
     if (out.failures.length) return out;
@@ -763,23 +768,20 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
     out.passes = rounds.length;
     out.floorZ = Infinity;
     out.notes.push(`Cuts the eyes ${FHOLE.allowance} mm inside the drawn circles, ${rounds.length} round${rounds.length === 1 ? '' : 's'} down to ${fh.thickness + FHOLE.exitMargin} mm below the surface, into the cradle's hole.`);
-    for (let [side, place] of [['treble', (pt: Pt) => pt], ['bass', flipPointAboutY]] as const) {
-      for (let [name, eye] of eyes) {
-        let c = place(eye);
-        let reach = eye.r - FHOLE.allowance - r;
-        let n = Math.max(1, Math.ceil(reach / (SURFACE.roughStepover * bit.diameter)));
-        let pts: Pt3D[] = [];
-        for (let depth of rounds) for (let i = 1; i <= n; i++) {
-          let rho = (reach * i) / n;
-          let m = Math.max(16, Math.ceil((TURN.full * rho) / step));
-          for (let j = 0; j <= m; j++) {
-            let a = -(TURN.full * j) / m;
-            let pt = { x: c.x + rho * Math.cos(a), y: c.y + rho * Math.sin(a) };
-            pts.push(new Pt3D(pt.x, pt.y, zAt(pt) - depth));
-          }
+    for (let [name, side, eye] of eyes) {
+      let reach = eye.r - FHOLE.allowance - r;
+      let n = Math.max(1, Math.ceil(reach / (SURFACE.roughStepover * bit.diameter)));
+      let pts: Pt3D[] = [];
+      for (let depth of rounds) for (let i = 1; i <= n; i++) {
+        let rho = (reach * i) / n;
+        let m = Math.max(16, Math.ceil((TURN.full * rho) / step));
+        for (let j = 0; j <= m; j++) {
+          let a = -(TURN.full * j) / m;
+          let pt = { x: eye.x + rho * Math.cos(a), y: eye.y + rho * Math.sin(a) };
+          pts.push(new Pt3D(pt.x, pt.y, zAt(pt) - depth));
         }
-        add(`${name}, ${side}`, pts);
       }
+      add(`${name}, ${side}`, pts);
     }
     return out;
   }
@@ -788,8 +790,8 @@ export function fholeToolpaths(p: ViolinFamilyParams, s: FholeContoursSolve, sur
   if (out.failures.length) return out;
   out.passes = 1;
   out.floorZ = Infinity;
-  for (let [side, flip] of [['treble', false], ['bass', true]] as const) {
-    let d = defineFholePath(p, s, flip);
+  let { right, left } = defineFholePaths(p);
+  for (let [side, d] of [['treble', right], ['bass', left]] as const) {
     let ring = d ? flattenPath(d, step)[0] ?? [] : [];
     if (ring.length > 1 && dist(ring[0], ring[ring.length - 1]) < 1e-6) ring.pop();
     if (ring.length < 3) return fail(out, drawFirst('F-holes', 'f-hole contours'));

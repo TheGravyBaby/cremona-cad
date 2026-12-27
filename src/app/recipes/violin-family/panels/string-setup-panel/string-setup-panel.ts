@@ -27,7 +27,7 @@ import {
   StringSetupSolve,
 } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
-import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { defineFholePaths } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   channelCenterlineZAt, placeOnTopPlate, renderBodySideProfile, calcSideViewOffsetX, solveLongArching, calcTopPlatePlacement,
 } from '../long-arching-panel/long-arching-panel';
@@ -255,10 +255,9 @@ const renderStringSetupFrontView = (
 
   // the neck too under the board, in case a short board ends above the mortise floor
   let cover = board ? [neck, board] : [neck];
-  let holes = p.fHoleContours ? solveFholeContours(p)! : null;
-  let fHoles = holes?.path ? [holes.path, defineFholePath(p, holes, true)!] : [];
+  let holes = defineFholePaths(p);
   let plate = pc.top ? occludePath(pc.top, cover).visible : '';
-  let lines = [pc.purfling, pc.outerPurfling, ...fHoles].map(d => d ? occludePath(d, cover).visible : '');
+  let lines = [pc.purfling, pc.outerPurfling, holes.right, holes.left].map(d => d ? occludePath(d, cover).visible : '');
 
   // from above, the feet
   let bridge: Pt[] | null = null;

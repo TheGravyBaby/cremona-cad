@@ -65,7 +65,7 @@ export function updateSolved(p: ViolinFamilyParams): void {
   }
 
   let gr = p.graduation;
-  let graduation = JSON.stringify([p.fHoles, p.fHoleContours, p.mould, gr?.lining, gr?.edgeInset, gr?.blockMargin]);
+  let graduation = JSON.stringify([p.fHoles, p.fHoleContours, p.left, p.mould, gr?.lining, gr?.edgeInset, gr?.blockMargin]);
   if (s.graduation.lastParams !== graduation) {
     s.graduation.lastParams = graduation;
     clearSolved(s, 'graduation');

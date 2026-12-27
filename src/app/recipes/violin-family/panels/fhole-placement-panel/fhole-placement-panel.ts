@@ -2,21 +2,22 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
-  angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, dist, flipCircleAboutY, flipPointAboutY, flipRectAboutY,
-  lineCircleIntersection, lineFromPointAndSlope, pointOnCircle, TURN,
+  angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist,
+  lineCircleIntersection, lineFromPointAndSlope, pointOnCircle, ptOnSide, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
 import {
-  renderArcFromArcFancy, renderCircle, renderDashedLine, renderMirroredArcFancy, renderMirroredSegment, renderPath, renderRect, renderSmallCrosshair,
+  renderArcFromArcFancy, renderCircle, renderDashedLine, renderPath, renderRect, renderSegment, renderSmallCrosshair,
 } from '../../../../helpers/renderFuncs';
-import { Arc, Circle, Pt, Rectangle } from '../../../../models/types';
+import { Arc, Circle, Pt, Rectangle, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
-import { SideMode, SidePicker } from '../../../../shared/side-picker';
+import { SidePicker } from '../../../../shared/side-picker';
 import { DASH, STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
-import { PanelComponentBase } from '../panel-component-base';
+import { leftSide } from '../../violin-family-sides';
+import { SidedPanelBase } from '../panel-component-base';
 import { PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
 import { renderBoutBounds } from '../main-bouts-panel/main-bouts-panel';
@@ -46,9 +47,10 @@ function roundToHundredth(v: number): number {
   templateUrl: './fhole-placement-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
-export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> {
+export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRatios> {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showFholeBounds', 'showFholePlacementGuides', 'showBeardGuides', 'showFlutingEdge', 'showModuleGuides'];
   protected readonly pal = ThemeService.getPalette('orchid');
+  protected readonly stage = 'fHoles';
 
   // eyes, rises and stem placed from the corners and the waist alone, once the plate has solved,
   // by the fractions in FHOLE_SEED_RATIOS: the lower eye in from the lower corner, the upper eye
@@ -81,16 +83,14 @@ export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> 
     p.fHoles = f;
   }
 
-  protected readonly stemAngleRange = STEM_ANGLE_RANGE;
-
-  // the picker's own state only: the params hold one hole yet, so every side edits the same fields
-  protected side: SideMode = 'mirror';
+  protected get stemAngleRange(): number[] {
+    return this.sideMode === 'left' ? STEM_ANGLE_RANGE.map(angle => 180 - angle).reverse() : STEM_ANGLE_RANGE;
+  }
 
   // what the last draw read off the placement; the template's readouts read these
   boundsHtoW = '–';
   eyeDistance = 0;
   eyeAngle = 0;
-  stemGap = 0;
   notchStop = 0;
 
   // the lower eye against the width is a small fraction (1/50), where the usual search collapses to 0
@@ -107,27 +107,27 @@ export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> 
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
-    let f = p.fHoles!;
+    let shown = this.sideParams;
+    let f = shown.fHoles!;
     let bounds = calcFholeBounds(f);
     this.boundsHtoW = bounds.width ? nearestFraction(bounds.height! / bounds.width) : '–';
     this.eyeDistance = Math.round(dist(f.UEye, f.LEye) * 100) / 100;
-    this.eyeAngle = Math.round(angleFromCenter(f.LEye, f.UEye) / TURN.degree * 10) / 10;
-    // across the two stems' inner edges at the stem's height, where the pair is mirrored about x = 0
-    this.stemGap = Math.round(2 * stemEdgeAt(f.stem, calcStemEdgePoints(f.stem).inner, f.stem.center.y).x * 100) / 100;
+    this.eyeAngle = Math.round(angleFromCenter(this.sideFields.LEye, this.sideFields.UEye) / TURN.degree * 10) / 10;
     // the top edge down to the notch line, the stop as the trade reads it off a finished top
     this.notchStop = Math.round((p.body.height - f.stem.center.y) * 100) / 100;
-    this.ratios = calcFholePlacementRatios(p);
+    this.ratios = calcFholePlacementRatios(shown);
     let rib = solvedRibArcs(p);
     let pc = solvedPlateContour(p);
     let layers: RenderLayer[] = [renderFholePlate(p, pc, this.pal, rib, false)];
     if (this.flags.showFlutingEdge) layers.push(renderFlutingEdgeGuide(p));
     if (this.flags.showModuleGuides) layers.push(renderBoutBounds(p, ThemeService.getPalette('classicCremona')));
-    if (this.flags.showFholePlacementGuides && rib) layers.push(renderFholeEyePlacementGuides(p, rib, this.pal));
+    if (this.flags.showFholePlacementGuides && rib) layers.push(renderFholeEyePlacementGuides(shown, rib, this.sideMode === 'left' ? 'left' : 'right', this.pal));
     if (this.flags.showBeardGuides) layers.push(renderBeardBoxes(p, ThemeService.getPalette('classicCremona')));
-    if (this.flags.showFholeBounds) layers.push(renderFholeBounds(f, this.pal));
-    // the outer notch is struck from the lower wing's tip, so it waits on the contours
-    let contours = p.fHoleContours ? solveFholeContours(p) : null;
-    layers.push(renderFholePlacement(f, contours?.LTip ?? null, this.pal));
+    for (let [side, q] of [['right', p], ['left', leftSide(p)]] as const) {
+      if (this.flags.showFholeBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
+      // the outer notch is struck from the lower wing's tip, so it waits on the contours
+      layers.push(renderFholePlacement(q.fHoles!, solveFholeContours(q)?.LTip ?? null, side, this.pal, this.isEditing(side)));
+    }
     return layers;
   }
 }
@@ -187,7 +187,7 @@ export const renderFlutingEdgeGuide = (p: ViolinFamilyParams) => (g: any, ui: an
 
 // the derived box and the stem edges across it: construction, not shape, so they sit behind
 // showFholeBounds. Anything the user can edit is drawn by the contour pass
-export const renderFholeBounds = (f: FholePlacementParams, pal: PanelPalette) => (g: any, ui: any): void => {
+export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
   const stem = f.stem;
   const rect = calcFholeBounds(f);
   const topLeftPt = rect.Pt1;
@@ -195,14 +195,12 @@ export const renderFholeBounds = (f: FholePlacementParams, pal: PanelPalette) =>
 
   const edges = calcStemEdgePoints(stem);
   for (const edge of [edges.inner, edges.outer]) {
-    const edgeTop = stemEdgeAt(stem, edge, topLeftPt.y);
-    const edgeBottom = stemEdgeAt(stem, edge, lowerRightPt.y);
+    const edgeTop = ptOnSide(stemEdgeAt(stem, edge, topLeftPt.y), side);
+    const edgeBottom = ptOnSide(stemEdgeAt(stem, edge, lowerRightPt.y), side);
     renderDashedLine(edgeTop, edgeBottom, pal.ink(2), DASH.hidden, STROKE_WEIGHT.guide)(g, ui);
-    renderDashedLine(flipPointAboutY(edgeTop), flipPointAboutY(edgeBottom), pal.ink(2), DASH.hidden, STROKE_WEIGHT.guide)(g, ui);
   }
 
-  renderRect(rect, pal.neutral, 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
-  renderRect(flipRectAboutY(rect), pal.neutral, 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
+  renderRect(new Rectangle(ptOnSide(topLeftPt, side), ptOnSide(lowerRightPt, side)), pal.neutral, 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
 
   // a tick across the middle of each side, to read the box's halves against the hole
   const midX = (topLeftPt.x + lowerRightPt.x) / 2, midY = (topLeftPt.y + lowerRightPt.y) / 2;
@@ -212,45 +210,45 @@ export const renderFholeBounds = (f: FholePlacementParams, pal: PanelPalette) =>
     [new Pt(topLeftPt.x - BOUNDS_TICK_HALF_LENGTH, midY), new Pt(topLeftPt.x + BOUNDS_TICK_HALF_LENGTH, midY)],
     [new Pt(lowerRightPt.x - BOUNDS_TICK_HALF_LENGTH, midY), new Pt(lowerRightPt.x + BOUNDS_TICK_HALF_LENGTH, midY)],
   ];
-  for (const [a, b] of ticks) renderMirroredSegment(a, b, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  for (const [a, b] of ticks) renderSegment(ptOnSide(a, side), ptOnSide(b, side), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
 };
 
 const BOUNDS_TICK_HALF_LENGTH = 1.5;
 
-// what the panel always draws: each eye's rise, level at its bound with a drop to it from the eye,
-// the stem's edges about its centre, the eyes, and the notches while they're on
-const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, pal: PanelPalette) => (g: any, ui: any): void => {
+// what the panel always draws of a side's hole: each eye's rise, level at its bound with a drop to it
+// from the eye, the stem's edges about its centre, the eyes, and the notches while they're on. Grey
+// on the side the panel isn't editing
+const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, side: Side, pal: PanelPalette, editing: boolean) => (g: any, ui: any): void => {
   const stem = f.stem, c = stem.center;
   const upperBound = f.UEye.y + f.UEye.r + f.URise;
   const lowerBound = f.LEye.y - f.LEye.r - f.LRise;
+  const upperInk = editing ? pal.ink(1) : pal.neutral;
+  const lowerInk = editing ? pal.ink(0) : pal.neutral;
+  const stemInk = editing ? pal.ink(2) : pal.neutral;
+  const centerInk = editing ? pal.ink(2).faint(5) : pal.neutral;
 
-  renderMirroredSegment(new Pt(f.UEye.x - f.UEye.r, upperBound), new Pt(f.UEye.x + f.UEye.r, upperBound), pal.ink(1), STROKE_WEIGHT.guide)(g, ui);
-  const upperDropTop = new Pt(f.UEye.x, f.UEye.y + f.UEye.r);
-  const upperDropBottom = new Pt(f.UEye.x, upperBound);
-  renderDashedLine(upperDropTop, upperDropBottom, pal.ink(1), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
-  renderDashedLine(flipPointAboutY(upperDropTop), flipPointAboutY(upperDropBottom), pal.ink(1), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
+  renderSegment(ptOnSide(new Pt(f.UEye.x - f.UEye.r, upperBound), side), ptOnSide(new Pt(f.UEye.x + f.UEye.r, upperBound), side), upperInk, STROKE_WEIGHT.guide)(g, ui);
+  const upperDropTop = ptOnSide(new Pt(f.UEye.x, f.UEye.y + f.UEye.r), side);
+  const upperDropBottom = ptOnSide(new Pt(f.UEye.x, upperBound), side);
+  renderDashedLine(upperDropTop, upperDropBottom, upperInk, DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
 
-  renderMirroredSegment(new Pt(f.LEye.x - f.LEye.r, lowerBound), new Pt(f.LEye.x + f.LEye.r, lowerBound), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
-  const lowerDropTop = new Pt(f.LEye.x, f.LEye.y - f.LEye.r);
-  const lowerDropBottom = new Pt(f.LEye.x, lowerBound);
-  renderDashedLine(lowerDropTop, lowerDropBottom, pal.ink(0), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
-  renderDashedLine(flipPointAboutY(lowerDropTop), flipPointAboutY(lowerDropBottom), pal.ink(0), DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
+  renderSegment(ptOnSide(new Pt(f.LEye.x - f.LEye.r, lowerBound), side), ptOnSide(new Pt(f.LEye.x + f.LEye.r, lowerBound), side), lowerInk, STROKE_WEIGHT.guide)(g, ui);
+  const lowerDropTop = ptOnSide(new Pt(f.LEye.x, f.LEye.y - f.LEye.r), side);
+  const lowerDropBottom = ptOnSide(new Pt(f.LEye.x, lowerBound), side);
+  renderDashedLine(lowerDropTop, lowerDropBottom, lowerInk, DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
 
   // a twelfth of the height the hole occupies, either way off the centre
   const reach = Math.abs(upperBound - lowerBound) / 12;
   const edges = calcStemEdgePoints(stem);
   for (const edge of [edges.inner, edges.outer]) {
-    renderMirroredSegment(stemEdgeAt(stem, edge, c.y - reach), stemEdgeAt(stem, edge, c.y + reach), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
+    renderSegment(ptOnSide(stemEdgeAt(stem, edge, c.y - reach), side), ptOnSide(stemEdgeAt(stem, edge, c.y + reach), side), stemInk, STROKE_WEIGHT.section)(g, ui);
   }
-  renderSmallCrosshair(c, pal.ink(2).faint(5))(g, ui);
-  renderSmallCrosshair(flipPointAboutY(c), pal.ink(2).faint(5))(g, ui);
+  renderSmallCrosshair(ptOnSide(c, side), centerInk)(g, ui);
 
-  renderCircle(f.UEye, pal.ink(1))(g, ui);
-  renderCircle(flipCircleAboutY(f.UEye), pal.ink(1))(g, ui);
-  renderCircle(f.LEye, pal.ink(0))(g, ui);
-  renderCircle(flipCircleAboutY(f.LEye), pal.ink(0))(g, ui);
+  renderCircle(circleOnSide(f.UEye, side), upperInk)(g, ui);
+  renderCircle(circleOnSide(f.LEye, side), lowerInk)(g, ui);
 
-  if (f.notches) renderFholeNotches(f, lowerTip, pal)(g, ui);
+  if (f.notches) renderFholeNotches(f, lowerTip, side, stemInk)(g, ui);
 };
 
 // values determine the size of the notch
@@ -292,20 +290,18 @@ export const calcFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null): 
   return { inner: calcNotchAtMark(innerMark, -1, along, across, mouth, depth), outer: outerMark && calcNotchAtMark(outerMark, 1, along, across, mouth, depth) };
 };
 
-export const renderFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null, pal: PanelPalette) => (g: any, ui: any): void => {
+export const renderFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null, side: Side, ink: string) => (g: any, ui: any): void => {
   const { inner, outer } = calcFholeNotches(f, lowerTip);
   for (const n of [inner, outer]) {
     if (!n) continue;
-    const v = [n.top, n.apex, n.bottom];
-    renderPath(pathFromPolyline(v), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
-    renderPath(pathFromPolyline(v.map(flipPointAboutY)), pal.ink(2), STROKE_WEIGHT.section)(g, ui);
+    renderPath(pathFromPolyline([n.top, n.apex, n.bottom].map(pt => ptOnSide(pt, side))), ink, STROKE_WEIGHT.section)(g, ui);
   }
 };
 
 // the construction the seed placed the eyes by, laid over the plate: the lower corner's line and
 // the lower eye's drop, the eye's reach to the rib outline, and the two guide circles that cross
 // at the upper eye
-export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArcs, pal: PanelPalette) => (g: any, ui: any): void => {
+export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArcs, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
   let f = p.fHoles!;
   let k = p.corners!;
   // lower corner line
@@ -318,7 +314,7 @@ export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArc
   for (const arc of arcs) {
     let intersets = arcHorizontalIntersections(arc, f.LEye.y);
     if (intersets.length > 0) {
-      renderSmallCrosshair(intersets[0], pal.ink(2))(g, ui);
+      renderSmallCrosshair(ptOnSide(intersets[0], side), pal.ink(2))(g, ui);
       break;
     }
   }
@@ -341,8 +337,8 @@ export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArc
   if (nearestEdgePt) {
     let radForGuide = nearestEdgeDist - f.LEye.r;
     let guideCircle = new Circle(nearestEdgePt.x, nearestEdgePt.y, radForGuide);
-    renderCircle(guideCircle, pal.ink(2))(g, ui);
-    renderSmallCrosshair(nearestEdgePt, pal.ink(2))(g, ui);
+    renderCircle(circleOnSide(guideCircle, side), pal.ink(2))(g, ui);
+    renderSmallCrosshair(ptOnSide(nearestEdgePt, side), pal.ink(2))(g, ui);
   }
 
   // now find the midpoint between the corners
@@ -351,12 +347,12 @@ export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArc
     let distToUpperEyeFromTangent = dist(f.UEye, waistMidPt);
     let upperEyeGuide = new Arc(waistMidPt.x, waistMidPt.y, distToUpperEyeFromTangent, 150 * TURN.degree, 210 * TURN.degree);
     // draw a fancy arc that spans 135 - 225 degrees
-    renderArcFromArcFancy(upperEyeGuide, pal.neutral.faint(3))(g, ui);
+    renderArcFromArcFancy(arcOnSide(upperEyeGuide, side), pal.neutral.faint(3))(g, ui);
   }
 
   let distBetweenEyes = dist(f.UEye, f.LEye);
   let upperEyeGuideTwo = new Arc(f.LEye.x, f.LEye.y, distBetweenEyes, TURN.half, TURN.quarter);
-  renderArcFromArcFancy(upperEyeGuideTwo, pal.neutral.faint(3))(g, ui);
+  renderArcFromArcFancy(arcOnSide(upperEyeGuideTwo, side), pal.neutral.faint(3))(g, ui);
 };
 
 export const renderBeardBoxes = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {

@@ -339,3 +339,8 @@ export const PICTURE = {
   views: ['front', 'side', 'back'],
   mode: (n: number, hz: number) => `mode ${n}, ${hz.toFixed(1)} Hz`,
 };
+
+// a failure of the left side's own, where the design holds the two sides apart
+export function onLeft(message: string): string {
+  return `On the left side: ${message}`;
+}

@@ -5,6 +5,7 @@ import { dist } from '../../../../helpers/math/simpleGeometry';
 import { expandMarks, fitView, formatHeight, formatMm, SheetMark, SheetPageSpec, SheetRow, SheetView } from '../../../../helpers/sheetDraft';
 import { nightTheme } from '../../../../theme/theme-fixtures';
 import { ThemeService } from '../../../../theme/theme.service';
+import { setMirrored } from '../../violin-family-sides';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -283,6 +284,27 @@ describe('the f-hole cutting template', () => {
     expect(x).toBeLessThan(blank.maxX);
     expect(y).toBeGreaterThan(blank.minY);
     expect(y).toBeLessThan(hole.minY);
+  });
+
+  it('gives each hole a template of its own once they differ, side by side and named, both on the schematic', () => {
+    const p = arched();
+    setMirrored(p, 'fHoles', false);
+    p.left!.fHoles!.UEye.y += 1;
+    expect(exportSheet(p, 'fholeTemplate')!.texts.map(t => t.text)).toEqual(['Left', 'Right']);
+    expect(exportSheet(p, 'fholeTemplateArched')!.texts.map(t => t.text)).toEqual(['Arched', 'Left', 'Arched', 'Right']);
+    const { paths } = exportSheet(p, 'fholeTemplate')!;
+    const [leftBlank, leftHole, rightBlank, rightHole] = paths.map(path => pathsBounds([path.d]));
+    expect(paths).toHaveLength(4);
+    expect(leftBlank.maxX).toBeLessThan(rightBlank.minX);
+    expect(leftBlank.minX + rightBlank.maxX).toBeCloseTo(0, 6);
+    for (const [blank, hole] of [[leftBlank, leftHole], [rightBlank, rightHole]]) {
+      expect(hole.minX).toBeGreaterThan(blank.minX);
+      expect(hole.maxX).toBeLessThan(blank.maxX);
+    }
+    // a measure the move changed gives both figures, one it didn't stays single
+    const row = (label: string) => pageRows(schematicPage(p, 'fHoles')!).find(row => row.label === label)!.value;
+    expect(row('Upper eye to lower eye')).toMatch(/^L .+ \/ R /);
+    expect(row('Stem width')).toBe(formatMm(p.fHoles!.stem.width, 2));
   });
 
   it('closes both eyes with the short arc instead of drawing their long rim when asked for no eyes', () => {

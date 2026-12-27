@@ -30,9 +30,18 @@ export interface ViolinFamilyParams {
   scroll?: ScrollParams;
   stringSetup?: StringSetupParams;
   mould?: MouldParams;
+  left?: LeftParams;
   // not a param: what the params above solve to, held between draws and never written out. See
   // updateSolved() in violin-family-solved.ts
   solved?: ViolinFamilySolved;
+}
+
+// the left side's own values, a stage at a time, absent until that stage is first split. `mirror` sets
+// them aside without losing them. Typed where the left stands, x below zero and bearings
+// as drawn, so a solver takes them through leftSide() in violin-family-sides.ts
+export interface LeftParams {
+  fHoles?: FholePlacementParams & { mirror: boolean };
+  fHoleContours?: FholeContourParams & { mirror: boolean };
 }
 
 // the outer envelope of the finished body. Every field is a number once typed, null while a field
@@ -171,7 +180,7 @@ export interface ChannelParams {
 }
 
 // where the two f-holes sit on the top plate: the eyes first, everything else hung off them. Each
-// eye is a typed circle on the treble side; the bass side mirrors it. The rise is how far the hole
+// eye is a typed circle on the treble side; the bass side mirrors it unless `left` holds its own. The rise is how far the hole
 // runs on past its eye, and the stem's lean is in degrees past upright, positive toward the upper eye
 export interface FholePlacementParams {
   UEye: Circle;

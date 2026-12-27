@@ -22,7 +22,7 @@ export interface ParamHelp {
 const FROM_JOINT = 'across from the centre joint, positive toward the treble side';
 const UP_BODY = 'up the body from its lower end';
 
-// the outline and the f-holes are typed on the treble side alone, and mirrored
+// the outline is typed on the treble side alone, and mirrored
 const TREBLE_X = 'across from the centre joint. The treble side is typed, and the bass side mirrors it.';
 
 const CROSS_POINT = {
@@ -93,6 +93,50 @@ const cornerBlock = (name: string, inward: 'Negative' | 'Positive') => ({
 }) as const;
 
 const wood = (part: string): Line => [null, `The wood the ${part} cut from: a preset's name, or the \`id\` of one of your own woods in \`wood.own\`.`];
+
+// one f-hole's lines, for the values typed on the treble side or, under `left`, the bass side's own
+const fHoles = (side: 'treble' | 'bass') => {
+  let x = side === 'treble' ? 'across from the centre joint. The treble side is typed, and the bass side mirrors it while `left.fHoles` is absent or mirrored.' : `${FROM_JOINT}, so negative here.`;
+  return {
+    UEye: { x: ['mm', `The upper eye's centre, ${x}`], y: ['mm', `The upper eye's centre, ${UP_BODY}.`], r: ['mm', 'The upper eye\'s radius.'] },
+    LEye: { x: ['mm', `The lower eye's centre, ${x}`], y: ['mm', `The lower eye's centre, ${UP_BODY}.`], r: ['mm', 'The lower eye\'s radius.'] },
+    URise: ['mm', 'How far the hole runs on above the upper eye.'],
+    LRise: ['mm', 'How far the hole runs on below the lower eye.'],
+    stem: {
+      center: { x: ['mm', `The middle of the stem, ${x}`], y: ['mm', `The middle of the stem, ${UP_BODY}.`] },
+      width: ['mm', 'The stem\'s width, square across it.'],
+      angle: ['°', `The stem's lean, where \`90\` is upright and ${side === 'treble' ? 'more' : 'less'} leans its top in toward the joint.`],
+    },
+    notches: [null, 'Whether the notches are drawn and cut.'],
+  } as const;
+};
+
+const fHoleContours = (side: 'treble' | 'bass') => {
+  let group = side === 'treble' ? 'fHoleContours' : 'left.fHoleContours';
+  return {
+    U1R: ['mm', 'The radius of U1, the upper shoulder, the arc over the upper eye.'],
+    U1End: ['°', 'The bearing U1 ends on, where the arm takes over. `90` is its top.'],
+    U2R: ['mm', 'The radius of U2, the upper arm, from the shoulder to the stem.'],
+    U21DoubleArc: [null, 'Whether the upper arm is two arcs, U2 then U21.'],
+    U21R: ['mm', `The radius of U21. Read when \`${group}.U21DoubleArc\` is on.`],
+    U2Sweep: ['°', 'How far U2 turns before U21 takes over.'],
+    U3R: ['mm', 'The radius of U3, the edge of the upper wing.'],
+    U3Angle: ['°', 'The angle at the upper wing\'s tip, between its edge and its cut.'],
+    UCut: cut('upper'),
+    L1R: ['mm', 'The radius of L1, the lower shoulder, the arc under the lower eye.'],
+    L1End: ['°', 'The bearing L1 ends on, where the arm takes over. `270` is its bottom.'],
+    L2R: ['mm', 'The radius of L2, the lower arm, from the shoulder to the stem.'],
+    L21DoubleArc: [null, 'Whether the lower arm is two arcs, L2 then L21.'],
+    L21R: ['mm', `The radius of L21. Read when \`${group}.L21DoubleArc\` is on.`],
+    L2Sweep: ['°', 'How far L2 turns before L21 takes over.'],
+    L3R: ['mm', 'The radius of L3, the edge of the lower wing.'],
+    L3Angle: ['°', 'The angle at the lower wing\'s tip, between its edge and its cut.'],
+    LCut: cut('lower'),
+    stemArcR: ['mm', 'The radius of the four arcs that run into the stem.'],
+  } as const;
+};
+
+const mirror = (group: string): Line => [null, `Whether the bass side's f-hole takes its values from \`${group}\`. The ones here are kept but not read while it is on.`];
 
 const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
   body: {
@@ -175,38 +219,11 @@ const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
     top: CHANNEL,
     back: CHANNEL,
   },
-  fHoles: {
-    UEye: { x: ['mm', `The upper eye's centre, ${TREBLE_X}`], y: ['mm', `The upper eye's centre, ${UP_BODY}.`], r: ['mm', 'The upper eye\'s radius.'] },
-    LEye: { x: ['mm', `The lower eye's centre, ${TREBLE_X}`], y: ['mm', `The lower eye's centre, ${UP_BODY}.`], r: ['mm', 'The lower eye\'s radius.'] },
-    URise: ['mm', 'How far the hole runs on above the upper eye.'],
-    LRise: ['mm', 'How far the hole runs on below the lower eye.'],
-    stem: {
-      center: { x: ['mm', `The middle of the stem, ${TREBLE_X}`], y: ['mm', `The middle of the stem, ${UP_BODY}.`] },
-      width: ['mm', 'The stem\'s width, square across it.'],
-      angle: ['°', 'The stem\'s lean, where `90` is upright and more leans its top in toward the joint.'],
-    },
-    notches: [null, 'Whether the notches are drawn and cut.'],
-  },
-  fHoleContours: {
-    U1R: ['mm', 'The radius of U1, the upper shoulder, the arc over the upper eye.'],
-    U1End: ['°', 'The bearing U1 ends on, where the arm takes over. `90` is its top.'],
-    U2R: ['mm', 'The radius of U2, the upper arm, from the shoulder to the stem.'],
-    U21DoubleArc: [null, 'Whether the upper arm is two arcs, U2 then U21.'],
-    U21R: ['mm', 'The radius of U21. Read when `fHoleContours.U21DoubleArc` is on.'],
-    U2Sweep: ['°', 'How far U2 turns before U21 takes over.'],
-    U3R: ['mm', 'The radius of U3, the edge of the upper wing.'],
-    U3Angle: ['°', 'The angle at the upper wing\'s tip, between its edge and its cut.'],
-    UCut: cut('upper'),
-    L1R: ['mm', 'The radius of L1, the lower shoulder, the arc under the lower eye.'],
-    L1End: ['°', 'The bearing L1 ends on, where the arm takes over. `270` is its bottom.'],
-    L2R: ['mm', 'The radius of L2, the lower arm, from the shoulder to the stem.'],
-    L21DoubleArc: [null, 'Whether the lower arm is two arcs, L2 then L21.'],
-    L21R: ['mm', 'The radius of L21. Read when `fHoleContours.L21DoubleArc` is on.'],
-    L2Sweep: ['°', 'How far L2 turns before L21 takes over.'],
-    L3R: ['mm', 'The radius of L3, the edge of the lower wing.'],
-    L3Angle: ['°', 'The angle at the lower wing\'s tip, between its edge and its cut.'],
-    LCut: cut('lower'),
-    stemArcR: ['mm', 'The radius of the four arcs that run into the stem.'],
+  fHoles: fHoles('treble'),
+  fHoleContours: fHoleContours('treble'),
+  left: {
+    fHoles: { ...fHoles('bass'), mirror: mirror('fHoles') },
+    fHoleContours: { ...fHoleContours('bass'), mirror: mirror('fHoleContours') },
   },
   arching: {
     ribHeightLower: ['mm', 'The ribs\' height at the lower bout.'],
