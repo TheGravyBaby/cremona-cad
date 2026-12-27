@@ -12,7 +12,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { FlutingPanel } from '../fluting-panel/fluting-panel';
-import { calcStemEdgePoints, FHolePlacementPanel } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcStemEdgePoints, FHolePlacementPanel, moveFhole } from '../fhole-placement-panel/fhole-placement-panel';
 import { FHoleContoursPanel } from '../fhole-contours-panel/fhole-contours-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
@@ -303,7 +303,7 @@ describe('the f-hole cutting template', () => {
     }
     // a measure the move changed gives both figures, one it didn't stays single
     const row = (label: string) => pageRows(schematicPage(p, 'fHoles')!).find(row => row.label === label)!.value;
-    expect(row('Upper eye to lower eye')).toMatch(/^L .+ \/ R /);
+    expect(row('Upper eye centre to lower eye centre')).toMatch(/^L .+ \/ R /);
     expect(row('Stem width')).toBe(formatMm(p.fHoles!.stem.width, 2));
   });
 
@@ -642,6 +642,32 @@ describe('the schematic', () => {
     expect(holes.minX + holes.maxX).toBeCloseTo(0, 6);
     expect(pageRows(spec)).toHaveLength(10);
     expect(pageRows(spec).map(row => row.value)).toContain(formatMm(p.body.height - calcStemEdgePoints(p.fHoles!.stem).inner.y, 2));
+  });
+
+  it('measures each f-hole on its own once they differ, every arrow ending on the hole it measures', () => {
+    const p = holed();
+    const shared = marksOf(pageViews(schematicPage(p, 'fHoles')!)[0], 'dimension').length;
+    moveFhole(p, 'left', { x: -0.4, y: 1, turn: -1 });
+    const own = p.left!.fHoles!;
+    const spec = schematicPage(p, 'fHoles')!;
+    const [view] = pageViews(spec);
+    const dimensions = marksOf(view, 'dimension');
+    expect(dimensions.length).toBeGreaterThan(shared);
+    const ends = dimensions.flatMap(m => [m.from, m.to]);
+    const texts = [...dimensions, ...marksOf(view, 'callout')].map(m => m.text);
+    for (const f of [p.fHoles!, own]) {
+      for (const eye of [f.UEye, f.LEye]) {
+        // out from the joint at the eye's own height, and across the eye
+        const fromJoint = dimensions.find(m => m.from.x === 0 && m.from.y === eye.y && dist(m.to, eye) < 1e-9);
+        expect(fromJoint?.text).toBe(formatMm(Math.abs(eye.x), 2));
+        for (const x of [eye.x - eye.r, eye.x + eye.r]) expect(ends.some(end => dist(end, { x, y: eye.y }) < 1e-9)).toBe(true);
+      }
+      expect(texts).toContain(formatMm(f.stem.width, 2));
+    }
+    const row = (label: string) => pageRows(spec).find(row => row.label === label)!.value;
+    // the left's bearing falls as its top turns in, the right's rises
+    expect(row('Stem lean toward joint')).toBe(`L ${formatMm(90 - own.stem.angle)}° / R ${formatMm(p.fHoles!.stem.angle - 90)}°`);
+    expect(row('Upper eye centre from upper edge')).toMatch(/^L .+ \/ R /);
   });
 
   it('measures the string along the string, to the millimetre and marked as near enough, only once there is a string', () => {

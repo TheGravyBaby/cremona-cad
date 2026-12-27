@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { EXPORT_DESCRIPTIONS } from '../../../../docs/export-descriptions';
 import {
-  angleFromCenter, angleWithinSweep, dist, flipPointAboutY, normalizeRadians, pointAtDistanceToward, pointOnCircle, signedArcSweep, TURN,
+  angleFromCenter, angleWithinSweep, circleOnSide, dist, flipPointAboutY, normalizeRadians, pointOnCircle, ptOnSide, signedArcSweep, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import {
   applyMatrix, arcPathData, combinePathStrings, Matrix2D, parseSvgTransform, pathFromArc, pathFromCircle, pathFromLine, pathFromPolygon, pathFromPolyline,
@@ -19,10 +19,11 @@ import {
   BLOCK_GAP, buildDrawingPage, buildSchematicPage, fitView, DRAWING_TEXT, formatHeight, formatMm, SCHEMATIC_AREA, SHEET_SCREEN_FONT, SheetBlock, SheetHeading, SheetMark, SheetPageSpec, SheetRow, SheetStroke,
   SheetView,
 } from '../../../../helpers/sheetDraft';
-import { APP_VERSION, Arc, Circle, Pt, Pt3D, Rectangle } from '../../../../models/types';
+import { APP_VERSION, Arc, Circle, Pt, Pt3D, Rectangle, Side } from '../../../../models/types';
 import { DASH, SHEET, STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import {
+  FholePlacementParams,
   RenderLayer,
   ViolinFamilyParams,
   ViolinFamilyToggleKey,
@@ -38,7 +39,7 @@ import {
 } from '../../violin-family-solves';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
-import { calcStemEdgePoints } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcStemEdgePoints, calcStemLean } from '../fhole-placement-panel/fhole-placement-panel';
 import { definePurflingPath, solvedPlateContour, solvePurflingArcs } from '../plate-contour-panel/plate-contour-panel';
 import { buildMiss, reportFailures } from '../../../../helpers/validators';
 import { defineFholePath, defineFholePaths, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
@@ -564,6 +565,8 @@ const CROSS_ORDINATE_PITCH = 8;
 const LONG_ARCH_DIVISIONS = 7;
 // what a page keeps under its view for a table of five rows
 const TABLE_ROOM = 34;
+// and for the seven rows of two f-holes that differ
+const SPLIT_TABLE_ROOM = 45;
 // each column of the body's and the f-holes' table, the two side by side in one ruling
 const BODY_TABLE_WIDTH = 76;
 
@@ -587,8 +590,8 @@ function formatValues(values: (number | null | undefined)[], between = ' / ', af
 }
 
 // a measure of both f-holes: one figure where they print alike, else each marked with its side
-function formatSides(left: number, right: number, places = 2): string | null {
-  let l = formatValues([left], '', '', places), r = formatValues([right], '', '', places);
+function formatSides(left: number, right: number, places = 2, after = ''): string | null {
+  let l = formatValues([left], '', after, places), r = formatValues([right], '', after, places);
   return l === null || r === null || l === r ? r : `L ${l} / R ${r}`;
 }
 
@@ -801,7 +804,51 @@ function buildArchingPage(p: ViolinFamilyParams): SheetPageSpec | null {
   };
 }
 
-// both holes in place on the top, boxed, the plate's edge and purfling running through the box
+// a hole's length, outside it. The figure stands above the middle, clear of the plate's edge where it
+// crosses the line
+function buildFholeLengthMark(b: ReturnType<typeof pathsBounds>, side: Side): SheetMark {
+  let outer = side === 'left' ? b.minX : b.maxX;
+  return { kind: 'dimension', from: new Pt(outer, b.minY), to: new Pt(outer, b.maxY), offset: side === 'left' ? 9 : -9, textAt: 0.66 };
+}
+
+// a measure that runs aslant down a hole, from an upper point to a lower one, set off toward the joint
+// or the plate's edge until it stands clear of the whole hole
+function buildSlantMark(upper: Pt, lower: Pt, hole: string, side: Side, toward: 'joint' | 'edge', textAt: number): SheetMark {
+  let from = ptOnSide(upper, side), to = ptOnSide(lower, side);
+  let sign = (side === 'left') === (toward === 'joint') ? 1 : -1;
+  let normal = new Pt((from.y - to.y) * sign, (to.x - from.x) * sign);
+  let furthest = samplePathToPolyline(hole).reduce((far, pt) => pt.x * normal.x + pt.y * normal.y > far.x * normal.x + far.y * normal.y ? pt : far);
+  return { kind: 'dimension', from, to, through: furthest, offset: 3 * sign, textAt };
+}
+
+function buildEyeDiameterMarks(f: FholePlacementParams, side: Side): SheetMark[] {
+  let UEye = circleOnSide(f.UEye, side), LEye = circleOnSide(f.LEye, side);
+  return [
+    { kind: 'dimension', from: new Pt(UEye.x - UEye.r, UEye.y), to: new Pt(UEye.x + UEye.r, UEye.y), through: new Pt(0, UEye.y - UEye.r), offset: -6.5 },
+    { kind: 'dimension', from: new Pt(LEye.x - LEye.r, LEye.y), to: new Pt(LEye.x + LEye.r, LEye.y), through: new Pt(0, LEye.y + LEye.r), offset: 3 },
+  ];
+}
+
+// where a hole that differs from the other stands: each eye out from the joint at its own height,
+// the stop to its own notch, and the stem's width read off beside it, above the stop's line
+function buildFholePlaceMarks(f: FholePlacementParams, bodyHeight: number, b: ReturnType<typeof pathsBounds>, side: Side): SheetMark[] {
+  let { inner, outer } = calcStemEdgePoints(f.stem);
+  let up = f.stem.angle * TURN.degree;
+  let rise = 0.09 * b.height;
+  let stemInner = ptOnSide(new Pt(inner.x + rise * Math.cos(up), inner.y + rise * Math.sin(up)), side);
+  let stemOuter = ptOnSide(new Pt(outer.x + rise * Math.cos(up), outer.y + rise * Math.sin(up)), side);
+  return [
+    { kind: 'dimension', from: new Pt(0, f.UEye.y), to: ptOnSide(f.UEye, side), text: formatMm(f.UEye.x, 2) },
+    { kind: 'dimension', from: new Pt(0, f.LEye.y), to: ptOnSide(f.LEye, side), text: formatMm(f.LEye.x, 2), textAt: 0.25 },
+    { kind: 'dimension', from: stemInner, to: stemOuter, text: '' },
+    { kind: 'callout', at: stemInner, dx: side === 'left' ? 9 : -9, dy: 0, text: formatMm(f.stem.width, 2) },
+    { kind: 'callout', at: ptOnSide(new Pt(inner.x * 0.22, inner.y), side), dy: 2, bare: true, text: `Stop ${formatMm(bodyHeight - inner.y, 2)}` },
+  ];
+}
+
+// both holes in place on the top, boxed, the plate's edge and purfling running through the box. A
+// mirrored pair shares one set of measures between its two holes; where they differ each hole
+// carries its own
 function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
   let left = leftSide(p);
   let s = solveFholeContours(p), bassS = solveFholeContours(left);
@@ -831,42 +878,56 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
   if (pc?.top) strokes.push({ d: occludePath(pc.top, box).hidden });
   for (let d of [pc?.purfling, pc?.outerPurfling]) if (d) strokes.push({ d: occludePath(d, box).hidden, weight: 'light' });
 
-  // the two measures that run aslant, eye to eye and wing point to wing point, are drawn on the
-  // bass hole and read off beside it, where their figures don't lie along the hole's own edge
-  let bassUEye = flipPointAboutY(own.UEye), bassLEye = flipPointAboutY(own.LEye);
-  let bassUTip = flipPointAboutY(bassS.UTip), bassLTip = flipPointAboutY(bassS.LTip);
-  let marks: SheetMark[] = [
-    // between the eyes is measured level, at the treble eye's height
-    { kind: 'dimension', from: new Pt(-(own.UEye.x - own.UEye.r), UEye.y), to: new Pt(UEye.x - UEye.r, UEye.y), textAt: 0.62 },
-    { kind: 'dimension', from: new Pt(-(own.LEye.x - own.LEye.r), LEye.y), to: new Pt(LEye.x - LEye.r, LEye.y), textAt: 0.62 },
-    { kind: 'dimension', from: new Pt(UEye.x - UEye.r, UEye.y), to: new Pt(UEye.x + UEye.r, UEye.y), through: new Pt(0, UEye.y - UEye.r), offset: -6.5 },
-    { kind: 'dimension', from: new Pt(LEye.x - LEye.r, LEye.y), to: new Pt(LEye.x + LEye.r, LEye.y), through: new Pt(0, LEye.y + LEye.r), offset: 3 },
-    { kind: 'dimension', from: edges.inner, to: edges.outer, text: formatMm(stem.width, 2) },
-    { kind: 'dimension', from: bassUEye, to: bassLEye, text: '' },
-    { kind: 'callout', at: pointAtDistanceToward(bassUEye, bassLEye, 0.3 * dist(bassUEye, bassLEye)), dx: 16, dy: 4, text: formatMm(dist(bassUEye, bassLEye)) },
-    { kind: 'dimension', from: bassUTip, to: bassLTip, text: '' },
-    { kind: 'callout', at: pointAtDistanceToward(bassUTip, bassLTip, 0.62 * dist(bassUTip, bassLTip)), dx: 18, dy: -5, text: formatMm(dist(bassUTip, bassLTip)) },
-    { kind: 'dimension', from: new Pt(bassB.minX, bassB.minY), to: new Pt(bassB.minX, bassB.maxY), offset: 5 },
-  ];
-
   let height = p.body.height;
+  let mirrored = left === p;
+  // eye to eye goes inside the hole and wing point to wing point outside, so the two never cross; each
+  // figure stands where the stop's line and the plate's edge leave it room
+  let marks: SheetMark[] = [
+    buildFholeLengthMark(bassB, 'left'), ...buildEyeDiameterMarks(p.fHoles!, 'right'),
+    buildSlantMark(own.UEye, own.LEye, bass, 'left', 'joint', 0.64), buildSlantMark(s.UTip, s.LTip, treble, 'right', 'edge', 0.88),
+  ];
+  if (mirrored) {
+    marks.push(
+      { kind: 'dimension', from: new Pt(-(UEye.x - UEye.r), UEye.y), to: new Pt(UEye.x - UEye.r, UEye.y), textAt: 0.62 },
+      { kind: 'dimension', from: new Pt(-(LEye.x - LEye.r), LEye.y), to: new Pt(LEye.x - LEye.r, LEye.y), textAt: 0.62 },
+      { kind: 'dimension', from: edges.inner, to: edges.outer, text: formatMm(stem.width, 2) },
+    );
+  } else {
+    marks.push(
+      buildFholeLengthMark(b, 'right'), ...buildEyeDiameterMarks(own, 'left'),
+      buildSlantMark(UEye, LEye, treble, 'right', 'joint', 0.64), buildSlantMark(bassS.UTip, bassS.LTip, bass, 'left', 'edge', 0.88),
+      ...buildFholePlaceMarks(own, height, bassB, 'left'), ...buildFholePlaceMarks(p.fHoles!, height, b, 'right'),
+    );
+  }
+
   let lengths = buildRows([
     ['Stop, upper edge to notches', formatSides(height - bassNotch.y, height - notch.y)],
     ['Length', formatSides(bassB.height, b.height, 1)],
     ['Between upper eyes', formatValues([own.UEye.x - own.UEye.r + UEye.x - UEye.r])],
     ['Between lower eyes', formatValues([own.LEye.x - own.LEye.r + LEye.x - LEye.r])],
-    ['Upper eye to lower eye', formatSides(dist(own.UEye, own.LEye), dist(UEye, LEye), 1)],
+    ['Upper eye centre to lower eye centre', formatSides(dist(own.UEye, own.LEye), dist(UEye, LEye), 1)],
+    ...(mirrored ? [] : [
+      ['Between wing points', formatSides(dist(bassS.UTip, bassS.LTip), dist(s.UTip, s.LTip), 1)],
+      ['Stem lean toward joint', formatSides(calcStemLean(own.stem) / TURN.degree, calcStemLean(stem) / TURN.degree, 1, '°')],
+    ] as [string, string | null][]),
   ]);
   let widths = buildRows([
     ['Upper eye diameter', formatSides(2 * own.UEye.r, 2 * UEye.r)],
     ['Lower eye diameter', formatSides(2 * own.LEye.r, 2 * LEye.r)],
-    ...(own.UEye.x === UEye.x && own.LEye.x === LEye.x
-      ? [['Eye centres from joint, upper / lower', formatValues([UEye.x, LEye.x])] as [string, string | null]]
-      : [['Upper eye centre from joint', formatSides(own.UEye.x, UEye.x)], ['Lower eye centre from joint', formatSides(own.LEye.x, LEye.x)]] as [string, string | null][]),
-    ['Stem width', formatSides(own.stem.width, stem.width)],
-    ['Between wing points', formatSides(dist(bassS.UTip, bassS.LTip), dist(s.UTip, s.LTip), 1)],
+    ...(mirrored ? [
+      ['Eye centres from joint, upper / lower', formatValues([UEye.x, LEye.x])],
+      ['Stem width', formatValues([stem.width])],
+      ['Between wing points', formatValues([dist(s.UTip, s.LTip)], '', '', 1)],
+    ] : [
+      ['Upper eye centre from joint', formatSides(own.UEye.x, UEye.x)],
+      ['Lower eye centre from joint', formatSides(own.LEye.x, LEye.x)],
+      ['Upper eye centre from upper edge', formatSides(height - own.UEye.y, height - UEye.y)],
+      ['Lower eye centre from upper edge', formatSides(height - own.LEye.y, height - LEye.y)],
+      ['Stem width', formatSides(own.stem.width, stem.width)],
+    ]) as [string, string | null][],
   ]);
-  return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view: { strokes, marks }, h: SCHEMATIC_AREA.height - TABLE_ROOM }, { tables: [lengths, widths], w: BODY_TABLE_WIDTH }] }] };
+  let room = mirrored ? TABLE_ROOM : SPLIT_TABLE_ROOM;
+  return { columns: [{ x: 0, w: SCHEMATIC_AREA.width, blocks: [{ view: { strokes, marks }, h: SCHEMATIC_AREA.height - room }, { tables: [lengths, widths], w: BODY_TABLE_WIDTH }] }] };
 }
 
 // the neck and whatever of the scroll has solved, in the side elevation's frame
