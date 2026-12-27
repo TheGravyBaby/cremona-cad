@@ -4,7 +4,7 @@
   "fileName": "Violin - Antonio Stradivari - Ward",
   "description": "Cremona, 1700",
   "source": "https://www.loc.gov/item/2022560100/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 354,
@@ -105,8 +105,8 @@
         "y": 136.5,
         "r": 4.5
       },
-      "URise": 5,
-      "LRise": 6.15,
+      "URise": 4.68,
+      "LRise": 5.78,
       "stem": {
         "center": {
           "x": 38.85,
@@ -372,10 +372,10 @@
     "BHtoBW": 0.625,
     "LEyetoW": 0.021844660194174758,
     "UEyetoLEye": 0.7222222222222222,
-    "URisetoUEye": 1.5384615384615385,
-    "LRisetoLEye": 1.3666666666666667,
-    "StemXtoFrame": 0.44418604651162796,
-    "StemYtoFrame": 0.47619048097631034,
+    "URisetoUEye": 1.44,
+    "LRisetoLEye": 1.2844444444444445,
+    "StemXtoFrame": 0.43325802879561026,
+    "StemYtoFrame": 0.47841874068148293,
     "StemWtoUEye": 1.6307692307692307,
     "LEyeXtoLCX": 0.6793002915451894,
     "LEyeYtoLCY": 0.9545454545454546,

@@ -4,7 +4,7 @@
   "fileName": "Violin - Antonio Stradivari - Betts",
   "description": "Cremona, 1704. LoC catalogue dimensions.",
   "source": "https://www.loc.gov/item/2022560101/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 357.5,
@@ -105,8 +105,8 @@
         "y": 138.25,
         "r": 4.75
       },
-      "URise": 5,
-      "LRise": 6.5,
+      "URise": 4.87,
+      "LRise": 6.35,
       "stem": {
         "center": {
           "x": 38.9,
@@ -158,8 +158,8 @@
           "y": 137.9,
           "r": 4.75
         },
-        "URise": 4.65,
-        "LRise": 6,
+        "URise": 4.44,
+        "LRise": 5.76,
         "stem": {
           "center": {
             "x": -39.55,
@@ -495,10 +495,10 @@
     "BHtoBW": 0.6052631578947368,
     "LEyetoW": 0.02283653846153846,
     "UEyetoLEye": 0.6526315789473685,
-    "URisetoUEye": 1.6129032258064515,
-    "LRisetoLEye": 1.368421052631579,
-    "StemXtoFrame": 0.4243119266055046,
-    "StemYtoFrame": 0.47091800981079185,
+    "URisetoUEye": 1.570967741935484,
+    "LRisetoLEye": 1.3368421052631578,
+    "StemXtoFrame": 0.41960750056701357,
+    "StemYtoFrame": 0.47195419933368443,
     "StemWtoUEye": 1.9838709677419355,
     "LEyeXtoLCX": 0.6694915254237288,
     "LEyeYtoLCY": 0.9511523907808738,

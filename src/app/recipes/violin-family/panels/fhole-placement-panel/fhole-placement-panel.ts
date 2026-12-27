@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
   angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist,
-  lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, TURN,
+  lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, rotatePointAbout, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
@@ -79,7 +79,9 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
       notches: true,
     };
     let frame = calcFholeBounds(f);
-    f.stem.center = new Pt(roundToHundredth(frame.Pt1.x + frame.width! * r.StemXtoFrame), roundToHundredth(frame.Pt2.y + frame.height! * r.StemYtoFrame));
+    let seat = new Pt(frame.Pt1.x + frame.width! * r.StemXtoFrame, frame.Pt2.y + frame.height! * r.StemYtoFrame);
+    let center = rotatePointAbout(seat, f.stem.center, calcStemLean(f.stem));
+    f.stem.center = new Pt(roundToHundredth(center.x), roundToHundredth(center.y));
     p.fHoles = f;
   }
 
@@ -139,19 +141,26 @@ export const calcStemEdgePoints = (stem: FholeStemParams): { inner: Pt; outer: P
   };
 };
 
-// where the edge through `edge` passes at height y, the stem's lean taken as a run per unit of rise
-export const stemEdgeAt = (stem: FholeStemParams, edge: Pt, y: number): Pt => {
-  let angle = stem.angle * TURN.degree;
-  return new Pt(edge.x + (y - edge.y) * Math.cos(angle) / Math.sin(angle), y);
+// how far off upright the stem leans, in radians
+export const calcStemLean = (stem: FholeStemParams): number => stem.angle * TURN.degree - TURN.quarter;
+
+// the box each eye's radius and rise carve out, square to the stem: top-left from the upper eye,
+// bottom-right from the lower one. Held as it stands with the hole turned upright about the stem's
+// centre; ptFromUpright leans it back. Shared with the H to W readout so the ratio always matches
+// what's drawn
+export const calcFholeBounds = (f: FholePlacementParams): Rectangle => {
+  const lean = calcStemLean(f.stem);
+  const upper = rotatePointAbout(f.UEye, f.stem.center, -lean);
+  const lower = rotatePointAbout(f.LEye, f.stem.center, -lean);
+  return new Rectangle(
+    new Pt(upper.x - f.UEye.r, upper.y + f.UEye.r + f.URise),
+    new Pt(lower.x + f.LEye.r, lower.y - f.LEye.r - f.LRise),
+  );
 };
 
-// the box each eye's radius and rise carve out: top-left from the upper eye, bottom-right from the
-// lower one. Shared with the H to W readout so the ratio always matches what's drawn
-export const calcFholeBounds = (f: FholePlacementParams): Rectangle => {
-  const topLeftPt = new Pt(f.UEye.x - f.UEye.r, f.UEye.y + f.UEye.r + f.URise);
-  const lowerRightPt = new Pt(f.LEye.x + f.LEye.r, f.LEye.y - f.LEye.r - f.LRise);
-  return new Rectangle(topLeftPt, lowerRightPt);
-};
+// a point of the upright hole where it is drawn: leaned with the stem, on its own side
+const ptFromUpright = (stem: FholeStemParams, x: number, y: number, side: Side): Pt =>
+  ptOnSide(rotatePointAbout(new Pt(x, y), stem.center, calcStemLean(stem)), side);
 
 // the top plate as the holes are placed on it: its outline grey, the rib outline a guide inside it
 // in the purfling's place, the channel's inner edge when asked for, and the holes cut to their
@@ -180,59 +189,50 @@ export const renderFlutingEdgeGuide = (p: ViolinFamilyParams) => (g: any, ui: an
 // showFholeBounds. Anything the user can edit is drawn by the contour pass
 export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
   const stem = f.stem;
-  const rect = calcFholeBounds(f);
-  const topLeftPt = rect.Pt1;
-  const lowerRightPt = rect.Pt2;
+  const { Pt1: { x: left, y: top }, Pt2: { x: right, y: bottom } } = calcFholeBounds(f);
 
-  const edges = calcStemEdgePoints(stem);
-  for (const edge of [edges.inner, edges.outer]) {
-    const edgeTop = ptOnSide(stemEdgeAt(stem, edge, topLeftPt.y), side);
-    const edgeBottom = ptOnSide(stemEdgeAt(stem, edge, lowerRightPt.y), side);
-    renderDashedLine(edgeTop, edgeBottom, pal.ink(2), DASH.hidden, STROKE_WEIGHT.guide)(g, ui);
+  for (const edge of [stem.center.x - stem.width / 2, stem.center.x + stem.width / 2]) {
+    renderDashedLine(ptFromUpright(stem, edge, top, side), ptFromUpright(stem, edge, bottom, side), pal.ink(2), DASH.hidden, STROKE_WEIGHT.guide)(g, ui);
   }
 
-  renderRect(new Rectangle(ptOnSide(topLeftPt, side), ptOnSide(lowerRightPt, side)), pal.neutral, 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
+  const corners = [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => ptFromUpright(stem, x, y, side));
+  renderPath(pathFromPolyline(corners, true), pal.neutral, STROKE_WEIGHT.guide, 1, DASH.hidden)(g, ui);
 
   // a tick across the middle of each side, to read the box's halves against the hole
-  const midX = (topLeftPt.x + lowerRightPt.x) / 2, midY = (topLeftPt.y + lowerRightPt.y) / 2;
-  const ticks: [Pt, Pt][] = [
-    [new Pt(midX, topLeftPt.y - BOUNDS_TICK_HALF_LENGTH), new Pt(midX, topLeftPt.y + BOUNDS_TICK_HALF_LENGTH)],
-    [new Pt(midX, lowerRightPt.y - BOUNDS_TICK_HALF_LENGTH), new Pt(midX, lowerRightPt.y + BOUNDS_TICK_HALF_LENGTH)],
-    [new Pt(topLeftPt.x - BOUNDS_TICK_HALF_LENGTH, midY), new Pt(topLeftPt.x + BOUNDS_TICK_HALF_LENGTH, midY)],
-    [new Pt(lowerRightPt.x - BOUNDS_TICK_HALF_LENGTH, midY), new Pt(lowerRightPt.x + BOUNDS_TICK_HALF_LENGTH, midY)],
-  ];
-  for (const [a, b] of ticks) renderSegment(ptOnSide(a, side), ptOnSide(b, side), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  const midX = (left + right) / 2, midY = (top + bottom) / 2;
+  for (const y of [top, bottom]) {
+    renderSegment(ptFromUpright(stem, midX, y - BOUNDS_TICK_HALF_LENGTH, side), ptFromUpright(stem, midX, y + BOUNDS_TICK_HALF_LENGTH, side), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  }
+  for (const x of [left, right]) {
+    renderSegment(ptFromUpright(stem, x - BOUNDS_TICK_HALF_LENGTH, midY, side), ptFromUpright(stem, x + BOUNDS_TICK_HALF_LENGTH, midY, side), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  }
 };
 
 const BOUNDS_TICK_HALF_LENGTH = 1.5;
 
-// what the panel always draws of a side's hole: each eye's rise, level at its bound with a drop to it
-// from the eye, the stem's edges about its centre, the eyes, and the notches while they're on. Grey
+// what the panel always draws of a side's hole: each eye's rise, square to the stem at its bound
+// with a drop to it from the eye, the stem's edges about its centre, the eyes, and the notches while they're on. Grey
 // on the side the panel isn't editing
 const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, side: Side, pal: PanelPalette, editing: boolean) => (g: any, ui: any): void => {
   const stem = f.stem, c = stem.center;
-  const upperBound = f.UEye.y + f.UEye.r + f.URise;
-  const lowerBound = f.LEye.y - f.LEye.r - f.LRise;
+  const { Pt1: { x: left, y: top }, Pt2: { x: right, y: bottom } } = calcFholeBounds(f);
   const upperInk = editing ? pal.ink(1) : pal.neutral;
   const lowerInk = editing ? pal.ink(0) : pal.neutral;
   const stemInk = editing ? pal.ink(2) : pal.neutral;
   const centerInk = editing ? pal.ink(2).faint(5) : pal.neutral;
 
-  renderSegment(ptOnSide(new Pt(f.UEye.x - f.UEye.r, upperBound), side), ptOnSide(new Pt(f.UEye.x + f.UEye.r, upperBound), side), upperInk, STROKE_WEIGHT.guide)(g, ui);
-  const upperDropTop = ptOnSide(new Pt(f.UEye.x, f.UEye.y + f.UEye.r), side);
-  const upperDropBottom = ptOnSide(new Pt(f.UEye.x, upperBound), side);
-  renderDashedLine(upperDropTop, upperDropBottom, upperInk, DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
+  renderSegment(ptFromUpright(stem, left, top, side), ptFromUpright(stem, left + 2 * f.UEye.r, top, side), upperInk, STROKE_WEIGHT.guide)(g, ui);
+  const upperDropFrom = ptFromUpright(stem, left + f.UEye.r, top - f.URise, side);
+  renderDashedLine(upperDropFrom, ptFromUpright(stem, left + f.UEye.r, top, side), upperInk, DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
 
-  renderSegment(ptOnSide(new Pt(f.LEye.x - f.LEye.r, lowerBound), side), ptOnSide(new Pt(f.LEye.x + f.LEye.r, lowerBound), side), lowerInk, STROKE_WEIGHT.guide)(g, ui);
-  const lowerDropTop = ptOnSide(new Pt(f.LEye.x, f.LEye.y - f.LEye.r), side);
-  const lowerDropBottom = ptOnSide(new Pt(f.LEye.x, lowerBound), side);
-  renderDashedLine(lowerDropTop, lowerDropBottom, lowerInk, DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
+  renderSegment(ptFromUpright(stem, right - 2 * f.LEye.r, bottom, side), ptFromUpright(stem, right, bottom, side), lowerInk, STROKE_WEIGHT.guide)(g, ui);
+  const lowerDropFrom = ptFromUpright(stem, right - f.LEye.r, bottom + f.LRise, side);
+  renderDashedLine(lowerDropFrom, ptFromUpright(stem, right - f.LEye.r, bottom, side), lowerInk, DASH.fine, STROKE_WEIGHT.guide, 0.9)(g, ui);
 
   // a twelfth of the height the hole occupies, either way off the centre
-  const reach = Math.abs(upperBound - lowerBound) / 12;
-  const edges = calcStemEdgePoints(stem);
-  for (const edge of [edges.inner, edges.outer]) {
-    renderSegment(ptOnSide(stemEdgeAt(stem, edge, c.y - reach), side), ptOnSide(stemEdgeAt(stem, edge, c.y + reach), side), stemInk, STROKE_WEIGHT.section)(g, ui);
+  const reach = Math.abs(top - bottom) / 12;
+  for (const edge of [c.x - stem.width / 2, c.x + stem.width / 2]) {
+    renderSegment(ptFromUpright(stem, edge, c.y - reach, side), ptFromUpright(stem, edge, c.y + reach, side), stemInk, STROKE_WEIGHT.section)(g, ui);
   }
   renderSmallCrosshair(ptOnSide(c, side), centerInk)(g, ui);
 

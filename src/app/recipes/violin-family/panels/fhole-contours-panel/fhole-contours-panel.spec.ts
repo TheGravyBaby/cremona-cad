@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, normalizeRadians, pointOnCircle, signedArcSweep, signedRadianDelta, travelAtArcEnd, travelAtArcStart, TURN } from '../../../../helpers/math/simpleGeometry';
+import { dist, dot, normalizeRadians, pointOnCircle, rotatePointAbout, signedArcSweep, signedRadianDelta, travelAtArcEnd, travelAtArcStart, TURN, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { Arc, Pt } from '../../../../models/types';
 import { FHoleContoursPanel, defineFholePath, solveFholeContours, calcFholeContoursRatios } from './fhole-contours-panel';
@@ -235,12 +235,13 @@ describe('f-hole contour properties', () => {
         // the bound is tangent to the outline: whichever arc runs through the extreme, the
         // shoulder if its sweep reaches there, else the arm that continues past it, has its apex
         // on the bound, and nothing drawn along shoulder or arm crosses it
-        const extreme = side * Math.PI / 2;
-        const bound = eye.y + side * (eye.r + rise);
+        const extreme = f.stem.angle * TURN.degree + (side > 0 ? 0 : Math.PI);
+        const past = vecAtAngle(extreme);
+        const bound = dot(eye, past) + eye.r + rise;
         const chain = [shoulder, arm, arm2].filter((a): a is Arc => !!a);
-        const owner = chain.find(a => a.end <= extreme)!;
-        expect(pointOnCircle(owner, extreme).y).toBeCloseTo(bound, 6);
-        const farthest = Math.max(...chain.flatMap(a => sampleArc(a).map(pt => side * (pt.y - bound))));
+        const owner = chain.find(a => signedRadianDelta(a.end - extreme) <= 1e-9)!;
+        expect(dot(pointOnCircle(owner, extreme), past)).toBeCloseTo(bound, 6);
+        const farthest = Math.max(...chain.flatMap(a => sampleArc(a).map(pt => dot(pt, past) - bound)));
         expect(farthest).toBeLessThan(1e-6);
         if (shape === 'short') expect(owner, 'short scenario must stop the shoulder short').not.toBe(shoulder);
       }
@@ -294,6 +295,38 @@ describe('f-hole contour properties', () => {
     const p = shaped('extended');
     const s = solveFholeContours(p)!;
     for (const key of ['S1', 'S2', 'S3', 'S4'] as const) expect(s[key]!.r).toBeCloseTo(p.fHoleContours!.stemArcR, 9);
+  });
+});
+
+describe('a hole turned whole', () => {
+  // the rises are measured along the stem, so only positions and bearings turn
+  it.each(['plain', 'extended', 'short', 'compound'] as const)('draws the same arcs, turned: %s', shape => {
+    const p = shaped(shape);
+    const before = solveFholeContours(p)!;
+    const center = { ...p.fHoles!.stem.center };
+    for (const degrees of [-6, 5]) {
+      const by = degrees * TURN.degree;
+      const q: ViolinFamilyParams = JSON.parse(JSON.stringify(p));
+      const f = q.fHoles!, k = q.fHoleContours!;
+      Object.assign(f.UEye, rotatePointAbout(f.UEye, center, by));
+      Object.assign(f.LEye, rotatePointAbout(f.LEye, center, by));
+      f.stem.angle += degrees;
+      k.U1End += degrees;
+      k.L1End += degrees;
+      for (const cut of [k.UCut, k.LCut]) {
+        cut.angleOnEye += degrees;
+        cut.slope += degrees;
+      }
+      const after = solveFholeContours(q)!;
+      expect(after.failures).toEqual([]);
+      for (const key of ['U1', 'U2', 'U21', 'U3', 'L1', 'L2', 'L21', 'L3', 'S1', 'S2', 'S3', 'S4'] as const) {
+        const arc = before[key];
+        if (!arc) continue;
+        expect(dist(after[key]!, rotatePointAbout(arc, center, by)), key).toBeLessThan(1e-6);
+        expect(signedRadianDelta(after[key]!.start - arc.start - by), key).toBeCloseTo(0, 6);
+        expect(signedRadianDelta(after[key]!.end - arc.end - by), key).toBeCloseTo(0, 6);
+      }
+    }
   });
 });
 

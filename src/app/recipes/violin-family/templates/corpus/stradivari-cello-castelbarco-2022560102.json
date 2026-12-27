@@ -4,7 +4,7 @@
   "fileName": "Cello - Antonio Stradivari - Castelbarco",
   "description": "Cremona, 1697. LoC catalogue dimensions.",
   "source": "https://www.loc.gov/item/2022560102/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 747,
@@ -105,8 +105,8 @@
         "y": 302.85,
         "r": 9
       },
-      "URise": 7.3,
-      "LRise": 8.5,
+      "URise": 7.06,
+      "LRise": 8.22,
       "stem": {
         "center": {
           "x": 83.25,
@@ -158,8 +158,8 @@
           "y": 302.75,
           "r": 9.2
         },
-        "URise": 8.05,
-        "LRise": 8.45,
+        "URise": 7.7,
+        "LRise": 8.04,
         "stem": {
           "center": {
             "x": -84.95,
@@ -426,10 +426,10 @@
     "BHtoBW": 0.6875,
     "LEyetoW": 0.020454545454545454,
     "UEyetoLEye": 0.6666666666666666,
-    "URisetoUEye": 1.2166666666666666,
-    "LRisetoLEye": 0.9444444444444444,
-    "StemXtoFrame": 0.4487608841259209,
-    "StemYtoFrame": 0.47986852917009026,
+    "URisetoUEye": 1.1766666666666665,
+    "LRisetoLEye": 0.9133333333333334,
+    "StemXtoFrame": 0.44425666299617295,
+    "StemYtoFrame": 0.4806334143512053,
     "StemWtoUEye": 1.4733333333333334,
     "LEyeXtoLCX": 0.6081686429512517,
     "LEyeYtoLCY": 0.9516103692065987,

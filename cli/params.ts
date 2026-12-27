@@ -100,8 +100,8 @@ const fHoles = (side: 'treble' | 'bass') => {
   return {
     UEye: { x: ['mm', `The upper eye's centre, ${x}`], y: ['mm', `The upper eye's centre, ${UP_BODY}.`], r: ['mm', 'The upper eye\'s radius.'] },
     LEye: { x: ['mm', `The lower eye's centre, ${x}`], y: ['mm', `The lower eye's centre, ${UP_BODY}.`], r: ['mm', 'The lower eye\'s radius.'] },
-    URise: ['mm', 'How far the hole runs on above the upper eye.'],
-    LRise: ['mm', 'How far the hole runs on below the lower eye.'],
+    URise: ['mm', 'How far the hole runs on past the upper eye, along the stem\'s angle.'],
+    LRise: ['mm', 'How far the hole runs on past the lower eye, along the stem\'s angle.'],
     stem: {
       center: { x: ['mm', `The middle of the stem, ${x}`], y: ['mm', `The middle of the stem, ${UP_BODY}.`] },
       width: ['mm', 'The stem\'s width, square across it.'],

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, TURN } from '../../../../helpers/math/simpleGeometry';
-import { FHolePlacementPanel, calcFholeBounds, calcFholeNotches, calcFholePlacementRatios, stemEdgeAt, calcStemEdgePoints } from './fhole-placement-panel';
+import { dist, rotatePointAbout, TURN } from '../../../../helpers/math/simpleGeometry';
+import { FHolePlacementPanel, calcFholeBounds, calcFholeNotches, calcFholePlacementRatios, calcStemEdgePoints, calcStemLean } from './fhole-placement-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel, solveCorners } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -65,6 +65,7 @@ describe('the f-hole placement', () => {
 
   it('carves the box out of the eyes and their rises, taller than it is wide', () => {
     const f = placed().fHoles!;
+    f.stem.angle = 90;
     const box = calcFholeBounds(f);
     expect(box.Pt1.x).toBeCloseTo(f.UEye.x - f.UEye.r, 9);
     expect(box.Pt1.y).toBeCloseTo(f.UEye.y + f.UEye.r + f.URise, 9);
@@ -73,10 +74,24 @@ describe('the f-hole placement', () => {
     expect(box.height!).toBeGreaterThan(box.width!);
   });
 
+  it('leans the box with the stem, so turning the whole hole leaves its size and the stem\'s seat alone', () => {
+    const f = placed().fHoles!;
+    const before = calcFholeBounds(f);
+    for (const degrees of [-6, 5]) {
+      const turned = {
+        ...f,
+        UEye: { ...rotatePointAbout(f.UEye, f.stem.center, degrees * TURN.degree), r: f.UEye.r },
+        LEye: { ...rotatePointAbout(f.LEye, f.stem.center, degrees * TURN.degree), r: f.LEye.r },
+        stem: { ...f.stem, angle: f.stem.angle + degrees },
+      };
+      const after = calcFholeBounds(turned);
+      for (const corner of ['Pt1', 'Pt2'] as const) expect(dist(after[corner], before[corner])).toBeCloseTo(0, 9);
+    }
+  });
+
   it('leans the stem by its angle: upright runs straight, past upright its top leans toward the upper eye', () => {
-    const at = new Pt(0, 0);
-    expect(stemEdgeAt({ center: at, width: 6, angle: 90 }, at, 10).x).toBeCloseTo(0, 9);
-    expect(stemEdgeAt({ center: at, width: 6, angle: 92 }, at, 10).x).toBeLessThan(0);
+    expect(calcStemLean({ center: new Pt(0, 0), width: 6, angle: 90 })).toBeCloseTo(0, 12);
+    expect(calcStemLean({ center: new Pt(0, 0), width: 6, angle: 92 })).toBeGreaterThan(0);
   });
 
   it('measures the stem square across itself, half the width either side of the centre', () => {
@@ -85,10 +100,9 @@ describe('the f-hole placement', () => {
     expect(dist(inner, outer)).toBeCloseTo(stem.width, 9);
     expect((inner.x + outer.x) / 2).toBeCloseTo(stem.center.x, 9);
     expect((inner.y + outer.y) / 2).toBeCloseTo(stem.center.y, 9);
-    // square to the stem's own direction, so the edges measured along x stand wider than the width
+    // square to the stem's own direction
     const angle = stem.angle * TURN.degree;
     expect((outer.x - inner.x) * Math.cos(angle) + (outer.y - inner.y) * Math.sin(angle)).toBeCloseTo(0, 9);
-    expect(stemEdgeAt(stem, outer, stem.center.y).x - stemEdgeAt(stem, inner, stem.center.y).x).toBeGreaterThan(stem.width);
   });
 
   it('cuts the inner notch square across from the stem centre and strikes the outer from the lower wing tip through it, sized by the stem width', () => {
@@ -103,7 +117,7 @@ describe('the f-hole placement', () => {
     const depthOf = (n: { top: Pt; apex: Pt; bottom: Pt }) => across(mid(n), n.apex);
     const edges = calcStemEdgePoints(f.stem);
     // the lower wing's tip sits below the stem, just outside its outer edge
-    const tip = new Pt(stemEdgeAt(f.stem, edges.outer, c.y - 20).x + 3, c.y - 20);
+    const tip = new Pt(edges.outer.x + 4, c.y - 20);
     const { inner, outer } = calcFholeNotches(f, tip);
     expect(outer).not.toBeNull();
     // the inner notch is centred on the inner edge, no further along the stem than its centre

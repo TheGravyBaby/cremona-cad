@@ -69,10 +69,10 @@ describe.each(LEGACY)('a legacy Ceruti file: %s', (name, file) => {
   const d = normalizeViolinFamilyRecipe(JSON.parse(JSON.stringify(file)))!;
   const p = d.params;
 
-  it('is recognised and becomes a Violin Family recipe in the format its step writes', () => {
+  it('is recognised and becomes a Violin Family recipe in this release\'s format', () => {
     expect(recipeFormat(file)).toBe('legacy-ceruti');
     expect(d.recipeName).toBe(VIOLIN_FAMILY_RECIPE_NAME);
-    expect(d.version).toBe('0.9.0');
+    expect(recipeFormat(d)).toBe('0.9.0.4');
     expect(d).not.toHaveProperty('paths');
     expect(d).not.toHaveProperty('key');
   });

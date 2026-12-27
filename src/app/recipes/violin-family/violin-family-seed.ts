@@ -115,9 +115,9 @@ export const FHOLE_SEED_RATIOS: FholeRatios & {
   // but for now this produces good looking results
   // fake it till u make it baybee
   EyeSpantoWaist: 1, 
-  URisetoUEye: 5 / 3,
-  LRisetoLEye: 11 / 8,
-  StemXtoFrame: 5 / 12,
+  URisetoUEye: 8 / 5,
+  LRisetoLEye: 4 / 3,
+  StemXtoFrame: 7 / 17,
   StemYtoFrame: 1 / 2, // this may conflic with standard stop lengths but come on ain't that beautiful?
   StemWtoUEye: 2,
   UCuttoUEye: 2,

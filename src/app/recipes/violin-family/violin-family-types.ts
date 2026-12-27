@@ -181,7 +181,7 @@ export interface ChannelParams {
 
 // where the two f-holes sit on the top plate: the eyes first, everything else hung off them. Each
 // eye is a typed circle on the treble side; the bass side mirrors it unless `left` holds its own. The rise is how far the hole
-// runs on past its eye, and the stem's lean is in degrees past upright, positive toward the upper eye
+// runs on past its eye, along the stem's angle, and that angle is in degrees, upright at 90, more leaning toward the upper eye
 export interface FholePlacementParams {
   UEye: Circle;
   LEye: Circle;

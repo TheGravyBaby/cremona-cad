@@ -12,12 +12,18 @@ import { VIOLIN_FAMILY_PANEL_IDS } from '../violin-family-types';
 import { normalizeViolinFamilyRecipe, recipeFormat } from './violin-family-normalizer';
 import amati from './fixtures/0.9.0/amati-violin-brookings-2022560097.json';
 import amati0902 from './fixtures/0.9.0.2/amati-violin-brookings-2022560097.json';
+import amati0903 from './fixtures/0.9.0.3/amati-violin-brookings-2022560097.json';
+import { Arc } from '../../../models/types';
+import { angleOnDrawnArc, pointOnCircle, TURN } from '../../../helpers/math/simpleGeometry';
+import { setMirrored } from '../violin-family-sides';
 import { solveFluting } from '../panels/fluting-panel/fluting-panel';
 
 // A file as 0.9.0 wrote it: that release's served Amati. The Ceruti files have their own spec
 const file090 = (): any => JSON.parse(JSON.stringify(amati));
 // A file as 0.9.0.2 wrote it: the Amati that release served, under the version it stamped on a save
 const file0902 = (): any => JSON.parse(JSON.stringify(amati0902));
+// A file as 0.9.0.3 wrote it: the Amati that release served, under the version it stamped on a save
+const file0903 = (): any => JSON.parse(JSON.stringify(amati0903));
 
 describe('a 0.9.0 file', () => {
   it('is recognised by its version, and solves at every stage the release changed', () => {
@@ -124,5 +130,56 @@ describe('a 0.9.0.2 file', () => {
     const file = file0902();
     normalizeViolinFamilyRecipe(file);
     expect(file).toEqual(file0902());
+  });
+});
+
+describe('a 0.9.0.3 file', () => {
+  // how far one end's drawn arcs reach up or down the page, which is what its rise used to say
+  const levelReach = (arcs: (Arc | null)[], up: 1 | -1): number => Math.max(...arcs.filter((a): a is Arc => !!a).flatMap(a => [
+    up * pointOnCircle(a, a.start).y,
+    up * pointOnCircle(a, a.end).y,
+    ...(angleOnDrawnArc(a, up * TURN.quarter) ? [up * a.y + a.r] : []),
+  ]));
+
+  it('is recognised by its version, and keeps each hole as tall on the page as it was drawn', () => {
+    expect(recipeFormat(amati0903)).toBe('0.9.0.3');
+    const { UEye, LEye, URise, LRise } = amati0903.params.fHoles;
+    for (const doubled of [false, true]) {
+      const file = file0903();
+      // a tighter second arm that takes over before the top, so the peak is its own
+      if (doubled) Object.assign(file.params.fHoleContours, { U1End: 110, U2Sweep: 5, U21DoubleArc: true });
+      const p = normalizeViolinFamilyRecipe(file)!.params;
+      const s = solveFholeContours(p)!;
+      expect(s.failures).toEqual([]);
+      expect(levelReach([s.U1, s.U2, s.U21], 1)).toBeCloseTo(UEye.y + UEye.r + URise, 1);
+      expect(levelReach([s.L1, s.L2, s.L21], -1)).toBeCloseTo(-(LEye.y - LEye.r - LRise), 1);
+      expect(p.fHoles!.URise).toBeLessThan(URise);
+    }
+  });
+
+  it('converts a split left by its own values', () => {
+    const file = file0903();
+    setMirrored(file.params, 'fHoles', false);
+    const p = normalizeViolinFamilyRecipe(file)!.params;
+    expect(p.left!.fHoles!.URise).toBe(p.fHoles!.URise);
+    expect(p.left!.fHoles!.LRise).toBe(p.fHoles!.LRise);
+  });
+
+  it('keeps the rises as typed where no contours were drawn from them', () => {
+    const file = file0903();
+    delete file.params.fHoleContours;
+    expect(normalizeViolinFamilyRecipe(file)!.params.fHoles).toEqual(amati0903.params.fHoles);
+  });
+
+  it('is converted once, however often it is reopened', () => {
+    const once = normalizeViolinFamilyRecipe(file0903())!;
+    expect(recipeFormat(once)).toBe('0.9.0.4');
+    expect(normalizeViolinFamilyRecipe(JSON.parse(JSON.stringify(once)))).toEqual(JSON.parse(JSON.stringify(once)));
+  });
+
+  it('is not written on by the step', () => {
+    const file = file0903();
+    normalizeViolinFamilyRecipe(file);
+    expect(file).toEqual(file0903());
   });
 });

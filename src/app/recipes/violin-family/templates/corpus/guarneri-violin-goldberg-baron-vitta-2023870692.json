@@ -4,7 +4,7 @@
   "fileName": "Violin - Giuseppe Guarneri - Goldberg-Baron Vitta",
   "description": "Cremona, c.1730. Scale inherited from the Kreisler (357 mm); proportions fitted to the back scan. Outline only.",
   "source": "https://www.loc.gov/item/2023870692/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 357,
@@ -86,8 +86,8 @@
         "y": 138.51,
         "r": 4.5
       },
-      "URise": 6,
-      "LRise": 6.5,
+      "URise": 5.62,
+      "LRise": 6.07,
       "stem": {
         "center": {
           "x": 40.4,

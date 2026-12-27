@@ -4,7 +4,7 @@
   "fileName": "Viola - Antonio Stradivari - Cassavetti",
   "description": "Cremona, 1727. LoC catalogue dimensions.",
   "source": "https://www.loc.gov/item/2022560103/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 410.6,
@@ -87,8 +87,8 @@
         "y": 168,
         "r": 4.25
       },
-      "URise": 5.5,
-      "LRise": 7.75,
+      "URise": 5.15,
+      "LRise": 7.37,
       "stem": {
         "center": {
           "x": 46.25,
@@ -140,8 +140,8 @@
           "y": 165.25,
           "r": 4.35
         },
-        "URise": 5.6,
-        "LRise": 8.25,
+        "URise": 5.15,
+        "LRise": 7.9,
         "stem": {
           "center": {
             "x": -45.35,
@@ -574,10 +574,10 @@
     "BHtoBW": 0.5416666666666666,
     "LEyetoW": 0.017932489451476793,
     "UEyetoLEye": 0.9411764705882353,
-    "URisetoUEye": 1.375,
-    "LRisetoLEye": 1.8235294117647058,
-    "StemXtoFrame": 0.46111111111111114,
-    "StemYtoFrame": 0.4802588996763753,
+    "URisetoUEye": 1.2875,
+    "LRisetoLEye": 1.7341176470588235,
+    "StemXtoFrame": 0.4527171562436953,
+    "StemYtoFrame": 0.4820148637831598,
     "StemWtoUEye": 1.375,
     "LEyeXtoLCX": 0.6413359148112294,
     "LEyeYtoLCY": 0.951571792693288,

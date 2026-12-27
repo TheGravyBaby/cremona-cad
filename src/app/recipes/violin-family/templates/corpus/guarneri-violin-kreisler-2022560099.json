@@ -4,7 +4,7 @@
   "fileName": "Violin - Giuseppe Guarneri - Kreisler",
   "description": "Cremona, c.1730. LoC catalogue dimensions. Strad magazine graduations.",
   "source": "https://www.loc.gov/item/2022560099/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 355,
@@ -105,8 +105,8 @@
         "y": 136.7,
         "r": 4.3
       },
-      "URise": 5.75,
-      "LRise": 7.5,
+      "URise": 5.55,
+      "LRise": 7.31,
       "stem": {
         "center": {
           "x": 41.45,
@@ -158,8 +158,8 @@
           "y": 137.45,
           "r": 4.3
         },
-        "URise": 5.15,
-        "LRise": 7.3,
+        "URise": 5.1,
+        "LRise": 7.23,
         "stem": {
           "center": {
             "x": -40.3,
@@ -959,10 +959,10 @@
     "BHtoBW": 0.54,
     "LEyetoW": 0.02097560975609756,
     "UEyetoLEye": 0.6395348837209303,
-    "URisetoUEye": 2.090909090909091,
-    "LRisetoLEye": 1.744186046511628,
-    "StemXtoFrame": 0.46136101499423315,
-    "StemYtoFrame": 0.47960199004975124,
+    "URisetoUEye": 2.018181818181818,
+    "LRisetoLEye": 1.7,
+    "StemXtoFrame": 0.45714125381309373,
+    "StemYtoFrame": 0.48038226809808715,
     "StemWtoUEye": 2.4363636363636365,
     "LEyeXtoLCX": 0.6934097421203438,
     "LEyeYtoLCY": 0.9616602180794934,

@@ -3,7 +3,7 @@
   "fileName": "Violin - Nicolo Amati - Brookings",
   "description": "Cremona, 1654.",
   "source": "https://www.loc.gov/item/2022560097/",
-  "version": "0.9.0",
+  "version": "0.9.0.4",
   "params": {
     "body": {
       "height": 358,
@@ -104,8 +104,8 @@
         "y": 140,
         "r": 5
       },
-      "URise": 4.7,
-      "LRise": 6.1,
+      "URise": 4.51,
+      "LRise": 5.93,
       "stem": {
         "center": {
           "x": 39.1,
@@ -157,8 +157,8 @@
           "y": 139.7,
           "r": 4.95
         },
-        "URise": 4.2,
-        "LRise": 5.45,
+        "URise": 4.06,
+        "LRise": 5.31,
         "stem": {
           "center": {
             "x": -38.15,
@@ -424,10 +424,10 @@
     "BHtoBW": 0.5789473684210527,
     "LEyetoW": 0.023923444976076555,
     "UEyetoLEye": 0.6799999999999999,
-    "URisetoUEye": 1.3823529411764708,
-    "LRisetoLEye": 1.22,
-    "StemXtoFrame": 0.4586636466591167,
-    "StemYtoFrame": 0.4603288062902072,
+    "URisetoUEye": 1.326470588235294,
+    "LRisetoLEye": 1.186,
+    "StemXtoFrame": 0.4534063422099682,
+    "StemYtoFrame": 0.461492031062877,
     "StemWtoUEye": 1.6911764705882353,
     "LEyeXtoLCX": 0.645879732739421,
     "LEyeYtoLCY": 0.9481882831019302,

@@ -24,7 +24,7 @@ import { SidedPanelBase } from '../panel-component-base';
 import { solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { FholeArcKey, FholeContoursSolve, FholeFailure } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
-import { FholeNotch, calcFholeNotches, renderFholeBounds, roundToQuarter, renderFholeNotches, renderFholePlate, renderFlutingEdgeGuide, calcStemEdgePoints } from '../fhole-placement-panel/fhole-placement-panel';
+import { FholeNotch, calcFholeNotches, renderFholeBounds, roundToQuarter, renderFholeNotches, renderFholePlate, renderFlutingEdgeGuide, calcStemEdgePoints, calcStemLean } from '../fhole-placement-panel/fhole-placement-panel';
 
 // The f-hole contours: what bends between the eyes and the stem. From each eye a shoulder (U1/L1)
 // springs tangent and turns up to the hole's bound, an arm (U2/L2, or a compound pair) carries on
@@ -258,15 +258,17 @@ export const renderFholes = (p: ViolinFamilyParams, pal: PanelPalette) => (g: an
 // passes the apex, the shoulder, the arm, or the second arm once the first is split off before it,
 // has to touch the bound there. The end is fixed, so each arm's centre sits a fixed offset from the
 // shoulder's and only the shoulder's height moves with the angle round the eye: each case is a sine
-// to solve, checked after against which arc its answer puts at the apex. `up` is where the bound
-// lies, `side` which side of the eye the centre sits
-function solveShoulder(
+// to solve, checked after against which arc its answer puts at the apex. The bound stands `rise`
+// past the eye, square to the stem, so all of it is worked with the stem's `lean` turned out. `up`
+// is where the bound lies, `side` which side of the eye the centre sits
+export function solveShoulder(
   eye: Circle,
   r: number,
   end: number,
   armR: number,
   split: { r: number; after: number } | null,
-  bound: number,
+  rise: number,
+  lean: number,
   up: 1 | -1,
   side: 1 | -1,
 ): Arc | null {
@@ -274,7 +276,7 @@ function solveShoulder(
   // the shoulder leaves its eye looking back through it when it is the larger circle
   let out = r >= eye.r ? TURN.half : 0;
   let apex = up * TURN.quarter;
-  end = signedRadianDelta(end);
+  end = signedRadianDelta(end - lean);
   let armLift = (r - armR) * Math.sin(end);
   let cases = [
     { top: r, lift: 0 },
@@ -282,17 +284,17 @@ function solveShoulder(
     ...(split ? [{ top: split.r, lift: armLift + (armR - split.r) * Math.sin(end - split.after) }] : []),
   ];
   for (let [owner, { top, lift }] of cases.entries()) {
-    for (let phi of solveSineSum([{ a: rho, c: 0 }], bound - eye.y - up * top - lift)) {
+    for (let phi of solveSineSum([{ a: rho, c: 0 }], up * (eye.r + rise - top) - lift)) {
       if (side * Math.cos(phi) < 0) continue;
-      let C = pointOnCircle({ ...eye, r: rho }, phi);
-      let start = out ? angleFromCenter(C, eye) : angleFromCenter(eye, C);
+      let C = pointOnCircle({ ...eye, r: rho }, phi + lean);
+      let start = (out ? angleFromCenter(C, eye) : angleFromCenter(eye, C)) - lean;
       let sweep = normalizeRadians(start - end);
       // the outline draws the shoulder the short way round
       if (sweep > TURN.half) continue;
       let shoulderOwns = normalizeRadians(start - apex) <= sweep + 1e-9;
       let armOwns = !shoulderOwns && (!split || normalizeRadians(end - apex) <= split.after + 1e-9);
       if ((shoulderOwns ? 0 : armOwns ? 1 : 2) !== owner) continue;
-      return new Arc(C.x, C.y, r, start, end);
+      return new Arc(C.x, C.y, r, signedRadianDelta(start + lean), signedRadianDelta(end + lean));
     }
   }
   return null;
@@ -384,19 +386,22 @@ function calcStemEdgeSegment(pt: Pt, stemAngle: number, stemHalf: number): [Pt, 
 }
 
 function buildShoulderMiss(
-  rise: string,
+  riseName: string,
   shoulderR: number,
   eye: Circle,
-  shoulderY: number,
-  bound: number,
+  rise: number,
+  lean: number,
   up: 1 | -1,
   unsolved: FholeArcKey[],
 ): FholeFailure {
+  let pastEye = vecAtAngle(lean + up * TURN.quarter);
+  let square = vecAtAngle(lean);
+  let mark = stepAlong(eye, pastEye, eye.r + rise);
   return {
-    message: up * (shoulderY - eye.y) > 0 ? tooLarge('F-hole Placement', rise) : tooSmall('F-hole Placement', rise),
+    message: eye.r + rise > shoulderR ? tooLarge('F-hole Placement', riseName) : tooSmall('F-hole Placement', riseName),
     unsolved,
-    circles: [new Circle(eye.x, eye.y + up * Math.abs(shoulderR - eye.r), shoulderR)],
-    segments: [[new Pt(eye.x - shoulderR, bound), new Pt(eye.x + shoulderR, bound)]],
+    circles: [new Circle(eye.x + pastEye.x * Math.abs(shoulderR - eye.r), eye.y + pastEye.y * Math.abs(shoulderR - eye.r), shoulderR)],
+    segments: [[stepAlong(mark, square, -shoulderR), stepAlong(mark, square, shoulderR)]],
   };
 }
 
@@ -435,6 +440,7 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
   };
 
   let stemAngle = f.stem.angle * deg;
+  let lean = calcStemLean(f.stem);
   // the edges stand half the width either side of the centre, square across the stem
   let { inner: innerStemPt, outer: outerStemPt } = calcStemEdgePoints(f.stem);
   let outerStemLine = lineFromPointAndAngle(outerStemPt, stemAngle);
@@ -453,10 +459,9 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     if (missing) return missing;
     let upperSplit = k.U21DoubleArc ? { r: k.U21R, after: k.U2Sweep * deg } : null;
 
-    let upperBound = f.UEye.y + f.UEye.r + f.URise;
-    let upperShoulder = solveShoulder(f.UEye, k.U1R, k.U1End * deg, k.U2R, upperSplit, upperBound, 1, 1);
+    let upperShoulder = solveShoulder(f.UEye, k.U1R, k.U1End * deg, k.U2R, upperSplit, f.URise, lean, 1, 1);
     if (!upperShoulder)
-      return buildShoulderMiss('upper rise', k.U1R, f.UEye, upperBound - k.U1R, upperBound, 1, ['U1', 'U2', 'U21', 'S2']);
+      return buildShoulderMiss('upper rise', k.U1R, f.UEye, f.URise, lean, 1, ['U1', 'U2', 'U21', 'S2']);
     s.U1 = upperShoulder;
 
     // now continue from the shoulder, we will call this the arm
@@ -517,10 +522,9 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     if (missing) return missing;
     let lowerSplit = k.L21DoubleArc ? { r: k.L21R, after: k.L2Sweep * deg } : null;
 
-    let lowerBound = f.LEye.y - f.LEye.r - f.LRise;
-    let lowerShoulder = solveShoulder(f.LEye, k.L1R, k.L1End * deg, k.L2R, lowerSplit, lowerBound, -1, -1);
+    let lowerShoulder = solveShoulder(f.LEye, k.L1R, k.L1End * deg, k.L2R, lowerSplit, f.LRise, lean, -1, -1);
     if (!lowerShoulder)
-      return buildShoulderMiss('lower rise', k.L1R, f.LEye, lowerBound + k.L1R, lowerBound, -1, ['L1', 'L2', 'L21', 'S3']);
+      return buildShoulderMiss('lower rise', k.L1R, f.LEye, f.LRise, lean, -1, ['L1', 'L2', 'L21', 'S3']);
     s.L1 = lowerShoulder;
 
     let lowerArm = inscribeCircleWithinCircle(lowerShoulder, k.L2R, lowerShoulder.end);
