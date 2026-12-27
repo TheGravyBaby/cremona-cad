@@ -128,6 +128,62 @@
       },
       "stemArcR": 36
     },
+    "left": {
+      "fHoles": {
+        "UEye": {
+          "x": -27.25,
+          "y": 221.3,
+          "r": 3.9
+        },
+        "LEye": {
+          "x": -64.9,
+          "y": 165.25,
+          "r": 4.35
+        },
+        "URise": 5.6,
+        "LRise": 8.25,
+        "stem": {
+          "center": {
+            "x": -45.35,
+            "y": 189.65
+          },
+          "width": 6.6,
+          "angle": 85.2
+        },
+        "notches": true,
+        "mirror": false
+      },
+      "fHoleContours": {
+        "U1R": 9.25,
+        "U1End": 90,
+        "U2R": 9.25,
+        "U21DoubleArc": false,
+        "U21R": 9,
+        "U2Sweep": 29.98,
+        "U3R": 17,
+        "U3Angle": 82,
+        "UCut": {
+          "angleOnEye": 115,
+          "slope": 144,
+          "length": 6.7
+        },
+        "L1R": 9.5,
+        "L1End": 295,
+        "L2R": 19,
+        "L21DoubleArc": false,
+        "L21R": 18,
+        "L2Sweep": 16.31,
+        "L3R": 18.5,
+        "L3Angle": 93,
+        "LCut": {
+          "angleOnEye": 271,
+          "slope": -54,
+          "length": 8.6
+        },
+        "stemArcR": 36,
+        "mirror": false
+      }
+    },
     "arching": {
       "ribHeightLower": 35,
       "ribHeightUpper": 32.75,
@@ -307,9 +363,14 @@
       "wall": 6
     },
     "stringSetup": {
+      "bridgeWidth": 50,
+      "soundPostOffset": {
+        "x": -6,
+        "y": -9
+      },
+      "soundPostDiameter": 6.5,
       "bodyStop": 219,
       "bridgeHeight": 38,
-      "bridgeWidth": 50,
       "nutThickness": 8.5,
       "fingerboardLength": 305,
       "fingerboardThickness": 5,
@@ -317,12 +378,7 @@
       "fingerboardEndRadius": 39,
       "scoopAt": 152.5,
       "scoopBass": 1,
-      "scoopTreble": 0.75,
-      "soundPostOffset": {
-        "x": -6,
-        "y": -9
-      },
-      "soundPostDiameter": 6.5
+      "scoopTreble": 0.75
     },
     "graduation": {
       "lining": 2.5,
@@ -501,9 +557,9 @@
     "L0toH": 0.5625913297613249,
     "L1toLBW": 0.3624454148471616,
     "U2toUBW": 0.6896551724137931,
+    "L2toLBW": 0.5458515283842795,
     "U3toLBW": 0.2445414847161572,
     "U31toLBW": 0.10480349344978165,
-    "L2toLBW": 0.5458515283842795,
     "L3toLBW": 0.16593886462882096,
     "L31toLBW": 0.10480349344978165,
     "UCYtoH": 0.6584266926449099,

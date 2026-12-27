@@ -101,8 +101,8 @@
         "r": 6
       },
       "LEye": {
-        "x": 115.5,
-        "y": 302.75,
+        "x": 115.4,
+        "y": 302.85,
         "r": 9
       },
       "URise": 7.3,
@@ -145,6 +145,62 @@
         "length": 12
       },
       "stemArcR": 75
+    },
+    "left": {
+      "fHoles": {
+        "UEye": {
+          "x": -56.85,
+          "y": 393.8,
+          "r": 6
+        },
+        "LEye": {
+          "x": -117.4,
+          "y": 302.75,
+          "r": 9.2
+        },
+        "URise": 8.05,
+        "LRise": 8.45,
+        "stem": {
+          "center": {
+            "x": -84.95,
+            "y": 343.3
+          },
+          "width": 9.1,
+          "angle": 87
+        },
+        "notches": true,
+        "mirror": false
+      },
+      "fHoleContours": {
+        "U1R": 12.75,
+        "U1End": 92,
+        "U2R": 18,
+        "U21DoubleArc": false,
+        "U21R": 19,
+        "U2Sweep": 32.52,
+        "U3R": 23,
+        "U3Angle": 72,
+        "UCut": {
+          "angleOnEye": 98,
+          "slope": 141,
+          "length": 10.9
+        },
+        "L1R": 17,
+        "L1End": 270,
+        "L2R": 21.75,
+        "L21DoubleArc": false,
+        "L21R": 22,
+        "L2Sweep": 31.05,
+        "L3R": 21.75,
+        "L3Angle": 107,
+        "LCut": {
+          "angleOnEye": 281,
+          "slope": -42,
+          "length": 11.65
+        },
+        "stemArcR": 69,
+        "mirror": false
+      }
     },
     "arching": {
       "ribHeightLower": 115,
@@ -332,7 +388,7 @@
         "y": -15
       },
       "soundPostDiameter": 11,
-      "bodyStop": 400,
+      "bodyStop": 394,
       "bridgeHeight": 90,
       "nutThickness": 11,
       "fingerboardLength": 580,
@@ -372,22 +428,22 @@
     "UEyetoLEye": 0.6666666666666666,
     "URisetoUEye": 1.2166666666666666,
     "LRisetoLEye": 0.9444444444444444,
-    "StemXtoFrame": 0.44816053511705684,
-    "StemYtoFrame": 0.480295566502463,
+    "StemXtoFrame": 0.4487608841259209,
+    "StemYtoFrame": 0.47986852917009026,
     "StemWtoUEye": 1.4733333333333334,
-    "LEyeXtoLCX": 0.6086956521739131,
-    "LEyeYtoLCY": 0.9512961508248232,
+    "LEyeXtoLCX": 0.6081686429512517,
+    "LEyeYtoLCY": 0.9516103692065987,
     "UEyeGuidetoWaist": 0.5646397023987111,
-    "EyeSpantoWaist": 0.9048017241822879,
+    "EyeSpantoWaist": 0.9044268035089634,
     "UCuttoUEye": 1.8166666666666667,
     "LCuttoLEye": 1.3333333333333333,
-    "StoEyeSpan": 0.6889419328443794,
-    "U1toEyeSpan": 0.11941660169302577,
-    "U2toEyeSpan": 0.17453195632057614,
-    "U3toEyeSpan": 0.21127552607227637,
-    "L1toEyeSpan": 0.15616017144472602,
-    "L2toEyeSpan": 0.2020896336343513,
-    "L3toEyeSpan": 0.2020896336343513
+    "StoEyeSpan": 0.6898193851955148,
+    "U1toEyeSpan": 0.11956869343388923,
+    "U2toEyeSpan": 0.1747542442495304,
+    "U3toEyeSpan": 0.21154461145995787,
+    "L1toEyeSpan": 0.15635906064431668,
+    "L2toEyeSpan": 0.202347019657351,
+    "L3toEyeSpan": 0.202347019657351
   },
   "referenceImages": [
     {
