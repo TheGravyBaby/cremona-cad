@@ -50,8 +50,8 @@ export const TOOLTIPS = {
   'prefs.asymmetry': 'Adds buttons to the f-hole placement panel for setting the left and right sides apart.',
 
   'sides.mirror': 'The left side mirrors the right.',
-  'sides.left': 'Edit the left side, the bass side, on its own.',
-  'sides.right': 'Edit the right side, the treble side, on its own.',
+  'sides.left': 'Edit the left side on its own.',
+  'sides.right': 'Edit the right side on its own.',
 
   'reorderRow': 'Drag to reorder this row, or use the arrow keys.',
 } as const satisfies Record<string, string>;

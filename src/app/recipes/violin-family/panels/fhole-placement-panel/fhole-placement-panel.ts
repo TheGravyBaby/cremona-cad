@@ -83,8 +83,8 @@ export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> 
 
   protected readonly stemAngleRange = STEM_ANGLE_RANGE;
 
-  // the pickers' own state only: the params hold one hole yet, so every side edits the same fields
-  protected sides: Record<'upperEye' | 'stem' | 'lowerEye', SideMode> = { upperEye: 'mirror', stem: 'mirror', lowerEye: 'mirror' };
+  // the picker's own state only: the params hold one hole yet, so every side edits the same fields
+  protected side: SideMode = 'mirror';
 
   // what the last draw read off the placement; the template's readouts read these
   boundsHtoW = '–';

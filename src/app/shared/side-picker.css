@@ -1,38 +1,52 @@
-:host {
+:host { display: block; }
+
+.side-row {
   display: flex;
-  margin-left: auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.side-label {
+  color: var(--ui-text-secondary);
+  font-size: 13px;
 }
 
 .side-seg {
-  display: inline-flex;
+  flex: 1;
+  display: flex;
   border: 1px solid var(--ui-border-strong);
   border-radius: 4px;
   overflow: hidden;
 }
 
-/* 20px inside its border: the title's own line is taller, so turning asymmetry on moves nothing */
 .side-opt {
-  height: 18px;
-  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 5px;
+  height: 24px;
+  padding: 0;
   background: none;
   border: none;
   border-right: 1px solid var(--ui-border-strong);
-  color: var(--ui-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+  color: var(--ui-text-secondary);
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .side-opt:last-child { border-right: none; }
-.side-opt:hover { color: var(--ui-text-primary); }
+.side-opt:hover { color: var(--ui-text-primary); background: var(--ui-bg-section-open); }
 .side-opt:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
 
 .side-opt.active {
-  background: var(--ui-focus-border);
+  background: var(--ui-accent);
   color: #fff;
 }
 
+
 @media (pointer: coarse) {
-  .side-opt { height: 30px; padding: 0 12px; }
+  .side-opt { height: 34px; }
 }

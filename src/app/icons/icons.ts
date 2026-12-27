@@ -22,6 +22,14 @@ const TRASH = '<polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-
 const TRAY = '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />';
 const EYE_OPEN = '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" /><circle cx="12" cy="12" r="3" />';
 
+// the Betts violin's outline, simplified: its right half, from the centre line at the top round to the bottom
+const BODY_HALF = 'M0 0C52 0 83 24 83 67C83 95 72 105 77 127C42 135 43 200 92 211C86 232 104 248 104 282C104 332 68 358 0 358';
+const BODY_RIGHT = `<path d="${BODY_HALF}" />`;
+const BODY_LEFT = `<path transform="scale(-1 1)" d="${BODY_HALF}" />`;
+const BODY_RIGHT_FILL = `<path d="${BODY_HALF}Z" fill="currentColor" />`;
+const BODY_LEFT_FILL = `<path transform="scale(-1 1)" d="${BODY_HALF}Z" fill="currentColor" />`;
+const BODY_ATTRS = { viewBox: '-112 -8 224 374', 'stroke-width': '22' };
+
 export const ICONS = {
   select: '<path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />',
 
@@ -341,6 +349,9 @@ export const ICONS = {
     body: '<path transform="scale(0.86 1)" d="M15.1 0.6C15.8 0.4 16.3 0.4 16.6 0.6C17 0.8 17.4 1.3 17.4 1.6C17.4 1.9 17.4 2.2 16.8 2.2C16.2 2.3 14.5 1.7 13.8 1.9C13 2 13 1.6 12.4 3.1C11.8 4.7 10.5 9.7 10.1 11.1C9.7 12.5 10 11.4 10.1 11.6C10.2 11.8 10.8 12.1 10.7 12.3C10.7 12.4 10.1 11.9 9.7 12.8C9.4 13.6 9.1 16 8.7 17.1C8.4 18.2 8.2 18.8 7.9 19.4C7.6 20 7.4 20.3 7 20.8C6.6 21.2 5.9 21.9 5.5 22.3C5 22.6 4.7 22.8 4.2 23C3.8 23.2 3.3 23.4 2.7 23.4C2.2 23.4 1.3 23.4 1 23.3C0.6 23.2 0.7 23.1 0.6 22.9C0.5 22.7 0.5 22.3 0.6 22.1C0.7 22 0.4 21.8 1.1 21.8C1.8 21.7 3.8 22 4.6 21.9C5.4 21.8 5.5 21.5 5.9 21C6.2 20.6 6.2 20.5 6.6 19.1C7 17.8 7.9 14.2 8.1 13.1C8.4 12 8.3 12.9 8.1 12.6C8 12.4 7.2 12 7.2 11.7C7.3 11.5 8.1 12.1 8.6 11C9.1 9.8 9.8 6.2 10.2 4.9C10.7 3.5 10.9 3.6 11.2 3.1C11.6 2.6 12 2.1 12.6 1.7C13.3 1.3 14.5 0.8 15.1 0.6Z" />',
     attrs: { viewBox: '0 0 15.47 24', fill: 'currentColor', 'stroke-width': '0.45' },
   },
+  'body-left': { body: BODY_LEFT_FILL + BODY_RIGHT, attrs: BODY_ATTRS },
+  'body-both': { body: BODY_LEFT_FILL + BODY_RIGHT_FILL, attrs: BODY_ATTRS },
+  'body-right': { body: BODY_LEFT + BODY_RIGHT_FILL, attrs: BODY_ATTRS },
 } satisfies Record<string, IconDef>;
 
 export type IconName = keyof typeof ICONS;
