@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
   angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist,
-  lineCircleIntersection, lineFromPointAndSlope, pointOnCircle, ptOnSide, TURN,
+  lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
@@ -83,10 +83,6 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     p.fHoles = f;
   }
 
-  protected get stemAngleRange(): number[] {
-    return this.sideMode === 'left' ? STEM_ANGLE_RANGE.map(angle => 180 - angle).reverse() : STEM_ANGLE_RANGE;
-  }
-
   // what the last draw read off the placement; the template's readouts read these
   boundsHtoW = '–';
   eyeDistance = 0;
@@ -113,8 +109,8 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     this.boundsHtoW = bounds.width ? nearestFraction(bounds.height! / bounds.width) : '–';
     this.eyeDistance = Math.round(dist(f.UEye, f.LEye) * 100) / 100;
     this.eyeAngle = Math.round(angleFromCenter(this.sideFields.LEye, this.sideFields.UEye) / TURN.degree * 10) / 10;
-    // the top edge down to the notch line, the stop as the trade reads it off a finished top
-    this.notchStop = Math.round((p.body.height - f.stem.center.y) * 100) / 100;
+    // the top edge down to the inner notch, the stop as the trade reads it off a finished top
+    this.notchStop = Math.round((p.body.height - calcStemEdgePoints(f.stem).inner.y) * 100) / 100;
     this.ratios = calcFholePlacementRatios(shown);
     let rib = solvedRibArcs(p);
     let pc = solvedPlateContour(p);
@@ -131,11 +127,6 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     return layers;
   }
 }
-
-// how far past upright the stem leans, in degrees: mean 91.8°, sd 0.7° across a 6-instrument
-// survey (2026-09), the tightest constant found in that pass. Positive leans the top of the stem
-// toward the hole's upper eye
-const STEM_ANGLE_RANGE = [90, 102];
 
 // the stem's edges where the perpendicular through its centre meets them: the width is measured
 // square across the stem, as calipers read it, and the notches are set from these points
@@ -270,6 +261,7 @@ function calcNotchAtMark(mark: Pt, side: -1 | 1, along: { x: number; y: number }
 }
 
 // the treble hole's two notches, the inner edge's apex toward the centreline and the outer's away.
+// The inner is cut square across the stem from its centre, so the pair turns with the hole.
 // The outer waits on the lower wing's tip: null without one, or when the arc from it can't reach
 // the outer edge
 export const calcFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null): { inner: FholeNotch; outer: FholeNotch | null } => {
@@ -280,14 +272,13 @@ export const calcFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null): 
   const depth = stem.width * NOTCH_TO_STEM.depth;
   const mouth = stem.width * NOTCH_TO_STEM.mouth;
   const edges = calcStemEdgePoints(stem);
-  const innerMark = stemEdgeAt(stem, edges.inner, stem.center.y);
   let outerMark: Pt | null = null;
   if (lowerTip) {
-    const reach = new Circle(lowerTip.x, lowerTip.y, dist(lowerTip, innerMark));
+    const reach = new Circle(lowerTip.x, lowerTip.y, dist(lowerTip, edges.inner));
     // the arc crosses the outer edge twice; the notch is the upper crossing
-    outerMark = lineCircleIntersection(lineFromPointAndSlope(edges.outer, Math.tan(angle)), reach).sort((a, b) => b.y - a.y)[0] ?? null;
+    outerMark = lineCircleIntersection(lineFromPointAndAngle(edges.outer, angle), reach).sort((a, b) => b.y - a.y)[0] ?? null;
   }
-  return { inner: calcNotchAtMark(innerMark, -1, along, across, mouth, depth), outer: outerMark && calcNotchAtMark(outerMark, 1, along, across, mouth, depth) };
+  return { inner: calcNotchAtMark(edges.inner, -1, along, across, mouth, depth), outer: outerMark && calcNotchAtMark(outerMark, 1, along, across, mouth, depth) };
 };
 
 export const renderFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null, side: Side, ink: string) => (g: any, ui: any): void => {

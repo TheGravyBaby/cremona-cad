@@ -297,6 +297,30 @@ describe('f-hole contour properties', () => {
   });
 });
 
+describe('a stem at and past upright', () => {
+  const leaning = (angle: number): FholeContoursSolve => {
+    const p = seeded();
+    p.fHoles!.stem.angle = angle;
+    return solveFholeContours(p)!;
+  };
+
+  it('closes the hole on either side of upright and on it', () => {
+    for (const angle of [91, 90.0001, 90, 89.9999, 89]) {
+      const s = leaning(angle);
+      expect(s.failures, `at ${angle}`).toEqual([]);
+      expect(closed(s.path!), `at ${angle}`).toBe(true);
+    }
+  });
+
+  it('carries every stem arc through upright without a jump', () => {
+    const upright = leaning(90);
+    for (const angle of [90.0001, 89.9999]) {
+      const s = leaning(angle);
+      for (const key of ['S1', 'S2', 'S3', 'S4'] as const) expect(dist(s[key]!, upright[key]!), `${key} at ${angle}`).toBeLessThan(1e-3);
+    }
+  });
+});
+
 describe('f-hole contour failures', () => {
   it('names the rise and the shoulder when the rise outruns the shoulder, and leaves the other three sections drawn', () => {
     const plain = solveFholeContours(seeded())!;

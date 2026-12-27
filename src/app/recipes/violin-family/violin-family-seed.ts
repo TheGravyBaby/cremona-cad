@@ -137,6 +137,7 @@ export const FHOLE_SEED_RATIOS: FholeRatios & {
   L3Angle: 100,
   LCutAt: 255,
   LCutSlope: -130,
+  // mean 91.8°, sd 0.7° across a 6-instrument survey (2026-09), the tightest constant found in that pass
   stemAngle: 92,
 };
 

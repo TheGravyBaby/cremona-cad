@@ -198,6 +198,12 @@ export function lineFromPointAndSlope(point: Pt, slope: number): Line {
   return { m: slope, y, x: 0 };
 }
 
+// tan never quite reaches infinity at a quarter turn, so an upright line has to be caught by its angle
+export function lineFromPointAndAngle(point: Pt, angle: number): Line {
+  if (Math.abs(Math.cos(angle)) < 1e-7) return { m: Infinity, y: NaN, x: point.x };
+  return lineFromPointAndSlope(point, Math.tan(angle));
+}
+
 export function isVerticalLine(line: Line): boolean {
   return !Number.isFinite(line.m);
 }

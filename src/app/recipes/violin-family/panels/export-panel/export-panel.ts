@@ -38,7 +38,7 @@ import {
 } from '../../violin-family-solves';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
-import { calcStemEdgePoints, stemEdgeAt } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcStemEdgePoints } from '../fhole-placement-panel/fhole-placement-panel';
 import { definePurflingPath, solvedPlateContour, solvePurflingArcs } from '../plate-contour-panel/plate-contour-panel';
 import { buildMiss, reportFailures } from '../../../../helpers/validators';
 import { defineFholePath, defineFholePaths, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
@@ -816,8 +816,8 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
   let bottom = Math.min(b.minY, bassB.minY) - pad, top = Math.max(b.maxY, bassB.maxY) + pad;
   let box = pathFromRect(new Rectangle(new Pt(-half, bottom), new Pt(half, top)));
   let edges = calcStemEdgePoints(stem);
-  let notch = stemEdgeAt(stem, edges.inner, stem.center.y);
-  let bassNotch = flipPointAboutY(stemEdgeAt(own.stem, calcStemEdgePoints(own.stem).inner, own.stem.center.y));
+  let notch = edges.inner;
+  let bassNotch = flipPointAboutY(calcStemEdgePoints(own.stem).inner);
 
   let strokes: SheetStroke[] = [
     { d: box, ink: 'note', weight: 'heavy' },
@@ -851,7 +851,7 @@ function buildFholesPage(p: ViolinFamilyParams): SheetPageSpec | null {
 
   let height = p.body.height;
   let lengths = buildRows([
-    ['Stop, upper edge to notches', formatSides(height - own.stem.center.y, height - stem.center.y)],
+    ['Stop, upper edge to notches', formatSides(height - bassNotch.y, height - notch.y)],
     ['Length', formatSides(bassB.height, b.height, 1)],
     ['Between upper eyes', formatValues([own.UEye.x - own.UEye.r + UEye.x - UEye.r])],
     ['Between lower eyes', formatValues([own.LEye.x - own.LEye.r + LEye.x - LEye.r])],

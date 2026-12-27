@@ -61,20 +61,9 @@
         </label>
         <label class="field-cell">
             <span class="field-title">Angle <span class="unit-label">°</span></span>
-            <input type="number" class="basic-input" step="0.1" [min]="stemAngleRange[0]" [max]="stemAngleRange[1]"
+            <input type="number" class="basic-input" step="0.1" min="78" max="102"
                 [(ngModel)]="f.stem.angle" (input)="recordEditAndRedraw()" />
         </label>
-        
-        @if(f.notches) {
-        <label class="field-cell">
-            <span class="field-title">Notch Stop</span>
-            <div class="basic-display" aria-label="Top edge down to the notch line at the stem centre"
-                title="The notches are cut on the stem's centre line. On most instruments this is the stop the bridge stands at; the bridge itself is placed on the String Setup panel.">
-                {{ notchStop }}</div>
-        </label>
-        
-        }
-       
     </div>
     <div class="input-group basic-row field-row" role="group">
         <div class="field-cell field-cell--xy">
@@ -90,14 +79,23 @@
                     [(ngModel)]="f.stem.center.y" (input)="recordEditAndRedraw()" />
             </div>
         </div>
+    </div>
+    <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <div class="toggle">
                 <input type="checkbox" [(ngModel)]="f.notches" (change)="recordEditAndRedraw()" /><span>Notches</span>
             </div>
         </label>
-         <button type="button" class="info-icon" (click)="showFieldHelp('notches')" title="More information"
+        @if(f.notches) {
+        <label class="field-cell">
+            <span class="field-title">Notch Stop</span>
+            <div class="basic-display" aria-label="Top edge down to the inner notch"
+                title="Read to the inner notch, which is cut square across the stem from its centre. On most instruments this is the stop the bridge stands at; the bridge itself is placed on the String Setup panel.">
+                {{ notchStop }}</div>
+        </label>
+        }
+        <button type="button" class="info-icon" (click)="showFieldHelp('notches')" title="More information"
             aria-label="Information">ⓘ</button>
-        
     </div>
 </section>
 

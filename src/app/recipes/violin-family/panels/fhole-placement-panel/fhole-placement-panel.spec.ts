@@ -91,7 +91,7 @@ describe('the f-hole placement', () => {
     expect(stemEdgeAt(stem, outer, stem.center.y).x - stemEdgeAt(stem, inner, stem.center.y).x).toBeGreaterThan(stem.width);
   });
 
-  it('centres the inner notch on the stop line and strikes the outer from the lower wing tip through it, sized by the stem width', () => {
+  it('cuts the inner notch square across from the stem centre and strikes the outer from the lower wing tip through it, sized by the stem width', () => {
     const p = placed();
     const f = p.fHoles!;
     f.stem.angle = 94;
@@ -106,9 +106,9 @@ describe('the f-hole placement', () => {
     const tip = new Pt(stemEdgeAt(f.stem, edges.outer, c.y - 20).x + 3, c.y - 20);
     const { inner, outer } = calcFholeNotches(f, tip);
     expect(outer).not.toBeNull();
-    // the inner notch is centred where the stop line crosses the inner edge
-    expect(mid(inner).y).toBeCloseTo(c.y, 9);
-    expect(dist(mid(inner), stemEdgeAt(f.stem, edges.inner, c.y))).toBeLessThan(1e-9);
+    // the inner notch is centred on the inner edge, no further along the stem than its centre
+    expect(across(edges.inner, mid(inner))).toBeCloseTo(0, 9);
+    expect(along(c, mid(inner))).toBeCloseTo(0, 9);
     // the outer is centred on the outer edge, as far from the tip as the inner mark is, and higher
     expect(across(edges.outer, mid(outer!))).toBeCloseTo(0, 9);
     expect(dist(tip, mid(outer!))).toBeCloseTo(dist(tip, mid(inner)), 9);
@@ -131,6 +131,24 @@ describe('the f-hole placement', () => {
     expect(depthOf(calcFholeNotches(f, tip).inner)).toBeCloseTo(depth, 9);
     f.stem.width *= 2;
     expect(depthOf(calcFholeNotches(f, tip).inner)).toBeCloseTo(2 * depth, 9);
+  });
+
+  it('turns both notches with the stem and the tip', () => {
+    const f = placed().fHoles!;
+    const c = f.stem.center;
+    const tip = new Pt(calcStemEdgePoints(f.stem).outer.x + 3, c.y - 20);
+    const turned = (pt: Pt, by: number) => new Pt(
+      c.x + (pt.x - c.x) * Math.cos(by) - (pt.y - c.y) * Math.sin(by),
+      c.y + (pt.x - c.x) * Math.sin(by) + (pt.y - c.y) * Math.cos(by));
+    const before = calcFholeNotches(f, tip);
+    for (const degrees of [-6, 5]) {
+      const by = degrees * TURN.degree;
+      const after = calcFholeNotches({ ...f, stem: { ...f.stem, angle: f.stem.angle + degrees } }, turned(tip, by));
+      for (const key of ['top', 'apex', 'bottom'] as const) {
+        expect(dist(after.inner[key], turned(before.inner[key], by))).toBeCloseTo(0, 9);
+        expect(dist(after.outer![key], turned(before.outer![key], by))).toBeCloseTo(0, 9);
+      }
+    }
   });
 
   it('reads the eyes against the body and each other', () => {

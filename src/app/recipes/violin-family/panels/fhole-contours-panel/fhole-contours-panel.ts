@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections, inscribeCircleWithinCircle, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
 import {
-  angleFromCenter, arcOnSide, circleOnSide, dist, lineCircleIntersectionWithTolerance, lineFromPointAndSlope, stepAlong,
+  angleFromCenter, arcOnSide, circleOnSide, dist, lineCircleIntersectionWithTolerance, lineFromPointAndAngle, stepAlong,
   normalizeRadians, placeCircleOnPointAtAngle, pointOnCircle, ptOnSide, signedArcSweep, signedRadianDelta, solveSineSum, lineNormal, TURN, vecAtAngle,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromArc, pathFromArcLongWay, pathFromLine, pathFromPolyline, transformPath } from '../../../../helpers/math/pathMath';
@@ -435,11 +435,13 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
   };
 
   let stemAngle = f.stem.angle * deg;
-  let stemSlope = Math.tan(stemAngle);
   // the edges stand half the width either side of the centre, square across the stem
   let { inner: innerStemPt, outer: outerStemPt } = calcStemEdgePoints(f.stem);
-  let outerStemLine = lineFromPointAndSlope(outerStemPt, stemSlope);
-  let innerStemLine = lineFromPointAndSlope(innerStemPt, stemSlope);
+  let outerStemLine = lineFromPointAndAngle(outerStemPt, stemAngle);
+  let innerStemLine = lineFromPointAndAngle(innerStemPt, stemAngle);
+  // a line's normal swaps sides as the stem passes upright, so which sign is inward is read off it
+  let inward: 1 | -1 = lineNormal(outerStemLine).x < 0 ? 1 : -1;
+  let outward: 1 | -1 = inward === 1 ? -1 : 1;
 
   let stemHalf = dist(f.UEye, f.LEye) / 2;
   let outerStemSegment = calcStemEdgeSegment(outerStemPt, stemAngle, stemHalf);
@@ -470,11 +472,11 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
       upperStemReach = s.U21;
     }
 
-    let S2 = solveTangentCircleAndLine(outerStemLine, upperStemReach, k.stemArcR, true, 1, f.stem.center);
+    let S2 = solveTangentCircleAndLine(outerStemLine, upperStemReach, k.stemArcR, true, inward, f.stem.center);
     if (!S2)
       return upperSplit
-        ? buildStemMiss('Upper arm', 'U21', upperStemReach, 'S2', outerStemLine, outerStemSegment, 1)
-        : buildStemMiss('Upper arm', 'U2', upperStemReach, 'S2', outerStemLine, outerStemSegment, 1);
+        ? buildStemMiss('Upper arm', 'U21', upperStemReach, 'S2', outerStemLine, outerStemSegment, inward)
+        : buildStemMiss('Upper arm', 'U2', upperStemReach, 'S2', outerStemLine, outerStemSegment, inward);
 
     let S2StemIntersect = lineCircleIntersectionWithTolerance(outerStemLine, S2); // we are just kissing the line, sometimes we miss due to floating points
     let S2StemEndAngle = angleFromCenter(S2, S2StemIntersect[0]);
@@ -496,9 +498,9 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     let U3End = calcWingEnd(k.UCut, k.U3Angle, 1);
     let cutCircle = placeCircleOnPointAtAngle(k.U3R, cutEnd, U3End);
 
-    let S1 = solveTangentCircleAndLine(innerStemLine, cutCircle, k.stemArcR, true, 1, f.stem.center);
+    let S1 = solveTangentCircleAndLine(innerStemLine, cutCircle, k.stemArcR, true, inward, f.stem.center);
     if (!S1)
-      return buildStemMiss('Upper wing', 'U3', cutCircle, 'S1', innerStemLine, innerStemSegment, 1);
+      return buildStemMiss('Upper wing', 'U3', cutCircle, 'S1', innerStemLine, innerStemSegment, inward);
 
     let S1U3Pt = circleCircleIntersections(S1, cutCircle);
     let S1StemIntersect = lineCircleIntersectionWithTolerance(innerStemLine, S1);
@@ -532,11 +534,11 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
       lowerStemReach = s.L21;
     }
 
-    let S3 = solveTangentCircleAndLine(innerStemLine, lowerStemReach, k.stemArcR, true, -1, f.stem.center);
+    let S3 = solveTangentCircleAndLine(innerStemLine, lowerStemReach, k.stemArcR, true, outward, f.stem.center);
     if (!S3)
       return lowerSplit
-        ? buildStemMiss('Lower arm', 'L21', lowerStemReach, 'S3', innerStemLine, innerStemSegment, -1)
-        : buildStemMiss('Lower arm', 'L2', lowerStemReach, 'S3', innerStemLine, innerStemSegment, -1);
+        ? buildStemMiss('Lower arm', 'L21', lowerStemReach, 'S3', innerStemLine, innerStemSegment, outward)
+        : buildStemMiss('Lower arm', 'L2', lowerStemReach, 'S3', innerStemLine, innerStemSegment, outward);
 
     let S3StemIntersect = lineCircleIntersectionWithTolerance(innerStemLine, S3);
     let S3StemEndAngle = angleFromCenter(S3, S3StemIntersect[0]);
@@ -557,9 +559,9 @@ export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | 
     let L3End = calcWingEnd(k.LCut, k.L3Angle, -1);
     let cutCircle = placeCircleOnPointAtAngle(k.L3R, cutEnd, L3End);
 
-    let S4 = solveTangentCircleAndLine(outerStemLine, cutCircle, k.stemArcR, true, -1, f.stem.center);
+    let S4 = solveTangentCircleAndLine(outerStemLine, cutCircle, k.stemArcR, true, outward, f.stem.center);
     if (!S4)
-      return buildStemMiss('Lower wing', 'L3', cutCircle, 'S4', outerStemLine, outerStemSegment, -1);
+      return buildStemMiss('Lower wing', 'L3', cutCircle, 'S4', outerStemLine, outerStemSegment, outward);
 
     let S4L3Pt = circleCircleIntersections(S4, cutCircle);
     let S4StemIntersect = lineCircleIntersectionWithTolerance(outerStemLine, S4);

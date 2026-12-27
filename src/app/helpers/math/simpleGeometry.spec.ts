@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-  addVec, angleOfVec, cross, cross3, dot, dot3, lerpVec3, lineDirection, lineFromPointAndSlope, lineFromTwoPoints, lineNormal,
+  addVec, angleOfVec, cross, cross3, dot, dot3, lerpVec3, lineDirection, lineFromPointAndAngle, lineFromPointAndSlope, lineFromTwoPoints, lineNormal,
   offsetLineByDistance, perp, scaleVec, shortestDistanceFromPtToLine, solveSineSum, stepAlong, subVec, TURN, unitVec, unitVec3, vecAtAngle,
   vecLength, vecLength3,
 } from './simpleGeometry';
@@ -71,6 +71,16 @@ describe('vectors', () => {
     const a = { x: 1, y: 2, z: 3 }, b = { x: -4, y: 0, z: 9 };
     expect(lerpVec3(a, b, 0)).toEqual(a);
     expect(lerpVec3(a, b, 1)).toEqual(b);
+  });
+
+  it('draw a line at an angle through its point, upright at a quarter turn', () => {
+    const through = { x: 3, y: -2 };
+    expect(lineFromPointAndAngle(through, Math.PI / 2)).toEqual({ m: Infinity, y: NaN, x: 3 });
+    for (const angle of [0.3, 1.5, 1.7, 3]) {
+      const line = lineFromPointAndAngle(through, angle);
+      expect(cross(lineDirection(line), { x: Math.cos(angle), y: Math.sin(angle) })).toBeCloseTo(0, 9);
+      expect(line.m * through.x + line.y).toBeCloseTo(through.y, 9);
+    }
   });
 
   it('give a line a unit direction and a normal square to it on the side the offset moves toward', () => {

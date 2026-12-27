@@ -12,7 +12,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { FlutingPanel } from '../fluting-panel/fluting-panel';
-import { FHolePlacementPanel } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcStemEdgePoints, FHolePlacementPanel } from '../fhole-placement-panel/fhole-placement-panel';
 import { FHoleContoursPanel } from '../fhole-contours-panel/fhole-contours-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
@@ -641,7 +641,7 @@ describe('the schematic', () => {
     expect(frame.maxY).toBeGreaterThan(holes.maxY);
     expect(holes.minX + holes.maxX).toBeCloseTo(0, 6);
     expect(pageRows(spec)).toHaveLength(10);
-    expect(pageRows(spec).map(row => row.value)).toContain(formatMm(p.body.height - p.fHoles!.stem.center.y, 2));
+    expect(pageRows(spec).map(row => row.value)).toContain(formatMm(p.body.height - calcStemEdgePoints(p.fHoles!.stem).inner.y, 2));
   });
 
   it('measures the string along the string, to the millimetre and marked as near enough, only once there is a string', () => {
