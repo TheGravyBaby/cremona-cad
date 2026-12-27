@@ -96,12 +96,12 @@
     },
     "fHoles": {
       "UEye": {
-        "x": 24.36,
+        "x": 24.2,
         "y": 186.75,
         "r": 2.75
       },
       "LEye": {
-        "x": 60.75,
+        "x": 60.5,
         "y": 136.7,
         "r": 4.3
       },
@@ -109,10 +109,10 @@
       "LRise": 7.5,
       "stem": {
         "center": {
-          "x": 41.5,
+          "x": 41.55,
           "y": 158.74
         },
-        "width": 6.5,
+        "width": 6.95,
         "angle": 92
       },
       "notches": true
@@ -129,7 +129,7 @@
       "UCut": {
         "angleOnEye": 80.944925628,
         "slope": 33,
-        "length": 8.35
+        "length": 7.7
       },
       "L1R": 10,
       "L1End": 270,
@@ -142,7 +142,7 @@
       "LCut": {
         "angleOnEye": 275.944925628,
         "slope": -138,
-        "length": 9.75
+        "length": 9.45
       },
       "stemArcR": 54
     },
@@ -153,31 +153,41 @@
         "thickness": 3.8,
         "long": {
           "type": "spline",
-          "height": 13,
-          "peak": 50,
+          "height": 13.4,
+          "peak": 56,
           "points": [
             {
-              "t": 87.5,
-              "z": 6,
+              "t": 96,
+              "z": 2,
               "mirror": false
             },
             {
-              "t": 62.5,
-              "z": 13,
+              "t": 87.5,
+              "z": 7.2,
+              "mirror": false
+            },
+            {
+              "t": 75,
+              "z": 12,
               "mirror": false
             },
             {
               "t": 25,
-              "z": 11,
+              "z": 11.5,
               "mirror": false
             },
             {
               "t": 12.5,
-              "z": 5.5,
+              "z": 7,
+              "mirror": false
+            },
+            {
+              "t": 4,
+              "z": 2.3,
               "mirror": false
             }
           ],
-          "peakRow": 2
+          "peakRow": 3
         },
         "cross": {
           "type": "cycloid",
@@ -191,7 +201,29 @@
               "mirror": true
             }
           ],
-          "stations": []
+          "stations": [
+            {
+              "y": 80,
+              "d": 5,
+              "pct": 80,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 192,
+              "d": 60,
+              "pct": 100,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 288,
+              "d": 25,
+              "pct": 95,
+              "peak": 50,
+              "points": []
+            }
+          ]
         }
       },
       "back": {
@@ -199,21 +231,21 @@
         "long": {
           "type": "spline",
           "height": 12,
-          "peak": 50,
+          "peak": 47,
           "points": [
             {
               "t": 87.5,
-              "z": 5,
+              "z": 5.2,
               "mirror": false
             },
             {
               "t": 75,
-              "z": 10,
+              "z": 9.5,
               "mirror": false
             },
             {
               "t": 25,
-              "z": 8.5,
+              "z": 8.7,
               "mirror": false
             },
             {
@@ -230,7 +262,29 @@
           "pct": 90,
           "peak": 50,
           "points": [],
-          "stations": []
+          "stations": [
+            {
+              "y": 80.5,
+              "d": 0,
+              "pct": 90,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 187.5,
+              "d": 45,
+              "pct": 70,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 288,
+              "d": 0,
+              "pct": 90,
+              "peak": 50,
+              "points": []
+            }
+          ]
         }
       }
     },
@@ -251,8 +305,8 @@
     "scroll": {
       "style": "fourPoint",
       "eye": {
-        "x": -16.5,
-        "y": 86.2,
+        "x": -16.75,
+        "y": 87.7,
         "r": 3.5
       },
       "fitToNeck": false,
@@ -264,46 +318,51 @@
         7.2,
         8.5,
         10.75,
-        12,
-        15.25,
-        15.75
+        12.5,
+        15.5,
+        16
       ],
-      "B0R": 21.5,
+      "B0R": 22,
       "B0Sweep": 64,
-      "B1R": 26.6,
+      "B1R": 26.4,
       "B1Sweep": 101,
-      "B2R": 40,
-      "B2Sweep": 50,
-      "B3Length": 24,
-      "B4R": 31,
+      "B2R": 40.9,
+      "B2Sweep": 49,
+      "B3Length": 24.4,
+      "B4R": 33,
       "hang": -2.3,
       "B5Angle": 0,
       "B6R": 11.5,
       "F0Length": 12.4,
       "F1R": 54.7,
       "F1Sweep": 42,
-      "F2Length": 22,
+      "F2Length": 24,
       "F3R": 10,
       "widths": {
-        "hip": 26,
+        "hip": 26.75,
         "throat": 20.2,
-        "duckTail": 26.1,
-        "foot": 26.1,
-        "poll": 18,
+        "duckTail": 26,
+        "foot": 26,
+        "poll": 18.5,
         "crown": 12,
-        "turn1Bottom": 25,
-        "turn2Top": 23,
+        "turn1Bottom": 23,
+        "turn2Top": 22,
         "turn2Bottom": 34,
-        "eye": 40
+        "eye": 37.75
       },
       "hipHeight": 8,
       "duckTailStraight": 0,
       "wall": 5
     },
     "stringSetup": {
+      "bridgeWidth": 43,
+      "soundPostOffset": {
+        "x": -5,
+        "y": -8
+      },
+      "soundPostDiameter": 6,
       "bodyStop": 195,
       "bridgeHeight": 33,
-      "bridgeWidth": 43,
       "nutThickness": 7.3,
       "fingerboardLength": 270,
       "fingerboardThickness": 5.5,
@@ -311,12 +370,312 @@
       "fingerboardEndRadius": 56,
       "scoopAt": 135,
       "scoopBass": 0.75,
-      "scoopTreble": 0.5,
-      "soundPostOffset": {
-        "x": -5,
-        "y": -8
+      "scoopTreble": 0.5
+    },
+    "graduation": {
+      "lining": 2,
+      "liningHeight": 7,
+      "edgeInset": 2,
+      "blockMargin": 0,
+      "fHoleThickness": 2.6,
+      "top": {
+        "points": [
+          {
+            "x": -50,
+            "y": 35,
+            "thickness": 2.7
+          },
+          {
+            "x": 0,
+            "y": 35,
+            "thickness": 3.8
+          },
+          {
+            "x": 60,
+            "y": 35,
+            "thickness": 2.8
+          },
+          {
+            "x": -30,
+            "y": 44,
+            "thickness": 2.6
+          },
+          {
+            "x": 55,
+            "y": 54,
+            "thickness": 3.2
+          },
+          {
+            "x": 0,
+            "y": 60,
+            "thickness": 3.1
+          },
+          {
+            "x": 80,
+            "y": 64,
+            "thickness": 2.5
+          },
+          {
+            "x": -50,
+            "y": 69,
+            "thickness": 2.6
+          },
+          {
+            "x": 45,
+            "y": 69,
+            "thickness": 2.4
+          },
+          {
+            "x": -80,
+            "y": 84,
+            "thickness": 2.5
+          },
+          {
+            "x": 5,
+            "y": 84,
+            "thickness": 3
+          },
+          {
+            "x": -25,
+            "y": 94,
+            "thickness": 2.5
+          },
+          {
+            "x": 0,
+            "y": 110,
+            "thickness": 2.6
+          },
+          {
+            "x": 25,
+            "y": 128,
+            "thickness": 2
+          },
+          {
+            "x": 15,
+            "y": 143,
+            "thickness": 2.3
+          },
+          {
+            "x": 25,
+            "y": 158,
+            "thickness": 2.1
+          },
+          {
+            "x": 0,
+            "y": 160,
+            "thickness": 2.3
+          },
+          {
+            "x": 0,
+            "y": 182,
+            "thickness": 2.2
+          },
+          {
+            "x": 0,
+            "y": 205,
+            "thickness": 2.4
+          },
+          {
+            "x": -40,
+            "y": 237,
+            "thickness": 2.3
+          },
+          {
+            "x": 45,
+            "y": 237,
+            "thickness": 2.5
+          },
+          {
+            "x": -30,
+            "y": 252,
+            "thickness": 2.2
+          },
+          {
+            "x": 30,
+            "y": 256,
+            "thickness": 2.5
+          },
+          {
+            "x": 60,
+            "y": 276,
+            "thickness": 2.1
+          },
+          {
+            "x": 35,
+            "y": 286,
+            "thickness": 2.3
+          },
+          {
+            "x": -30,
+            "y": 296,
+            "thickness": 2.4
+          },
+          {
+            "x": -40,
+            "y": 321,
+            "thickness": 2.6
+          },
+          {
+            "x": 45,
+            "y": 321,
+            "thickness": 2.6
+          }
+        ]
       },
-      "soundPostDiameter": 6
+      "back": {
+        "points": [
+          {
+            "x": -50,
+            "y": 34,
+            "thickness": 2.9
+          },
+          {
+            "x": 0,
+            "y": 60,
+            "thickness": 3.3
+          },
+          {
+            "x": -79,
+            "y": 70,
+            "thickness": 2.8
+          },
+          {
+            "x": -50,
+            "y": 73,
+            "thickness": 3.4
+          },
+          {
+            "x": 39,
+            "y": 93,
+            "thickness": 3.3
+          },
+          {
+            "x": 0,
+            "y": 110,
+            "thickness": 3.7
+          },
+          {
+            "x": -34,
+            "y": 114,
+            "thickness": 3.3
+          },
+          {
+            "x": 34,
+            "y": 119,
+            "thickness": 3.2
+          },
+          {
+            "x": 55,
+            "y": 127,
+            "thickness": 2
+          },
+          {
+            "x": 0,
+            "y": 135,
+            "thickness": 4.1
+          },
+          {
+            "x": -50,
+            "y": 137,
+            "thickness": 2.7
+          },
+          {
+            "x": 45,
+            "y": 143,
+            "thickness": 2.5
+          },
+          {
+            "x": -34,
+            "y": 153,
+            "thickness": 2.9
+          },
+          {
+            "x": 0,
+            "y": 160,
+            "thickness": 4.4
+          },
+          {
+            "x": 34,
+            "y": 168,
+            "thickness": 3.3
+          },
+          {
+            "x": 0,
+            "y": 185,
+            "thickness": 4.1
+          },
+          {
+            "x": -34,
+            "y": 187,
+            "thickness": 3.1
+          },
+          {
+            "x": 39,
+            "y": 202,
+            "thickness": 3.1
+          },
+          {
+            "x": 0,
+            "y": 210,
+            "thickness": 3.4
+          },
+          {
+            "x": -34,
+            "y": 213,
+            "thickness": 2.9
+          },
+          {
+            "x": 34,
+            "y": 218,
+            "thickness": 2.7
+          },
+          {
+            "x": -39,
+            "y": 236,
+            "thickness": 2.7
+          },
+          {
+            "x": 45,
+            "y": 236,
+            "thickness": 2.4
+          },
+          {
+            "x": 16,
+            "y": 262,
+            "thickness": 2.8
+          },
+          {
+            "x": 60,
+            "y": 275,
+            "thickness": 2.3
+          },
+          {
+            "x": -34,
+            "y": 295,
+            "thickness": 3.2
+          },
+          {
+            "x": 34,
+            "y": 295,
+            "thickness": 2.7
+          },
+          {
+            "x": 0,
+            "y": 300,
+            "thickness": 3.3
+          },
+          {
+            "x": -45,
+            "y": 319,
+            "thickness": 2.9
+          },
+          {
+            "x": 45,
+            "y": 319,
+            "thickness": 2.7
+          }
+        ]
+      }
     },
     "mould": {
       "neckBlock": {
@@ -347,6 +706,41 @@
       "clampBox": "windows",
       "windowInset": 26.4,
       "alignmentHoles": false
+    },
+    "bassBar": {
+      "length": 266,
+      "width": 5.5,
+      "xOffset": -12.1,
+      "angle": 90,
+      "points": [
+        {
+          "t": 50,
+          "h": 12,
+          "mirror": false
+        },
+        {
+          "t": 25,
+          "h": 6,
+          "mirror": true
+        },
+        {
+          "t": 0,
+          "h": 1,
+          "mirror": true
+        }
+      ]
+    },
+    "wood": {
+      "top": "spruce",
+      "bassBar": "spruce",
+      "back": "maple",
+      "ribs": "maple",
+      "linings": "spruce",
+      "blocks": "spruce",
+      "neck": "maple",
+      "fingerboard": "ebony",
+      "soundPost": "spruce",
+      "own": []
     }
   },
   "ratios": {
@@ -358,9 +752,9 @@
     "L0toH": 0.7394366197183099,
     "L1toLBW": 0.333502538071066,
     "U2toUBW": 0.4511278195488722,
+    "L2toLBW": 0.5076142131979695,
     "U3toLBW": 2.030456852791878,
     "U31toLBW": 0.08121827411167512,
-    "L2toLBW": 0.5076142131979695,
     "L3toLBW": 2.030456852791878,
     "L31toLBW": 0.08121827411167512,
     "UCYtoH": 0.6616901408450704,
@@ -377,22 +771,22 @@
     "UEyetoLEye": 0.6395348837209303,
     "URisetoUEye": 2.090909090909091,
     "LRisetoLEye": 1.744186046511628,
-    "StemXtoFrame": 0.4578729281767956,
+    "StemXtoFrame": 0.46366782006920415,
     "StemYtoFrame": 0.4810234541577828,
-    "StemWtoUEye": 2.3636363636363638,
-    "LEyeXtoLCX": 0.6962750716332379,
+    "StemWtoUEye": 2.5272727272727273,
+    "LEyeXtoLCX": 0.6934097421203438,
     "LEyeYtoLCY": 0.9616602180794934,
-    "UEyeGuidetoWaist": 0.5433910524644673,
-    "EyeSpantoWaist": 1.0436499810714432,
-    "UCuttoUEye": 3.036363636363636,
-    "LCuttoLEye": 2.2674418604651163,
-    "StoEyeSpan": 0.8726453374826955,
-    "U1toEyeSpan": 0.13736084015931316,
-    "U2toEyeSpan": 0.2262413837918099,
-    "U3toEyeSpan": 0.38784237221453133,
-    "L1toEyeSpan": 0.1616009884227214,
-    "L2toEyeSpan": 0.2100812849495378,
-    "L3toEyeSpan": 0.2585615814763542
+    "UEyeGuidetoWaist": 0.5464099800402797,
+    "EyeSpantoWaist": 1.043509680220599,
+    "UCuttoUEye": 2.8000000000000003,
+    "LCuttoLEye": 2.197674418604651,
+    "StoEyeSpan": 0.8733917345057438,
+    "U1toEyeSpan": 0.13747832857960782,
+    "U2toEyeSpan": 0.22643489413111878,
+    "U3toEyeSpan": 0.38817410422477505,
+    "L1toEyeSpan": 0.16173921009365627,
+    "L2toEyeSpan": 0.21026097312175315,
+    "L3toEyeSpan": 0.25878273614985003
   },
   "referenceImages": [
     {
@@ -455,10 +849,10 @@
       "id": "shape-mvstj4o5-1",
       "label": "scroll",
       "href": "https://tile.loc.gov/image-services/iiif/public:music:musihas-200154815:musihas-200154815.0014/32,1050,1294,2206/1024,/0/default.jpg",
-      "x": -53.00370080303191,
-      "y": -3.7220041375150683,
-      "width": 66.1921186292565,
-      "height": 112.79809278130136,
+      "x": -53.798756315077384,
+      "y": -3.7778341995777938,
+      "width": 67.18500040869534,
+      "height": 114.49006417302087,
       "rotationDeg": 357.6,
       "opacity": 0.75,
       "locked": true,
