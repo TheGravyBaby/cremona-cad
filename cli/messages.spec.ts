@@ -40,7 +40,7 @@ describe('the CLI\'s words', () => {
       TABLE.peak(160, 0, 12, null),
       TABLE.peak('long', 178, 12, 0.641),
       TABLE.landing(160, 'bass', -48.2, -0.4, 3.1),
-      TABLE.split(['fHoles', 'fHoleContours']),
+      TABLE.split,
       TABLE.nothingWritten,
       TABLE.groups,
       TABLE.allowed(['catenary', 'spline']),

@@ -96,7 +96,7 @@ function from0903(file: any): any {
   let p = file.params;
   if (!p?.fHoles || !p.fHoleContours) return next;
   next.params = { ...p, fHoles: { ...p.fHoles, ...risesAlongStem(p.fHoles, p.fHoleContours) } };
-  if (p.left?.fHoles && !p.left.fHoles.mirror) {
+  if (p.left?.fHoles && !p.left.mirror) {
     let left = leftSide(p);
     next.params.left = { ...p.left, fHoles: { ...p.left.fHoles, ...risesAlongStem(left.fHoles!, left.fHoleContours!) } };
   }

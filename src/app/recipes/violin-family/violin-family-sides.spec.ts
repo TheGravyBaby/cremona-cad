@@ -27,7 +27,7 @@ const seeded = (): ViolinFamilyParams => {
 // the left hole moved whole, as a template laid somewhat higher and further out would be
 const SHIFT = { x: 1.5, y: 2 };
 const shiftLeft = (p: ViolinFamilyParams): void => {
-  setMirrored(p, 'fHoles', false);
+  setMirrored(p, false);
   const f = p.left!.fHoles!;
   for (const at of [f.UEye, f.LEye, f.stem.center]) {
     at.x -= SHIFT.x;
@@ -41,28 +41,26 @@ const boxes = (p: ViolinFamilyParams) => {
 };
 
 describe('the left side', () => {
-  it('is the params themselves until a stage is split, and again once it is mirrored', () => {
+  it('is the params themselves until the sides are split, and again once it is mirrored', () => {
     const p = seeded();
-    expect(isMirrored(p, 'fHoles')).toBe(true);
+    expect(isMirrored(p)).toBe(true);
     expect(leftSide(p)).toBe(p);
-    setMirrored(p, 'fHoles', false);
+    setMirrored(p, false);
     expect(leftSide(p)).not.toBe(p);
-    setMirrored(p, 'fHoles', true);
+    setMirrored(p, true);
     expect(leftSide(p)).toBe(p);
   });
 
   it('starts as a copy of the right, so splitting moves nothing', () => {
     const p = seeded();
     const before = defineFholePaths(p);
-    setMirrored(p, 'fHoles', false);
-    setMirrored(p, 'fHoleContours', false);
+    setMirrored(p, false);
     expect(defineFholePaths(p)).toEqual(before);
   });
 
   it('is typed where it stands on the drawing, and handed to a solver as the right is', () => {
     const p = seeded();
-    setMirrored(p, 'fHoles', false);
-    setMirrored(p, 'fHoleContours', false);
+    setMirrored(p, false);
     const f = p.fHoles!, own = p.left!.fHoles!;
     expect([own.UEye.x, own.LEye.x, own.stem.center.x]).toEqual([-f.UEye.x, -f.LEye.x, -f.stem.center.x]);
     const k = p.fHoleContours!, ownK = p.left!.fHoleContours!;
@@ -81,7 +79,7 @@ describe('the left side', () => {
 
   it('keeps a cleared field cleared, so its hole is reported rather than drawn off another value', () => {
     const p = seeded();
-    setMirrored(p, 'fHoleContours', false);
+    setMirrored(p, false);
     p.left!.fHoleContours!.UCut.slope = null as unknown as number;
     expect(leftSide(p).fHoleContours!.UCut.slope).toBe(null);
     expect(defineFholePaths(p).left).toBe(null);
@@ -91,24 +89,23 @@ describe('the left side', () => {
   it('keeps each side\'s edits to itself, and the left\'s through a mirror and a save', () => {
     let p = seeded();
     const { r } = p.fHoles!.UEye;
-    setMirrored(p, 'fHoles', false);
+    setMirrored(p, false);
     p.left!.fHoles!.UEye.r = r + 1;
     expect(p.fHoles!.UEye.r).toBe(r);
     p.fHoles!.UEye.r = r + 2;
     expect(leftSide(p).fHoles!.UEye.r).toBe(r + 1);
 
-    setMirrored(p, 'fHoles', true);
+    setMirrored(p, true);
     expect(leftSide(p).fHoles!.UEye.r).toBe(r + 2);
     p = JSON.parse(JSON.stringify(p));
-    setMirrored(p, 'fHoles', false);
+    setMirrored(p, false);
     expect(leftSide(p).fHoles!.UEye.r).toBe(r + 1);
   });
 
-  it('moves a hole without its contours being split, the outline carried whole', () => {
+  it('moves a hole with its outline carried whole, its contours its own from the same split', () => {
     const p = seeded();
     const before = boxes(p);
     shiftLeft(p);
-    expect(isMirrored(p, 'fHoleContours')).toBe(true);
     const after = boxes(p);
     expect(after.right).toEqual(before.right);
     expect(after.left.minX).toBeCloseTo(before.left.minX - SHIFT.x, 6);
@@ -116,8 +113,8 @@ describe('the left side', () => {
     expect(after.left.width).toBeCloseTo(before.left.width, 6);
     expect(after.left.height).toBeCloseTo(before.left.height, 6);
 
-    // the arcs are still shared, so an edit to them reaches both holes
-    expect(leftSide(p).fHoleContours).toBe(p.fHoleContours);
+    p.fHoleContours!.U3R += 1;
+    expect(boxes(p).left).toEqual(after.left);
   });
 
   it('reaches the graduation\'s holes though they are held, and the bar\'s bass clearance alone', () => {
@@ -131,6 +128,20 @@ describe('the left side', () => {
     const [bassGapAfter, trebleGapAfter] = calcFholeClearances(p).map(c => c.clearance);
     expect(trebleGapAfter).toBe(trebleGap);
     expect(bassGapAfter).toBeGreaterThan(bassGap);
+  });
+});
+
+describe('contours drafted after the sides were split', () => {
+  it('are given to the left as well, on its own placement', () => {
+    const p = seeded();
+    const drafted = p.fHoleContours;
+    delete p.fHoleContours;
+    shiftLeft(p);
+    expect(p.left!.fHoleContours).toBeUndefined();
+    FHoleContoursPanel.seed(p);
+    expect(p.fHoleContours).toEqual(drafted);
+    expect(leftSide(p).fHoleContours).toEqual(drafted);
+    expect(defineFholePaths(p).left).not.toBe(null);
   });
 });
 
@@ -162,6 +173,19 @@ describe('a panel that takes sides', () => {
     const before = JSON.stringify(panel.params);
     panel.pickSide('left');
     panel.params = JSON.parse(before);
+    expect(panel.sideMode).toBe('mirror');
+  });
+
+  it('splits and mirrors the f-hole panels together', () => {
+    const { panel } = open();
+    const contours = new FHoleContoursPanel();
+    contours.params = panel.params;
+    contours.drawCanvas = () => {};
+    panel.pickSide('left');
+    contours.ngOnInit();
+    expect(contours.sideMode).not.toBe('mirror');
+    expect(panel.params.left!.fHoleContours).toBeDefined();
+    contours.pickSide('mirror');
     expect(panel.sideMode).toBe('mirror');
   });
 

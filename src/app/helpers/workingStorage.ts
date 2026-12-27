@@ -6,7 +6,7 @@ import { storageFull } from '../docs/messages';
 export const RECIPE_KEY = 'recipeData';
 export const PANEL_KEY = 'openPanel';
 export const VIEW_FLAGS_KEY = 'viewFlags';
-// the side a panel was last on, one entry a stage: `side.fHoles`
+// the side last on show, shared by the panels that take sides
 export const SIDE_KEY = 'side';
 export const SELECTED_RECIPE_KEY = 'selectedRecipe';
 

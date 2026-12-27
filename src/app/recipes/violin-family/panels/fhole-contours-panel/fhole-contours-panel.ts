@@ -19,7 +19,7 @@ import { SidePicker } from '../../../../shared/side-picker';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { FholeContourParams, FholeCutParams, FholePlacementParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
-import { leftSide } from '../../violin-family-sides';
+import { isMirrored, leftSide, setMirrored } from '../../violin-family-sides';
 import { SidedPanelBase } from '../panel-component-base';
 import { solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { FholeArcKey, FholeContoursSolve, FholeFailure } from '../../violin-family-solves';
@@ -82,17 +82,16 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
     let s = solveFholeContours(p)!;
     p.fHoleContours.U2Sweep = calcHalfSweep(s.U2);
     p.fHoleContours.L2Sweep = calcHalfSweep(s.L2);
+    // sides split before the contours were drafted: the left takes its own now
+    if (!isMirrored(p)) setMirrored(p, false);
   }
 
   // what the last draw solved, one solve for both sides while nothing is split; reportSolveFailures()
   // reads it rather than solving again
   s!: Record<Side, FholeContoursSolve>;
 
-  // the placement can be split with the contours mirrored, so either hole can fail alone
   reportSolveFailures(): void {
-    if (this.s.left === this.s.right) return reportFailures(this.s.right.failures, 'F-hole Contours');
-    reportFailures(this.s.left.failures, 'F-hole Contours, Left');
-    reportFailures(this.s.right.failures, 'F-hole Contours, Right');
+    reportFholeFailures(this.s);
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -119,6 +118,13 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
     }
     return layers;
   }
+}
+
+// either hole can fail alone once the sides are split. The placement panel reports these too
+export function reportFholeFailures(s: Record<Side, FholeContoursSolve>): void {
+  if (s.left === s.right) return reportFailures(s.right.failures, 'F-hole Contours');
+  reportFailures(s.left.failures, 'F-hole Contours, Left');
+  reportFailures(s.right.failures, 'F-hole Contours, Right');
 }
 
 const FHOLE_ANGLE_MARK: AngleMarkSize = { strokeWidth: 1, arrowLen: 1, arrowHalfWidth: 0.35, overshoot: 0.5, textGap: 1.5, fontSize: 2 };

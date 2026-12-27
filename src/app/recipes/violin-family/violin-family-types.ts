@@ -36,12 +36,13 @@ export interface ViolinFamilyParams {
   solved?: ViolinFamilySolved;
 }
 
-// the left side's own values, a stage at a time, absent until that stage is first split. `mirror` sets
-// them aside without losing them. Typed where the left stands, x below zero and bearings
-// as drawn, so a solver takes them through leftSide() in violin-family-sides.ts
+// the left side's own values, absent until the sides are first split, which splits every stage here
+// at once. `mirror` sets them aside without losing them. Typed where the left stands, x below zero
+// and bearings as drawn, so a solver takes them through leftSide() in violin-family-sides.ts
 export interface LeftParams {
-  fHoles?: FholePlacementParams & { mirror: boolean };
-  fHoleContours?: FholeContourParams & { mirror: boolean };
+  mirror: boolean;
+  fHoles?: FholePlacementParams;
+  fHoleContours?: FholeContourParams;
 }
 
 // the outer envelope of the finished body. Every field is a number once typed, null while a field

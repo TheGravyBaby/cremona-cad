@@ -71,15 +71,16 @@ export abstract class SidedPanelBase<Stage extends SidedStage, HighlightKey = ne
   protected abstract readonly stage: Stage;
   private pickedSide: Side = 'right';
 
-  // a panel is built anew each time it opens, so the side it was left on is kept for the tab
+  // a panel is built anew each time it opens, so the side last on show is kept for the tab, one for
+  // every panel that takes sides
   override ngOnInit(): void {
-    if (readWorkingState(`${SIDE_KEY}.${this.stage}`) === 'left') this.pickedSide = 'left';
+    if (readWorkingState(SIDE_KEY) === 'left') this.pickedSide = 'left';
     super.ngOnInit();
   }
 
   // read off the params, so an undo or a new file moves the picker with it
   get sideMode(): SideMode {
-    return isMirrored(this.params, this.stage) ? 'mirror' : this.pickedSide;
+    return isMirrored(this.params) ? 'mirror' : this.pickedSide;
   }
 
   // the stage's own values for the side on show, as they are typed
@@ -97,15 +98,16 @@ export abstract class SidedPanelBase<Stage extends SidedStage, HighlightKey = ne
     return this.sideMode === 'mirror' || this.sideMode === side;
   }
 
-  // turning from one side to the other is only a view; splitting or mirroring is an edit
+  // turning from one side to the other is only a view; splitting or mirroring is an edit, and is
+  // for every sided stage at once
   pickSide(mode: SideMode): void {
     if (mode !== 'mirror') {
       this.pickedSide = mode;
-      writeWorkingState(`${SIDE_KEY}.${this.stage}`, mode);
+      writeWorkingState(SIDE_KEY, mode);
     }
     let mirror = mode === 'mirror';
-    if (mirror === isMirrored(this.params, this.stage)) return this.drawCanvas();
-    setMirrored(this.params, this.stage, mirror);
+    if (mirror === isMirrored(this.params)) return this.drawCanvas();
+    setMirrored(this.params, mirror);
     this.recordEditAndRedraw();
   }
 }

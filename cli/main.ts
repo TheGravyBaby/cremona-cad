@@ -340,7 +340,7 @@ function printTable(reply: Record<string, any>): void {
   for (let warning of reply['warnings'] ?? []) lines.push(TABLE.warning(warning));
   for (let file of Object.values<string>(reply['files'] ?? {})) lines.push(paint(TABLE.wrote(file)));
   if (reply['skipped']?.length) lines.push(paint(TABLE.skipped(reply['skipped'])));
-  if (reply['split']?.length) lines.push(paint(TABLE.split(reply['split'])));
+  if (reply['split']) lines.push(paint(TABLE.split));
   if (reply['seeded']) lines.push(TABLE.seededGraduation);
   if (reply['plate']) {
     for (let side of ['before', 'after'] as const) lines.push(paint(TABLE.readings(TABLE[side], reply[side].points, reply[side].min, reply[side].max)));

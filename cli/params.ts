@@ -96,7 +96,7 @@ const wood = (part: string): Line => [null, `The wood the ${part} cut from: a pr
 
 // one f-hole's lines, for the values typed on the treble side or, under `left`, the bass side's own
 const fHoles = (side: 'treble' | 'bass') => {
-  let x = side === 'treble' ? 'across from the centre joint. The treble side is typed, and the bass side mirrors it while `left.fHoles` is absent or mirrored.' : `${FROM_JOINT}, so negative here.`;
+  let x = side === 'treble' ? 'across from the centre joint. The treble side is typed, and the bass side mirrors it while `left` is absent or mirrored.' : `${FROM_JOINT}, so negative here.`;
   return {
     UEye: { x: ['mm', `The upper eye's centre, ${x}`], y: ['mm', `The upper eye's centre, ${UP_BODY}.`], r: ['mm', 'The upper eye\'s radius.'] },
     LEye: { x: ['mm', `The lower eye's centre, ${x}`], y: ['mm', `The lower eye's centre, ${UP_BODY}.`], r: ['mm', 'The lower eye\'s radius.'] },
@@ -135,8 +135,6 @@ const fHoleContours = (side: 'treble' | 'bass') => {
     stemArcR: ['mm', 'The radius of the four arcs that run into the stem.'],
   } as const;
 };
-
-const mirror = (group: string): Line => [null, `Whether the bass side's f-hole takes its values from \`${group}\`. The ones here are kept but not read while it is on.`];
 
 const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
   body: {
@@ -222,8 +220,9 @@ const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
   fHoles: fHoles('treble'),
   fHoleContours: fHoleContours('treble'),
   left: {
-    fHoles: { ...fHoles('bass'), mirror: mirror('fHoles') },
-    fHoleContours: { ...fHoleContours('bass'), mirror: mirror('fHoleContours') },
+    mirror: [null, 'Whether the bass side\'s f-hole takes its values from `fHoles` and `fHoleContours`. The ones here are kept but not read while it is on.'],
+    fHoles: fHoles('bass'),
+    fHoleContours: fHoleContours('bass'),
   },
   arching: {
     ribHeightLower: ['mm', 'The ribs\' height at the lower bout.'],

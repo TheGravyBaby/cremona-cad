@@ -8,7 +8,7 @@ import {
 import { pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
 import {
-  renderArcFromArcFancy, renderCircle, renderDashedLine, renderPath, renderRect, renderSegment, renderSmallCrosshair,
+  renderArcFromArcFancy, renderCircle, renderDashedLine, renderPath, renderRect, renderSegment, renderSideSolveFailures, renderSmallCrosshair,
 } from '../../../../helpers/renderFuncs';
 import { Arc, Circle, Pt, Rectangle, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
@@ -18,14 +18,14 @@ import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { FholeContourParams, FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
 import { isMirrored, leftSide, setMirrored, wrapBearing } from '../../violin-family-sides';
 import { SidedPanelBase } from '../panel-component-base';
-import { PlateContourSolve } from '../../violin-family-solves';
+import { FholeContoursSolve, PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
 import { renderBoutBounds } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { reportFailures } from '../../../../helpers/validators';
 import { renderFlutingInnerEdge, solvedFluting } from '../fluting-panel/fluting-panel';
-import { renderFholes, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { renderFholes, reportFholeFailures, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 
 // Where the two f-holes sit on the top plate: the eyes first, everything else hung off them. The
 // stage is all typed values, so there is nothing to solve here beyond the box the eyes and rises
@@ -133,13 +133,21 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     return key === 'LEyetoW' ? nearestSmallFraction(value!) : nearestFraction(value!);
   }
 
-  // nothing solves here, so nothing to report; the contours panel reports what the placement broke
+  // the contours as the last draw solved them on this placement, null until they are drafted, and one
+  // solve for both sides while they are mirrored
+  s: Record<Side, FholeContoursSolve> | null = null;
+
+  // nothing solves here, but moving an eye or the stem can break the contours drafted on them
   reportSolveFailures(): void {
     reportFailures(solvedPlateContour(this.params)?.failures ?? [], 'F-hole placement');
+    if (this.s) reportFholeFailures(this.s);
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
+    let left = leftSide(p);
+    let right = solveFholeContours(p);
+    this.s = right && { right, left: left === p ? right : solveFholeContours(left)! };
     let shown = this.sideParams;
     let f = shown.fHoles!;
     let bounds = calcFholeBounds(f);
@@ -156,10 +164,11 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     if (this.flags.showModuleGuides) layers.push(renderBoutBounds(p, ThemeService.getPalette('classicCremona')));
     if (this.flags.showFholePlacementGuides && rib) layers.push(renderFholeEyePlacementGuides(shown, rib, this.sideMode === 'left' ? 'left' : 'right', this.pal));
     if (this.flags.showBeardGuides) layers.push(renderBeardBoxes(p, ThemeService.getPalette('classicCremona')));
-    for (let [side, q] of [['right', p], ['left', leftSide(p)]] as const) {
+    for (let [side, q] of [['right', p], ['left', left]] as const) {
       if (this.flags.showFholeBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
       // the outer notch is struck from the lower wing's tip, so it waits on the contours
-      layers.push(renderFholePlacement(q.fHoles!, solveFholeContours(q)?.LTip ?? null, side, this.pal, this.isEditing(side)));
+      layers.push(renderFholePlacement(q.fHoles!, this.s?.[side].LTip ?? null, side, this.pal, this.isEditing(side)));
+      if (this.s) layers.push(renderSideSolveFailures(this.s[side].failures, side, this.pal.alert));
     }
     return layers;
   }
@@ -175,22 +184,18 @@ export interface FholeMove {
 
 // moves a whole hole, its shape untouched: the eyes and stem go, and the contours' bearings turn with
 // them. `mirror` moves the right as `by` reads and the left as its reflection. A side moved by
-// itself is split from the other first, the contours too when it turns, and the side left behind
-// stays as it was drawn
+// itself is split from the other first, and the side left behind stays as it was drawn
 export function moveFhole(p: ViolinFamilyParams, side: SideMode, by: FholeMove): void {
   if (!p.fHoles) return;
-  if (side !== 'mirror') {
-    for (let stage of ['fHoles', 'fHoleContours'] as const) {
-      if (!p[stage] || !isMirrored(p, stage) || (stage === 'fHoleContours' && !by.turn)) continue;
-      // a mirrored left can still hold values from an earlier split; it starts from what is drawn
-      delete p.left?.[stage];
-      setMirrored(p, stage, false);
-    }
+  if (side !== 'mirror' && isMirrored(p)) {
+    // a mirrored left can still hold values from an earlier split; it starts from what is drawn
+    delete p.left;
+    setMirrored(p, false);
   }
   if (side !== 'left') moveHoleParams(p.fHoles, p.fHoleContours, by);
-  if (side !== 'right') {
+  if (side !== 'right' && !isMirrored(p)) {
     let own = side === 'left' ? by : { x: -by.x, y: by.y, turn: -by.turn };
-    moveHoleParams(isMirrored(p, 'fHoles') ? undefined : p.left!.fHoles, isMirrored(p, 'fHoleContours') ? undefined : p.left!.fHoleContours, own);
+    moveHoleParams(p.left!.fHoles, p.left!.fHoleContours, own);
   }
 }
 

@@ -312,7 +312,7 @@ export const TABLE = {
     min === null ? `${label}: no readings` : `${label}: \`${n}\` readings, \`${min}\` to \`${max}\` mm`,
   before: 'before',
   after: 'after',
-  split: (stages: string[]) => `The two sides are now set apart in ${stages.map(s => `\`${s}\``).join(' and ')}. The left's own values are under \`left\`.`,
+  split: 'The two f-holes are now set apart. The left\'s own values are under `left`.',
   seededGraduation: 'Graduation was not drawn yet, so it was seeded, with both plates laid out in zones.',
   mesh: (part: string, step: number, modes: number, nodes: number) => `\`${part}\` at \`${step}\` mm, \`${modes}\` modes, \`${nodes}\` nodes`,
   mode: (n: number, hz: number) => `mode \`${n}\`  \`${hz.toFixed(1)}\` Hz`,

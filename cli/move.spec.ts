@@ -40,7 +40,7 @@ describe('making a move', () => {
   it('moves a mirrored pair without setting the sides apart', () => {
     const p = fresh();
     const { split, changes } = applyMove(p, readMove('fholes', { x: '1', turn: '2' }));
-    expect(split).toEqual([]);
+    expect(split).toBe(false);
     expect(leftSide(p)).toBe(p);
     expect(changes.map(c => c.path)).toContain('fHoles.stem.angle');
     expect(changes.every(c => c.path.startsWith('fHole'))).toBe(true);
@@ -48,11 +48,11 @@ describe('making a move', () => {
 
   it('names the split apart from the changes, which hold only the side that moved', () => {
     const right = applyMove(fresh(), readMove('fholes', { side: 'right', y: '1', turn: '2' }));
-    expect(right.split).toEqual(['fHoles', 'fHoleContours']);
+    expect(right.split).toBe(true);
     expect(right.changes.every(c => c.path.startsWith('fHole'))).toBe(true);
 
     const left = applyMove(fresh(), readMove('fholes', { side: 'left', y: '1' }));
-    expect(left.split).toEqual(['fHoles']);
+    expect(left.split).toBe(true);
     expect(left.changes.map(c => c.path).sort()).toEqual(['left.fHoles.LEye.y', 'left.fHoles.UEye.y', 'left.fHoles.stem.center.y']);
   });
 

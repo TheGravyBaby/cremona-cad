@@ -114,8 +114,8 @@ export const SHEET = {
 // arching section views, focusHalo the halo behind a focused arc or point
 export const STROKE_WEIGHT = {
   trace: 2,
-  guide: 1,
-  section: 1.5,
+  guide: 2,
+  section: 2,
   focusHalo: 12,
 } as const;
 

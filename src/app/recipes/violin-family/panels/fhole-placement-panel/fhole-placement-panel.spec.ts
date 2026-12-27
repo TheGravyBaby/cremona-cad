@@ -6,7 +6,7 @@ import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel, solveCorners } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { FHoleContoursPanel, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
-import { isMirrored, leftSide, setMirrored } from '../../violin-family-sides';
+import { leftSide, setMirrored } from '../../violin-family-sides';
 import { Pt } from '../../../../models/types';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, FHOLE_SEED_RATIOS } from '../../violin-family-seed';
@@ -217,8 +217,7 @@ describe('moving an f-hole', () => {
 
   it('carries both holes by reflected moves where they are split', () => {
     const p = drafted();
-    setMirrored(p, 'fHoles', false);
-    setMirrored(p, 'fHoleContours', false);
+    setMirrored(p, false);
     p.left!.fHoles!.UEye.y += 1;
     const before = copy(p);
     moveFhole(p, 'mirror', by);
@@ -240,13 +239,12 @@ describe('moving an f-hole', () => {
     expectMoved(before, leftSide(left), { x: -by.x, y: by.y, turn: -by.turn });
   });
 
-  it('leaves the contours mirrored under a move with no turn, and starts a split from what is drawn', () => {
+  it('starts a split from what is drawn', () => {
     const p = drafted(), before = copy(p);
-    setMirrored(p, 'fHoles', false);
+    setMirrored(p, false);
     p.left!.fHoles!.UEye.y += 5;
-    setMirrored(p, 'fHoles', true);
+    setMirrored(p, true);
     moveFhole(p, 'right', { x: 1, y: 1, turn: 0 });
-    expect(isMirrored(p, 'fHoleContours')).toBe(true);
     expectMoved(before, leftSide(p), { x: 0, y: 0, turn: 0 });
   });
 
@@ -257,6 +255,23 @@ describe('moving an f-hole', () => {
     moveFhole(p, 'mirror', by);
     expect(p.fHoles!.UEye.x).toBeNull();
     expect(p.fHoleContours!.U1End).toBeNull();
+  });
+});
+
+describe('contours broken by the placement', () => {
+  it('are found on the side they broke on, and nothing is before they are drafted', () => {
+    const p = drafted();
+    const panel = new FHolePlacementPanel();
+    panel.params = p;
+    panel.flags = {} as FHolePlacementPanel['flags'];
+    panel.pickSide('right');
+    p.fHoles!.URise = 100;
+    panel.drawCanvas();
+    expect(panel.s!.right.failures.length).toBeGreaterThan(0);
+    expect(panel.s!.left.failures).toEqual([]);
+    delete p.fHoleContours;
+    panel.drawCanvas();
+    expect(panel.s).toBe(null);
   });
 });
 

@@ -159,7 +159,7 @@ describe('a 0.9.0.3 file', () => {
 
   it('converts a split left by its own values', () => {
     const file = file0903();
-    setMirrored(file.params, 'fHoles', false);
+    setMirrored(file.params, false);
     const p = normalizeViolinFamilyRecipe(file)!.params;
     expect(p.left!.fHoles!.URise).toBe(p.fHoles!.URise);
     expect(p.left!.fHoles!.LRise).toBe(p.fHoles!.LRise);

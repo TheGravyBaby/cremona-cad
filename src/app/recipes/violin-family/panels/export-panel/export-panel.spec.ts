@@ -288,7 +288,7 @@ describe('the f-hole cutting template', () => {
 
   it('gives each hole a template of its own once they differ, side by side and named, both on the schematic', () => {
     const p = arched();
-    setMirrored(p, 'fHoles', false);
+    setMirrored(p, false);
     p.left!.fHoles!.UEye.y += 1;
     expect(exportSheet(p, 'fholeTemplate')!.texts.map(t => t.text)).toEqual(['Left', 'Right']);
     expect(exportSheet(p, 'fholeTemplateArched')!.texts.map(t => t.text)).toEqual(['Arched', 'Left', 'Arched', 'Right']);

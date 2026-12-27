@@ -66,8 +66,7 @@ describe('the failures held between commands', () => {
     },
     broken: p => { p.corners!.U3R = 2; },
     split: p => {
-      setMirrored(p, 'fHoles', false);
-      setMirrored(p, 'fHoleContours', false);
+      setMirrored(p, false);
     },
   };
 
@@ -98,7 +97,7 @@ describe('the failures held between commands', () => {
 
   it('name the side of an f-hole that fails on the left alone', () => {
     const p = blank();
-    setMirrored(p, 'fHoleContours', false);
+    setMirrored(p, false);
     p.left!.fHoleContours!.U2R = NaN;
     const { stages, failures } = inspectDesign(p);
     expect(stages['fHoleContours'].solves).toBe(false);

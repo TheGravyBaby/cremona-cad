@@ -47,7 +47,6 @@ export const TOOLTIPS = {
   'prefs.appearanceAuto': 'Uses the day theme from 7:00 to 19:00, checked when you open the app.',
   'prefs.barAutoHide': 'The top bar slides away until your pointer reaches the top edge.',
   'prefs.fitOnPanelChange': 'You can also press F to fit the view at any time.',
-  'prefs.asymmetry': 'Adds buttons to the f-hole panels for setting the left and right sides apart.',
 
   'sides.mirror': 'The left side mirrors the right.',
   'sides.left': 'Edit the left side on its own.',

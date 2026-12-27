@@ -5,7 +5,7 @@
 import { Change, diffParams } from './change';
 import { CliError } from './design';
 import { FholeMove, moveFhole } from '../src/app/recipes/violin-family/panels/fhole-placement-panel/fhole-placement-panel';
-import { isMirrored, setMirrored, SidedStage } from '../src/app/recipes/violin-family/violin-family-sides';
+import { isMirrored, setMirrored } from '../src/app/recipes/violin-family/violin-family-sides';
 import { ViolinFamilyParams } from '../src/app/recipes/violin-family/violin-family-types';
 
 export interface MoveOptions {
@@ -27,15 +27,15 @@ export function readMove(part: string | undefined, flags: Record<string, string 
   return { side: side as MoveOptions['side'], by };
 }
 
-// moves the design's own params; `split` is the stages whose sides this set apart
-export function applyMove(p: ViolinFamilyParams, { side, by }: MoveOptions): { split: SidedStage[]; changes: Change[] } {
+// moves the design's own params; `split` is whether this set the sides apart
+export function applyMove(p: ViolinFamilyParams, { side, by }: MoveOptions): { split: boolean; changes: Change[] } {
   if (!p.fHoles) throw new CliError('noFholes');
   let before = structuredClone(p);
   moveFhole(p, side, by);
-  let split = (['fHoles', 'fHoleContours'] as const).filter(stage => isMirrored(before, stage) && !isMirrored(p, stage));
-  for (let stage of split) {
-    delete before.left?.[stage];
-    setMirrored(before, stage, false);
+  let split = isMirrored(before) && !isMirrored(p);
+  if (split) {
+    delete before.left;
+    setMirrored(before, false);
   }
   return { split, changes: diffParams(before, p) };
 }

@@ -146,6 +146,7 @@
       "stemArcR": 34
     },
     "left": {
+      "mirror": false,
       "fHoles": {
         "UEye": {
           "x": -22.15,
@@ -167,8 +168,7 @@
           "width": 5.7,
           "angle": 88.5
         },
-        "notches": true,
-        "mirror": false
+        "notches": true
       },
       "fHoleContours": {
         "U1R": 8.75,
@@ -197,8 +197,7 @@
           "slope": -70,
           "length": 4.5
         },
-        "stemArcR": 38,
-        "mirror": false
+        "stemArcR": 38
       }
     },
     "arching": {

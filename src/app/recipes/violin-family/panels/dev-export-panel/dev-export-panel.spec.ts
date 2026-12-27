@@ -745,7 +745,7 @@ describe('the f-hole toolpaths', () => {
 
     it('cuts a split bass hole where it was moved to, and the treble where it was', () => {
       const split: ViolinFamilyParams = JSON.parse(JSON.stringify(p));
-      setMirrored(split, 'fHoles', false);
+      setMirrored(split, false);
       split.left!.fHoles!.UEye.x -= 1;
       const runs = (q: ViolinFamilyParams) => new Map(fholeToolpaths(q, surface, seat(cradle()), pc, bit, cradle(), fholes()).surfaces.map(run => [run.name, Math.min(...run.pts.map(pt => pt.x))]));
       const was = runs(p), now = runs(split);

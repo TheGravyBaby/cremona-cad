@@ -340,7 +340,7 @@ describe('the command, run as a caller would', () => {
     expect(working()).toBe(first);
 
     const moved = cli('move', 'fholes', '--side', 'right', '--x', '-1', '--turn', '2');
-    expect(moved.reply).toMatchObject({ split: ['fHoles', 'fHoleContours'], changed: true, failures: [] });
+    expect(moved.reply).toMatchObject({ split: true, changed: true, failures: [] });
     expect(cli('move', 'fholes', '--x', 'far')).toMatchObject({ status: 2, reply: { error: 'badMove' } });
     cli('undo');
     expect(working()).toBe(first);
