@@ -73,7 +73,7 @@ export const HELP = {
   groups: {
     Start: ['new', 'open', 'use'],
     Look: ['get', 'inspect', 'section', 'status', 'help'],
-    Change: ['set', 'graduate', 'undo'],
+    Change: ['set', 'move', 'graduate', 'undo'],
     Keep: ['snapshot', 'checkout', 'diff', 'save'],
     Make: ['export', 'mesh', 'modes'],
   },
@@ -114,6 +114,18 @@ export const HELP = {
       brief: 'Change measurements.',
       summary:
         'Change the working design. A value is read as JSON when it parses, and as a string otherwise, so `arching.top.long.height=15` is a number and `\'"15"\'` a string. All the paths are one step for `undo`. The reply lists each old and new value, and the failures raised and cleared.',
+    },
+    move: {
+      usage: 'move fholes [--side <left|right>] [--x <mm>] [--y <mm>] [--turn <degrees>]',
+      brief: 'Move or turn the f-holes whole.',
+      summary: 'Move an f-hole without changing its shape: its eyes, stem and contours go together. With no `--side`, both move, the left as the mirror image of the right. One `undo` takes the move back.',
+      details: {
+        '--side <left|right>': 'Move this side alone, `left` being the bass side. If the two were mirrored they are set apart, and the other stays where it is.',
+        '--x <mm>': 'How far across. Positive is toward the treble side, and for both at once, away from the centre joint.',
+        '--y <mm>': 'How far up the body. Negative is down.',
+        '--turn <degrees>': 'How far to turn, counterclockwise about the middle of the stem. For both at once, the right turns this way and the left the other.',
+      },
+      example: 'cremona move fholes --side right --x 1 --y -2 --turn 3',
     },
     graduate: {
       usage: 'graduate <plate> <step> [<step> ...]',
@@ -156,7 +168,7 @@ export const HELP = {
     undo: {
       usage: 'undo',
       brief: 'Take back the last change.',
-      summary: 'Put the working design back as it was before the last `set`, `graduate` or `checkout`, with the snapshot checked out then, and list the paths that changed.',
+      summary: 'Put the working design back as it was before the last `set`, `move`, `graduate` or `checkout`, with the snapshot checked out then, and list the paths that changed.',
     },
     save: {
       usage: 'save <file> [--force]',
@@ -248,6 +260,11 @@ export const ERRORS = {
   noSuchCut: (d: Detail) => `Can't cut at \`${d['cut']}\`. Write \`long\`, or a height up the body in mm, such as \`160\`.`,
   cutOffBody: (d: Detail) => `A cut at \`${d['cut']}\` misses the body. Give a height between \`0\` and \`${d['height']}\` mm.`,
   sectionNotDrawn: (d: Detail) => `The ${d['plate']}'s arch can't be drawn, so there is nothing to cut. \`cremona inspect\` shows what to fix first.`,
+  noSuchMove: (d: Detail) => `${d['part'] === null ? 'Say what to move' : `Can't move \`${d['part']}\``}. The f-holes are what moves, as in \`cremona move fholes --y 2\`.`,
+  needsMove: () => 'Say how far to move, with `--x` or `--y` in mm or `--turn` in degrees, as in `cremona move fholes --y 2`.',
+  badMove: (d: Detail) => `\`${d['flag']}\` can't take \`${d['value']}\`. Give a number, such as \`1.5\` or \`-2\`.`,
+  badSide: (d: Detail) => `There is no side \`${d['side']}\`. Name \`left\` or \`right\`, or leave \`--side\` out to move both.`,
+  noFholes: () => 'This design has no f-holes to move. Place them in the app first.',
   needsStep: () => 'Name a step, such as `layout zones`, `scale 0.9` or `zone Island=3.4`.',
   unknownStep: (d: Detail) => `There is no step \`${d['step']}\`. The steps are \`layout\`, \`scale\`, \`offset\` and \`zone\`.`,
   badStepValue: (d: Detail) =>
@@ -295,6 +312,7 @@ export const TABLE = {
     min === null ? `${label}: no readings` : `${label}: \`${n}\` readings, \`${min}\` to \`${max}\` mm`,
   before: 'before',
   after: 'after',
+  split: (stages: string[]) => `The two sides are now set apart in ${stages.map(s => `\`${s}\``).join(' and ')}. The left's own values are under \`left\`.`,
   seededGraduation: 'Graduation was not drawn yet, so it was seeded, with both plates laid out in zones.',
   mesh: (part: string, step: number, modes: number, nodes: number) => `\`${part}\` at \`${step}\` mm, \`${modes}\` modes, \`${nodes}\` nodes`,
   mode: (n: number, hz: number) => `mode \`${n}\`  \`${hz.toFixed(1)}\` Hz`,

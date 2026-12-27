@@ -20,7 +20,7 @@ const SHORT: Record<string, string> = { d: 'design', h: 'help', o: 'output', w: 
 const SWITCHES = new Set(['help', 'force', 'bar', 'post']);
 
 // flags that need a value
-const VALUED = new Set(['design', 'workspace', 'output', 'name', 'step', 'modes', 'with']);
+const VALUED = new Set(['design', 'workspace', 'output', 'name', 'step', 'modes', 'with', 'side', 'x', 'y', 'turn']);
 
 export function parseArgs(argv: string[]): Args {
   let positional: string[] = [];
@@ -53,7 +53,7 @@ export function parseArgs(argv: string[]): Args {
 
 export function checkFlags(flags: Args['flags']): void {
   for (let [name, value] of Object.entries(flags)) {
-    let flag = name.length === 1 ? `-${name}` : `--${name}`;
+    let flag = name.length === 1 && !VALUED.has(name) ? `-${name}` : `--${name}`;
     if (!SWITCHES.has(name) && !VALUED.has(name)) throw new CliError('unknownFlag', { flag });
     if (VALUED.has(name) && (typeof value !== 'string' || !value)) throw new CliError('flagNeedsValue', { flag });
   }

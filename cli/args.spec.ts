@@ -18,6 +18,7 @@ describe('the command line', () => {
   it('keeps a negative number a value', () => {
     expect(parseArgs(['graduate', 'top', 'offset', '-0.2']).positional).toEqual(['top', 'offset', '-0.2']);
     expect(parseArgs(['mesh', 'top', '--step', '-1']).flags['step']).toBe('-1');
+    expect(parseArgs(['move', 'fholes', '--x', '-1.5', '--turn=-3']).flags).toEqual({ x: '-1.5', turn: '-3' });
   });
 
   it('refuses a flag it does not know and one missing its value, however they are typed', () => {

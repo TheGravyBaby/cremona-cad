@@ -60,10 +60,13 @@ function flipX(x: number): number {
   return Number.isFinite(x) ? 0 - x : x;
 }
 
+function flipBearing(bearing: number, from: 0 | -180): number {
+  return Number.isFinite(bearing) ? wrapBearing(180 - bearing, from) : bearing;
+}
+
 // a bearing in degrees, kept to the turn that starts at `from`, as its field reads. Rounding clears
 // the last bits, or 94.3 could come back as 94.30000000000001
-function flipBearing(bearing: number, from: 0 | -180): number {
-  if (!Number.isFinite(bearing)) return bearing;
-  let past = (180 - bearing - from) % 360;
+export function wrapBearing(bearing: number, from: 0 | -180): number {
+  let past = (bearing - from) % 360;
   return Number(((past < 0 ? past + 360 : past) + from).toFixed(9));
 }

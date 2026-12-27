@@ -7,7 +7,7 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Radius</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.UEye.r" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.UEye.r" [disabled]="followStem" (input)="recordEditAndRedraw()"
                 [style.borderColor]="pal.ink(1)" />
         </label>
         <label class="field-cell"></label>
@@ -25,9 +25,9 @@
             <div class="xy-field" data-xy-point role="group" aria-label="Upper eye position"
                 [style.borderColor]="pal.ink(1).faint(5)" title="Arrow keys move the eye from either box">
                 <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Upper eye X"
-                    [(ngModel)]="f.UEye.x" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="f.UEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Upper eye Y"
-                    [(ngModel)]="f.UEye.y" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="f.UEye.y" [disabled]="followStem" (input)="recordEditAndRedraw()" />
             </div>
         </div>
         <label class="field-cell">
@@ -38,7 +38,7 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Rise</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.URise" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.URise" [disabled]="followStem" (input)="recordEditAndRedraw()" />
         </label>
         <label class="field-cell">
             <span class="field-title">H to W</span>
@@ -62,7 +62,12 @@
         <label class="field-cell">
             <span class="field-title">Angle <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="0.1" min="78" max="102"
-                [(ngModel)]="f.stem.angle" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="f.stem.angle" (input)="editStem()" />
+        </label>
+        <label class="field-cell">
+            <div class="toggle">
+                <input type="checkbox" [(ngModel)]="followStem" (change)="holdHole()" /><span>Follow Stem</span>
+            </div>
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
@@ -74,18 +79,19 @@
             <div class="xy-field" data-xy-point role="group" aria-label="Stem centre position"
                 [style.borderColor]="pal.ink(2).faint(5)" title="Arrow keys move the stem from either box">
                 <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Stem centre X"
-                    [(ngModel)]="f.stem.center.x" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="f.stem.center.x" (input)="editStem()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Stem centre Y"
-                    [(ngModel)]="f.stem.center.y" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="f.stem.center.y" (input)="editStem()" />
             </div>
         </div>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
-        <label class="field-cell">
+         <label class="field-cell">
             <div class="toggle">
                 <input type="checkbox" [(ngModel)]="f.notches" (change)="recordEditAndRedraw()" /><span>Notches</span>
             </div>
+
         </label>
+    </div>
+    <div class="input-group basic-row field-row" role="group">
         @if(f.notches) {
         <label class="field-cell">
             <span class="field-title">Notch Stop</span>
@@ -93,9 +99,10 @@
                 title="Read to the inner notch, which is cut square across the stem from its centre. On most instruments this is the stop the bridge stands at; the bridge itself is placed on the String Setup panel.">
                 {{ notchStop }}</div>
         </label>
-        }
         <button type="button" class="info-icon" (click)="showFieldHelp('notches')" title="More information"
             aria-label="Information">ⓘ</button>
+        }
+       
     </div>
 </section>
 
@@ -104,7 +111,7 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Radius</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.LEye.r" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.LEye.r" [disabled]="followStem" (input)="recordEditAndRedraw()"
                 [style.borderColor]="pal.ink(0)" />
         </label>
     </div>
@@ -117,16 +124,16 @@
             <div class="xy-field" data-xy-point role="group" aria-label="Lower eye position"
                 [style.borderColor]="pal.ink(0).faint(5)" title="Arrow keys move the eye from either box">
                 <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Lower eye X"
-                    [(ngModel)]="f.LEye.x" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="f.LEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Lower eye Y"
-                    [(ngModel)]="f.LEye.y" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="f.LEye.y" [disabled]="followStem" (input)="recordEditAndRedraw()" />
             </div>
         </div>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Rise</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.LRise" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.LRise" [disabled]="followStem" (input)="recordEditAndRedraw()" />
         </label>
     </div>
 </section>

@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnChanges, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
@@ -12,11 +12,11 @@ import {
 } from '../../../../helpers/renderFuncs';
 import { Arc, Circle, Pt, Rectangle, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
-import { SidePicker } from '../../../../shared/side-picker';
+import { SideMode, SidePicker } from '../../../../shared/side-picker';
 import { DASH, STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
-import { FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
-import { leftSide } from '../../violin-family-sides';
+import { FholeContourParams, FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
+import { isMirrored, leftSide, setMirrored, wrapBearing } from '../../violin-family-sides';
 import { SidedPanelBase } from '../panel-component-base';
 import { PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
@@ -47,7 +47,7 @@ function roundToHundredth(v: number): number {
   templateUrl: './fhole-placement-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
-export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRatios> {
+export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRatios> implements OnChanges {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showFholeBounds', 'showFholePlacementGuides', 'showBeardGuides', 'showFlutingEdge', 'showModuleGuides'];
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly stage = 'fHoles';
@@ -91,6 +91,41 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
   eyeAngle = 0;
   notchStop = 0;
 
+  // while on, the eyes are shown but not typed, and the whole hole goes where the stem does. It is
+  // always moved from the hole as it stood when the following began, so a half-typed angle and the
+  // rounding leave nothing behind
+  followStem = false;
+  private heldHole: Pick<ViolinFamilyParams, 'fHoles' | 'fHoleContours' | 'left'> | null = null;
+
+  // an undo or a new file brings its own params
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['params']) this.holdHole();
+  }
+
+  holdHole(): void {
+    let { fHoles, fHoleContours, left } = this.params;
+    this.heldHole = this.followStem ? structuredClone({ fHoles, fHoleContours, left }) : null;
+  }
+
+  override pickSide(mode: SideMode): void {
+    super.pickSide(mode);
+    this.holdHole();
+  }
+
+  editStem(): void {
+    let held = this.heldHole;
+    if (held) {
+      let { stem, notches } = this.sideFields;
+      let from = (this.sideMode === 'left' ? held.left! : held).fHoles!.stem;
+      if ([stem, from].every(s => [s.center.x, s.center.y, s.angle].every(Number.isFinite))) {
+        Object.assign(this.params, structuredClone(held));
+        moveFhole(this.params, this.sideMode, { x: stem.center.x - from.center.x, y: stem.center.y - from.center.y, turn: stem.angle - from.angle });
+        Object.assign(this.sideFields, { stem, notches });
+      }
+    }
+    this.recordEditAndRedraw();
+  }
+
   // the lower eye against the width is a small fraction (1/50), where the usual search collapses to 0
   override formatRatio(key: keyof FholeRatios): string {
     let value = this.ratios[key];
@@ -127,6 +162,59 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
       layers.push(renderFholePlacement(q.fHoles!, solveFholeContours(q)?.LTip ?? null, side, this.pal, this.isEditing(side)));
     }
     return layers;
+  }
+}
+
+// how far a hole is moved: millimetres across and up the page, and degrees counterclockwise about
+// the stem's centre
+export interface FholeMove {
+  x: number;
+  y: number;
+  turn: number;
+}
+
+// moves a whole hole, its shape untouched: the eyes and stem go, and the contours' bearings turn with
+// them. `mirror` moves the right as `by` reads and the left as its reflection. A side moved by
+// itself is split from the other first, the contours too when it turns, and the side left behind
+// stays as it was drawn
+export function moveFhole(p: ViolinFamilyParams, side: SideMode, by: FholeMove): void {
+  if (!p.fHoles) return;
+  if (side !== 'mirror') {
+    for (let stage of ['fHoles', 'fHoleContours'] as const) {
+      if (!p[stage] || !isMirrored(p, stage) || (stage === 'fHoleContours' && !by.turn)) continue;
+      // a mirrored left can still hold values from an earlier split; it starts from what is drawn
+      delete p.left?.[stage];
+      setMirrored(p, stage, false);
+    }
+  }
+  if (side !== 'left') moveHoleParams(p.fHoles, p.fHoleContours, by);
+  if (side !== 'right') {
+    let own = side === 'left' ? by : { x: -by.x, y: by.y, turn: -by.turn };
+    moveHoleParams(isMirrored(p, 'fHoles') ? undefined : p.left!.fHoles, isMirrored(p, 'fHoleContours') ? undefined : p.left!.fHoleContours, own);
+  }
+}
+
+// a cleared field stays cleared, so the solver still reports it
+function moveHoleParams(f: FholePlacementParams | undefined, k: FholeContourParams | undefined, by: FholeMove): void {
+  if (f) {
+    let center = f.stem.center;
+    for (let eye of [f.UEye, f.LEye]) {
+      if (![eye.x, eye.y, center.x, center.y].every(Number.isFinite)) continue;
+      let turned = rotatePointAbout(eye, center, by.turn * TURN.degree);
+      eye.x = roundToHundredth(turned.x + by.x);
+      eye.y = roundToHundredth(turned.y + by.y);
+    }
+    if (Number.isFinite(center.x)) center.x = roundToHundredth(center.x + by.x);
+    if (Number.isFinite(center.y)) center.y = roundToHundredth(center.y + by.y);
+    if (Number.isFinite(f.stem.angle)) f.stem.angle = wrapBearing(f.stem.angle + by.turn, 0);
+  }
+  if (k && by.turn) {
+    if (Number.isFinite(k.U1End)) k.U1End = wrapBearing(k.U1End + by.turn, 0);
+    if (Number.isFinite(k.L1End)) k.L1End = wrapBearing(k.L1End + by.turn, 0);
+    for (let cut of [k.UCut, k.LCut]) {
+      if (Number.isFinite(cut.angleOnEye)) cut.angleOnEye = wrapBearing(cut.angleOnEye + by.turn, 0);
+      if (Number.isFinite(cut.slope)) cut.slope = wrapBearing(cut.slope + by.turn, -180);
+    }
   }
 }
 

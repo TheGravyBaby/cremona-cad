@@ -8,6 +8,7 @@ import { basename } from 'node:path';
 import { applyAssignments, Change, compareFailures, diffParams, Failure, listAllowed, parseAssignments } from './change';
 import { applySteps, calcReadingRange, checkPlate, parseSteps, seedGraduation } from './graduate';
 import { readMeshOptions, writeMesh } from './mesh';
+import { applyMove, readMove } from './move';
 import { writeModes } from './modes';
 import { readSheets, writeSheets } from './export';
 import { readCut, readSection, readStep } from './section';
@@ -29,7 +30,7 @@ type Reply = Record<string, unknown>;
 // what reads a design and leaves it alone, and so can read it with changes
 const TAKES_WITH = new Set(['inspect', 'section', 'mesh', 'modes', 'export']);
 
-const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'save', 'set', 'diff', 'undo', 'graduate']);
+const ON_WORKSPACE = new Set(['new', 'open', 'use', 'status', 'snapshot', 'checkout', 'save', 'set', 'diff', 'undo', 'graduate', 'move']);
 
 // the workspace a command acts on, held for the length of the command
 function onWorkspace(args: Args, root: string, act: (name: string) => Reply): Reply {
@@ -202,6 +203,15 @@ function run(args: Args): Reply {
         return { ...describeWorkspace(root, name), plate, seeded, before: was, after: calcReadingRange(params, plate), raised, cleared, failures };
       });
     }
+    case 'move': {
+      let move = readMove(word, args.flags);
+      return onWorkspace(args, root, name => {
+        let design = readWorking(root, name);
+        let { split, changes } = applyMove(design.params, move);
+        let { raised, cleared, failures } = commitDesign(root, name, design);
+        return { ...describeWorkspace(root, name), split, changes, raised, cleared, failures };
+      });
+    }
     case 'mesh':
       return onOutput(args, root, (design, out, about, sidecar) => {
         let options = readMeshOptions(design.params, word, args.flags);
@@ -330,6 +340,7 @@ function printTable(reply: Record<string, any>): void {
   for (let warning of reply['warnings'] ?? []) lines.push(TABLE.warning(warning));
   for (let file of Object.values<string>(reply['files'] ?? {})) lines.push(paint(TABLE.wrote(file)));
   if (reply['skipped']?.length) lines.push(paint(TABLE.skipped(reply['skipped'])));
+  if (reply['split']?.length) lines.push(paint(TABLE.split(reply['split'])));
   if (reply['seeded']) lines.push(TABLE.seededGraduation);
   if (reply['plate']) {
     for (let side of ['before', 'after'] as const) lines.push(paint(TABLE.readings(TABLE[side], reply[side].points, reply[side].min, reply[side].max)));
