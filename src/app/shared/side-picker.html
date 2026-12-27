@@ -1,0 +1,8 @@
+@if (settings.asymmetry()) {
+<div class="side-seg" role="radiogroup" aria-label="Side to edit">
+  @for (m of modes; track m.id) {
+  <button type="button" role="radio" class="side-opt" [class.active]="side() === m.id"
+    [attr.aria-checked]="side() === m.id" [title]="m.hint" (click)="side.set(m.id)">{{ m.label }}</button>
+  }
+</div>
+}

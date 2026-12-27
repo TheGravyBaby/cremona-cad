@@ -12,6 +12,7 @@ import {
 } from '../../../../helpers/renderFuncs';
 import { Arc, Circle, Pt, Rectangle } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
+import { SideMode, SidePicker } from '../../../../shared/side-picker';
 import { DASH, STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
@@ -41,7 +42,7 @@ function roundToHundredth(v: number): number {
 
 @Component({
   selector: 'app-vf-f-hole-placement-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, NumberStepperDirective, SidePicker],
   templateUrl: './fhole-placement-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
@@ -81,6 +82,9 @@ export class FHolePlacementPanel extends PanelComponentBase<never, FholeRatios> 
   }
 
   protected readonly stemAngleRange = STEM_ANGLE_RANGE;
+
+  // the pickers' own state only: the params hold one hole yet, so every side edits the same fields
+  protected sides: Record<'upperEye' | 'stem' | 'lowerEye', SideMode> = { upperEye: 'mirror', stem: 'mirror', lowerEye: 'mirror' };
 
   // what the last draw read off the placement; the template's readouts read these
   boundsHtoW = '–';

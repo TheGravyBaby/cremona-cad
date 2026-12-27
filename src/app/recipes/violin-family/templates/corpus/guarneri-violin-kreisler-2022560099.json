@@ -109,10 +109,10 @@
       "LRise": 7.5,
       "stem": {
         "center": {
-          "x": 41.55,
-          "y": 158.74
+          "x": 41.45,
+          "y": 158.64
         },
-        "width": 6.95,
+        "width": 6.7,
         "angle": 92
       },
       "notches": true
@@ -124,12 +124,12 @@
       "U21DoubleArc": false,
       "U21R": 14,
       "U2Sweep": 17.49,
-      "U3R": 24,
+      "U3R": 21,
       "U3Angle": 84,
       "UCut": {
-        "angleOnEye": 80.944925628,
-        "slope": 33,
-        "length": 7.7
+        "angleOnEye": 77,
+        "slope": 36,
+        "length": 8
       },
       "L1R": 10,
       "L1End": 270,
@@ -905,19 +905,19 @@
     "UEyetoLEye": 0.6395348837209303,
     "URisetoUEye": 2.090909090909091,
     "LRisetoLEye": 1.744186046511628,
-    "StemXtoFrame": 0.46366782006920415,
-    "StemYtoFrame": 0.4810234541577828,
-    "StemWtoUEye": 2.5272727272727273,
+    "StemXtoFrame": 0.46136101499423315,
+    "StemYtoFrame": 0.47960199004975124,
+    "StemWtoUEye": 2.4363636363636365,
     "LEyeXtoLCX": 0.6934097421203438,
     "LEyeYtoLCY": 0.9616602180794934,
     "UEyeGuidetoWaist": 0.5464099800402797,
     "EyeSpantoWaist": 1.043509680220599,
-    "UCuttoUEye": 2.8000000000000003,
+    "UCuttoUEye": 2.909090909090909,
     "LCuttoLEye": 2.197674418604651,
     "StoEyeSpan": 0.8733917345057438,
     "U1toEyeSpan": 0.13747832857960782,
     "U2toEyeSpan": 0.22643489413111878,
-    "U3toEyeSpan": 0.38817410422477505,
+    "U3toEyeSpan": 0.33965234119667814,
     "L1toEyeSpan": 0.16173921009365627,
     "L2toEyeSpan": 0.21026097312175315,
     "L3toEyeSpan": 0.25878273614985003

@@ -1,0 +1,38 @@
+:host {
+  display: flex;
+  margin-left: auto;
+}
+
+.side-seg {
+  display: inline-flex;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+/* 20px inside its border: the title's own line is taller, so turning asymmetry on moves nothing */
+.side-opt {
+  height: 18px;
+  padding: 0 8px;
+  background: none;
+  border: none;
+  border-right: 1px solid var(--ui-border-strong);
+  color: var(--ui-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.side-opt:last-child { border-right: none; }
+.side-opt:hover { color: var(--ui-text-primary); }
+.side-opt:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
+
+.side-opt.active {
+  background: var(--ui-focus-border);
+  color: #fff;
+}
+
+@media (pointer: coarse) {
+  .side-opt { height: 30px; padding: 0 12px; }
+}

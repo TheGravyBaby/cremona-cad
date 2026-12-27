@@ -35,4 +35,11 @@
       [attr.aria-checked]="settings.barAutoHide()" aria-label="Auto-hide top bar"
       (click)="settings.set('barAutoHide', !settings.barAutoHide())"></button>
   </div>
+
+  <div class="setting-row" docTip="prefs.asymmetry">
+    <span class="setting-label">Asymmetry</span>
+    <button type="button" role="switch" class="switch" [class.on]="settings.asymmetry()"
+      [attr.aria-checked]="settings.asymmetry()" aria-label="Asymmetry"
+      (click)="settings.set('asymmetry', !settings.asymmetry())"></button>
+  </div>
 </div>
