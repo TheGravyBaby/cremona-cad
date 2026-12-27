@@ -146,6 +146,62 @@
       },
       "stemArcR": 36
     },
+    "left": {
+      "fHoles": {
+        "UEye": {
+          "x": -23.45,
+          "y": 190,
+          "r": 3.1
+        },
+        "LEye": {
+          "x": -59.65,
+          "y": 137.9,
+          "r": 4.75
+        },
+        "URise": 4.65,
+        "LRise": 6,
+        "stem": {
+          "center": {
+            "x": -39.55,
+            "y": 160.75
+          },
+          "width": 5.75,
+          "angle": 87.5
+        },
+        "notches": true,
+        "mirror": false
+      },
+      "fHoleContours": {
+        "U1R": 8,
+        "U1End": 120,
+        "U2R": 15,
+        "U21DoubleArc": false,
+        "U21R": 16,
+        "U2Sweep": 11.75,
+        "U3R": 16.5,
+        "U3Angle": 79,
+        "UCut": {
+          "angleOnEye": 115,
+          "slope": 140,
+          "length": 6.05
+        },
+        "L1R": 10.25,
+        "L1End": 270,
+        "L2R": 14.25,
+        "L21DoubleArc": false,
+        "L21R": 14,
+        "L2Sweep": 27.23,
+        "L3R": 16,
+        "L3Angle": 104,
+        "LCut": {
+          "angleOnEye": 290,
+          "slope": -44,
+          "length": 7.75
+        },
+        "stemArcR": 37,
+        "mirror": false
+      }
+    },
     "arching": {
       "ribHeightLower": 33,
       "ribHeightUpper": 31,
