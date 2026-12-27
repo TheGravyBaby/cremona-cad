@@ -85,13 +85,13 @@
       },
       "top": {
         "width": 11,
-        "depth": 1,
-        "cBoutWidth": 7.5
+        "depth": 0.5,
+        "cBoutWidth": 5.5
       },
       "back": {
         "width": 11,
-        "depth": 1,
-        "cBoutWidth": 7.5
+        "depth": 0.6,
+        "cBoutWidth": 5.5
       }
     },
     "fHoles": {
@@ -150,7 +150,7 @@
       "ribHeightLower": 30.25,
       "ribHeightUpper": 28,
       "top": {
-        "thickness": 4.25,
+        "thickness": 3.8,
         "long": {
           "type": "spline",
           "height": 13,
@@ -195,7 +195,7 @@
         }
       },
       "back": {
-        "thickness": 4,
+        "thickness": 4.2,
         "long": {
           "type": "spline",
           "height": 12,
