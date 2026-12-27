@@ -85,13 +85,13 @@
       },
       "top": {
         "width": 11,
-        "depth": 1,
-        "cBoutWidth": 7.5
+        "depth": 0.5,
+        "cBoutWidth": 6.5
       },
       "back": {
         "width": 11,
-        "depth": 1,
-        "cBoutWidth": 7.5
+        "depth": 0.5,
+        "cBoutWidth": 7
       }
     },
     "fHoles": {
@@ -150,20 +150,96 @@
       "ribHeightLower": 33,
       "ribHeightUpper": 31,
       "top": {
-        "thickness": 4.2,
+        "thickness": 3.75,
         "long": {
           "type": "spline",
-          "height": 12,
-          "peak": 50,
+          "height": 12.75,
+          "peak": 48,
           "points": [
             {
+              "t": 95,
+              "z": 1.75,
+              "mirror": false
+            },
+            {
               "t": 87.5,
-              "z": 5,
+              "z": 6,
               "mirror": false
             },
             {
               "t": 75,
-              "z": 9,
+              "z": 10.75,
+              "mirror": false
+            },
+            {
+              "t": 25,
+              "z": 11.25,
+              "mirror": false
+            },
+            {
+              "t": 12.5,
+              "z": 6.75,
+              "mirror": false
+            },
+            {
+              "t": 5,
+              "z": 2.75,
+              "mirror": false
+            }
+          ],
+          "peakRow": 3
+        },
+        "cross": {
+          "type": "cycloid",
+          "d": 40,
+          "pct": 90,
+          "peak": 50,
+          "points": [],
+          "stations": [
+            {
+              "y": 87.5,
+              "d": 0,
+              "pct": 90,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 203,
+              "d": 45,
+              "pct": 100,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 291.5,
+              "d": 0,
+              "pct": 97.5,
+              "peak": 50,
+              "points": []
+            }
+          ]
+        }
+      },
+      "back": {
+        "thickness": 4,
+        "long": {
+          "type": "spline",
+          "height": 13.5,
+          "peak": 44,
+          "points": [
+            {
+              "t": 95,
+              "z": 1.25,
+              "mirror": false
+            },
+            {
+              "t": 87.5,
+              "z": 5.25,
+              "mirror": false
+            },
+            {
+              "t": 75,
+              "z": 10,
               "mirror": false
             },
             {
@@ -173,53 +249,19 @@
             },
             {
               "t": 12.5,
-              "z": 5.5,
+              "z": 4.5,
+              "mirror": false
+            },
+            {
+              "t": 5,
+              "z": 0.75,
               "mirror": false
             }
           ],
-          "peakRow": 2
+          "peakRow": 3
         },
         "cross": {
           "type": "cycloid",
-          "d": 40,
-          "pct": 90,
-          "peak": 50,
-          "points": [],
-          "stations": []
-        }
-      },
-      "back": {
-        "thickness": 4.2,
-        "long": {
-          "type": "spline",
-          "height": 13,
-          "peak": 50,
-          "points": [
-            {
-              "t": 94,
-              "z": 0.5,
-              "mirror": false
-            },
-            {
-              "t": 75,
-              "z": 9,
-              "mirror": false
-            },
-            {
-              "t": 25,
-              "z": 8.5,
-              "mirror": false
-            },
-            {
-              "t": 10,
-              "z": 2,
-              "mirror": false
-            }
-          ],
-          "peakRow": 2
-        },
-        "cross": {
-          "type": "spline",
           "d": 40,
           "pct": 90,
           "peak": 50,
@@ -230,7 +272,29 @@
               "mirror": true
             }
           ],
-          "stations": []
+          "stations": [
+            {
+              "y": 79,
+              "d": 30,
+              "pct": 90,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 195.5,
+              "d": 40,
+              "pct": 90,
+              "peak": 50,
+              "points": []
+            },
+            {
+              "y": 286,
+              "d": 10,
+              "pct": 95,
+              "peak": 50,
+              "points": []
+            }
+          ]
         }
       }
     },
