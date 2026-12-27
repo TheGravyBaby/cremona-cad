@@ -32,7 +32,7 @@ import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, pickOffBounda
 
 // Graduation, tried out on localhost only and carried without promise of support. The readings on
 // `p.graduation` are treated as a surveyor treats spot heights: a thin-plate spline is fitted through
-// them, with the boundary and the f-hole outlines sampled along at known thicknesses as breaklines,
+// them, with the boundary sampled along at the land's thickness as a breakline,
 // the spline is read onto a raster, and contours are traced at a fixed interval and filled as bands,
 // thin to thick. Under the map lies the ground: the plates each with the rib line inside their edge,
 // the top with both holes, the back to its left with the button, as the plate contour lays them out,
@@ -105,12 +105,12 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     return this.params.graduation!;
   }
 
-  // the linings by size class, the gouge held off them by two rib thicknesses, the f-hole thickness
-  // at the top's edge thickness, and both plates laid out in zones
+  // the linings by size class, the gouge held off them by two rib thicknesses,
+  // and both plates laid out in zones
   static seed(p: ViolinFamilyParams): void {
     if (p.graduation || !p.plateContour) return;
     let { lining, liningHeight } = familyStandards(p.body.height);
-    p.graduation = { lining, liningHeight, edgeInset: 2, blockMargin: 0, fHoleThickness: edgeThicknessOf(p, 'top'), top: { points: [] }, back: { points: [] } };
+    p.graduation = { lining, liningHeight, edgeInset: 2, blockMargin: 0, top: { points: [] }, back: { points: [] } };
     // the zones are placed off the boundary, which solves from the stage just written
     for (let plate of GRADUATION_PLATES) p.graduation[plate].points = zonePoints(p, plate);
   }
@@ -724,14 +724,11 @@ export function plateMap(pts: GraduationPoint[], extent: { minX: number; maxX: n
 }
 
 // a plate's thickness anywhere. Inside the boundary it is the thin-plate spline through the
-// readings: the points, the boundary and each f-hole sampled at their own thicknesses, as a surveyor
-// fixes a breakline, and the lines between neighbouring readings that agree. In a hole it is the
-// f-hole thickness, what its wings carry. Outside the boundary it is the land's
+// readings: the points, the boundary sampled at its own thickness, as a surveyor fixes a breakline,
+// and the lines between neighbouring readings that agree. Outside the boundary it is the land's
 
-// how far apart the boundary and the hole outlines are sampled; the holes closer, since a wing's
-// outline turns tight and its thickness can stand well off its neighbours'
+// how far apart the boundary is sampled
 const BOUNDARY_STEP = 10;
-const HOLE_STEP = 2;
 // two readings nearer than this are one spot to the spline; the first stands
 const SAME_SPOT = 0.5;
 
@@ -754,15 +751,13 @@ export function solveThicknessField(p: ViolinFamilyParams, plate: GraduationPlat
   // with no readings the boundary alone would make up a plate nobody read
   if (!points.length) return null;
   let edge = edgeThicknessOf(p, plate);
-  let holes = plate === 'top' && Number.isFinite(s.fHoleThickness) ? solve.holes : [];
   let { loop } = solve.ground;
   // the points first, so a sample landing on one gives way to it
   let readings: Reading[] = [];
   for (let r of [
     ...points.map(pt => ({ x: pt.x, y: pt.y, v: pt.thickness })),
     ...sampleLoop(loop, BOUNDARY_STEP).map(q => ({ x: q.x, y: q.y, v: land.atBoundary(q.x, q.y) })),
-    ...holes.flatMap(hole => [...sampleLoop(hole, HOLE_STEP), ...calcHoleFill(hole)].map(q => ({ x: q.x, y: q.y, v: s.fHoleThickness }))),
-    ...calcLevelBridges(points, holes, s.fHoleThickness, loop),
+    ...calcLevelBridges(points, plate === 'top' ? solve.holes : [], loop),
   ]) {
     if (!readings.some(q => Math.hypot(q.x - r.x, q.y - r.y) < SAME_SPOT)) readings.push(r);
   }
@@ -775,7 +770,6 @@ export function solveThicknessField(p: ViolinFamilyParams, plate: GraduationPlat
     // raster reads the spline unclamped, since a band traced along a clamped plateau staircases
     at: (x, y) => {
       let at = new Pt(x, y);
-      if (holes.some(hole => pointInPolygon(at, hole))) return s.fHoleThickness;
       return pointInPolygon(at, loop) ? Math.min(hi, Math.max(lo, interpolated(x, y))) : land.at(x, y);
     },
     interpolated,
@@ -787,43 +781,20 @@ export function solveThicknessField(p: ViolinFamilyParams, plate: GraduationPlat
   return field;
 }
 
-// the lattice points inside a hole, read at the f-hole thickness with its outline. The outline alone
-// leaves the spline free to swell across the hole, where the thin boundary runs hard by its outer
-// wall, and the swell comes back as a hollow in the island; held level in the hole it cannot. The
-// lattice stands on the joint, so mirrored holes fill alike
-const HOLE_FILL_STEP = 3;
-
-export function calcHoleFill(hole: Pt[]): Pt[] {
-  let xs = hole.map(q => q.x), ys = hole.map(q => q.y);
-  let fill: Pt[] = [];
-  for (let j = Math.ceil(Math.min(...ys) / HOLE_FILL_STEP); j * HOLE_FILL_STEP <= Math.max(...ys); j++) {
-    for (let i = Math.ceil(Math.min(...xs) / HOLE_FILL_STEP); i * HOLE_FILL_STEP <= Math.max(...xs); i++) {
-      let q = new Pt(i * HOLE_FILL_STEP, j * HOLE_FILL_STEP);
-      if (pointInPolygon(q, hole)) fill.push(q);
-    }
-  }
-  return fill;
-}
-
 // the level ground between readings that agree: where two neighbouring points share a thickness, the
-// line between them is read at it too, and so is the line from a point at the f-hole thickness to
-// each hole beside it, as a maker who marks three spots alike means the wood between them. A point
-// alone cannot hold a spline level; a line can. Two points are neighbours while no third stands in
+// line between them is read at it too, as a maker who marks three spots alike means the wood between
+// them. A point alone cannot hold a spline level; a line can. Two points are neighbours while no third stands in
 // the circle drawn on the line between them, and a line that leaves the plate or crosses a hole is
 // no bridge
 const BRIDGE_STEP = 10;
 const SAME_THICKNESS = 1e-6;
 
-export function calcLevelBridges(points: GraduationPoint[], holes: Pt[][], holeThickness: number, loop: Pt[]): Reading[] {
-  let walls = holes.map(hole => buildPolylineIndex(hole));
+export function calcLevelBridges(points: GraduationPoint[], holes: Pt[][], loop: Pt[]): Reading[] {
   let spans: { a: Pt; b: Pt; v: number }[] = [];
   points.forEach((pt, i) => {
     let a = new Pt(pt.x, pt.y);
     for (let other of points.slice(i + 1)) {
       if (Math.abs(other.thickness - pt.thickness) < SAME_THICKNESS) spans.push({ a, b: new Pt(other.x, other.y), v: pt.thickness });
-    }
-    if (Math.abs(holeThickness - pt.thickness) < SAME_THICKNESS) {
-      for (let wall of walls) spans.push({ a, b: closestPointToPolylineIndexed(a, wall).point, v: pt.thickness });
     }
   });
   let bridges: Reading[] = [];

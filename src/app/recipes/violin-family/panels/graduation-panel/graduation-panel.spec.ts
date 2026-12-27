@@ -4,7 +4,7 @@ import { dist, pointInPolygon } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline, splitPathStrings } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
 import { Pt } from '../../../../models/types';
-import { calcClearSpot, calcHoleFill, calcZones, isPointClear, calcLevelBridges, GraduationPanel, edgeThicknessOf, gridPoints, innerSurfaceZAt, plateMap, solveGraduation, solvedGraduation, solvedThicknessBands, solvedThicknessField, zonePoints } from './graduation-panel';
+import { calcClearSpot, calcZones, isPointClear, calcLevelBridges, GraduationPanel, edgeThicknessOf, gridPoints, innerSurfaceZAt, plateMap, solveGraduation, solvedGraduation, solvedThicknessBands, solvedThicknessField, zonePoints } from './graduation-panel';
 import { definePurflingPath, PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel, solvedRibArcs } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -534,9 +534,6 @@ describe('the thickness field', () => {
     };
     const settled = (p: ViolinFamilyParams) => {
       const s = gridded(p);
-      // thicker than anything else on the plate, the boundary's arched readings included, so it
-      // shows in the range
-      s.fHoleThickness = edgeThicknessOf(p, 'top') + p.arching!.top.long.height + 1;
       s.top.points.forEach(pt => pt.thickness = edgeThicknessOf(p, 'top') - 1);
       return s;
     };
@@ -554,37 +551,14 @@ describe('the thickness field', () => {
       for (const q of g.holes[1]) expect(distPointToPolylineIndexed(new Pt(-q.x, q.y), idx)).toBeLessThan(0.05);
     });
 
-    it('reads the f-hole thickness on each outline and in the hole, and the edge thickness clear of it', () => {
-      const p = holed();
-      const s = settled(p);
-      const f = solvedThicknessField(p, 'top')!;
-      const g = solveGraduation(p)!;
-      // the outline is read at samples along it, and the spline runs between them: it strays by a
-      // small share of how far the f-hole thickness stands off the points' thickness
-      const contrast = s.fHoleThickness - s.top.points[0].thickness;
-      for (const hole of g.holes) {
-        for (const q of hole.filter((_, i) => i % 25 === 0)) expect(Math.abs(f.at(q.x, q.y) - s.fHoleThickness)).toBeLessThan(0.03 * contrast);
-        const c = inside(hole);
-        // the stem is narrow; a point in it may miss the wood, so check the bounding box's centre only if it is in the hole
-        if (pointInPolygon(c, hole)) expect(f.at(c.x, c.y)).toBe(s.fHoleThickness);
-      }
-      expect(f.range.hi).toBeCloseTo(s.fHoleThickness, 9);
-      // the field is continuous: just off the outline it is still nearly the f-hole thickness
-      const q = g.holes[0][0];
-      const idx = buildPolylineIndex(g.holes[0]);
-      const near = [new Pt(q.x + 0.3, q.y), new Pt(q.x - 0.3, q.y), new Pt(q.x, q.y + 0.3), new Pt(q.x, q.y - 0.3)]
-        .filter(pt => !pointInPolygon(pt, g.holes[0]) && distPointToPolylineIndexed(pt, idx) > 0.1);
-      for (const pt of near) expect(Math.abs(f.at(pt.x, pt.y) - s.fHoleThickness)).toBeLessThan(0.5);
-    });
-
     it('mirrors across the joint', () => {
       const p = holed();
-      const s = settled(p);
+      settled(p);
       const f = solvedThicknessField(p, 'top')!;
       const g = solveGraduation(p)!;
       const xs = g.holes[0].map(q => q.x), ys = g.holes[0].map(q => q.y);
-      // the boundary's sampled chords are mirrored only to a hair, and the holes' contrast magnifies that
-      const contrast = s.fHoleThickness - s.top.points[0].thickness;
+      // the boundary's sampled chords are mirrored only to a hair, and the contrast with it magnifies that
+      const contrast = f.range.hi - f.range.lo;
       for (let y = Math.min(...ys) - 10; y <= Math.max(...ys) + 10; y += 8) {
         for (let x = Math.min(...xs) - 10; x <= Math.max(...xs) + 10; x += 6) expect(Math.abs(f.at(-x, y) - f.at(x, y))).toBeLessThan(0.001 * contrast);
       }
@@ -603,16 +577,9 @@ describe('the thickness field', () => {
       }
     });
 
-    it('leaves the holes off the back altogether', () => {
-      const p = holed();
-      const s = settled(p);
-      const back = solvedThicknessField(p, 'back')!;
-      expect(back.range.hi).toBeLessThan(s.fHoleThickness);
-    });
-
     it('leaves the holes blank on the map while the field still answers in them', () => {
       const p = holed();
-      const s = settled(p);
+      settled(p);
       const g = solveGraduation(p)!;
       const f = solvedThicknessField(p, 'top')!;
       const bands = solvedThicknessBands(p, 'top');
@@ -620,7 +587,7 @@ describe('the thickness field', () => {
       for (const hole of g.holes) {
         const c = inside(hole);
         if (!pointInPolygon(c, hole)) continue;
-        expect(f.at(c.x, c.y)).toBe(s.fHoleThickness);
+        expect(Number.isFinite(f.at(c.x, c.y))).toBe(true);
         // the lowest band is the whole ground; a point in a hole is in no ring of it
         for (const { polygons } of bands) {
           for (const poly of polygons) {
@@ -632,43 +599,11 @@ describe('the thickness field', () => {
       }
     });
 
-    it('lies level between the holes and the points beside them that share their thickness', () => {
-      const p = holed();
-      const s = grad(p);
-      const g = solveGraduation(p)!;
-      const reach = Math.min(...g.holes.flat().map(q => Math.abs(q.x)));
-      const ys = g.holes[0].map(q => q.y);
-      const lo = Math.min(...ys), hi = Math.max(...ys);
-      s.fHoleThickness = edgeThicknessOf(p, 'top') + 1.5;
-      // three on the joint the height of the holes at their thickness, the plate thin beyond them
-      s.top.points = [
-        ...[lo, (lo + hi) / 2, hi].map(y => ({ x: 0, y, thickness: s.fHoleThickness })),
-        ...[lo - 60, hi + 60].map(y => ({ x: 0, y, thickness: edgeThicknessOf(p, 'top') - 1 })),
-      ];
-      const f = solvedThicknessField(p, 'top')!;
-      for (let y = lo + 5; y <= hi - 5; y += 5) {
-        for (let x = 0; x < reach - 2; x += 3) expect(Math.abs(f.interpolated(x, y) - s.fHoleThickness)).toBeLessThan(0.05);
-      }
-    });
-
-    it('fills each hole with readings inside it, mirrored', () => {
-      const p = holed();
-      grad(p);
-      const [a, b] = solveGraduation(p)!.holes.map(hole => ({ hole, fill: calcHoleFill(hole) }));
-      expect(a.fill.length).toBeGreaterThan(10);
-      expect(b.fill.length).toBe(a.fill.length);
-      for (const q of a.fill) {
-        expect(pointInPolygon(q, a.hole)).toBe(true);
-        expect(b.fill.some(m => Math.hypot(m.x + q.x, m.y - q.y) < 1e-9)).toBe(true);
-      }
-    });
-
     it('has no holes before the contours are drafted', () => {
       const p = arched();
-      const s = settled(p);
+      settled(p);
       const g = solveGraduation(p)!;
       expect(g.holes).toEqual([]);
-      expect(solvedThicknessField(p, 'top')!.range.hi).toBeLessThan(s.fHoleThickness);
     });
   });
 
@@ -677,7 +612,7 @@ describe('the thickness field', () => {
     const pt = (x: number, y: number, thickness: number) => ({ x, y, thickness });
 
     it('bridges two points alike with readings on the line between them, at their thickness', () => {
-      const bridges = calcLevelBridges([pt(-30, 0, 5), pt(30, 10, 5)], [], 3, square);
+      const bridges = calcLevelBridges([pt(-30, 0, 5), pt(30, 10, 5)], [], square);
       expect(bridges.length).toBeGreaterThan(1);
       for (const b of bridges) {
         expect(b.v).toBe(5);
@@ -687,24 +622,16 @@ describe('the thickness field', () => {
     });
 
     it('leaves alone points that differ, and two alike with a third standing between them', () => {
-      expect(calcLevelBridges([pt(-30, 0, 5), pt(30, 0, 4.9)], [], 3, square)).toEqual([]);
-      const bridges = calcLevelBridges([pt(-30, 0, 5), pt(30, 0, 5), pt(0, 5, 4)], [], 3, square);
+      expect(calcLevelBridges([pt(-30, 0, 5), pt(30, 0, 4.9)], [], square)).toEqual([]);
+      const bridges = calcLevelBridges([pt(-30, 0, 5), pt(30, 0, 5), pt(0, 5, 4)], [], square);
       expect(bridges).toEqual([]);
     });
 
-    it('bridges a point to a hole at the hole\'s thickness, but never through one or off the plate', () => {
+    it('never bridges through a hole or off the plate', () => {
       const hole = [new Pt(40, -20), new Pt(46, -20), new Pt(46, 20), new Pt(40, 20)];
-      const near = calcLevelBridges([pt(0, 0, 5)], [hole], 5, square);
-      expect(near.length).toBeGreaterThan(1);
-      for (const b of near) {
-        expect(b.y).toBeCloseTo(0, 9);
-        expect(b.x).toBeGreaterThan(0);
-        expect(b.x).toBeLessThan(40);
-      }
-      expect(calcLevelBridges([pt(0, 0, 5)], [hole], 4, square)).toEqual([]);
-      expect(calcLevelBridges([pt(0, 0, 5), pt(80, 0, 5)], [hole], 3, square)).toEqual([]);
+      expect(calcLevelBridges([pt(0, 0, 5), pt(80, 0, 5)], [hole], square)).toEqual([]);
       const notch = [new Pt(-100, -100), new Pt(100, -100), new Pt(100, 100), new Pt(0, 10), new Pt(-100, 100)];
-      expect(calcLevelBridges([pt(-60, 50, 5), pt(60, 50, 5)], [], 3, notch)).toEqual([]);
+      expect(calcLevelBridges([pt(-60, 50, 5), pt(60, 50, 5)], [], notch)).toEqual([]);
     });
 
     it('holds the field level along the line between them, where a lone pair lets it swell', () => {

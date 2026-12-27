@@ -219,7 +219,6 @@ const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
     liningHeight: ['mm', 'How far a lining stands up the rib from its plate.'],
     edgeInset: ['mm', 'The flat left for gluing, in past the linings and the blocks.'],
     blockMargin: ['mm', 'How far the gouge is held off the neck and end blocks. Negative trims the blocks back.'],
-    fHoleThickness: ['mm', 'The top\'s thickness round the f-holes.'],
     top: READINGS,
     back: READINGS,
   },

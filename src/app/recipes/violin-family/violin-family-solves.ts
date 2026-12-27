@@ -10,9 +10,9 @@ import type { RibArcs } from './panels/corners-panel/corners-panel';
 // solver until then.
 
 // a plate's thickness over its plan, from the graduation's readings. `at` is the plate as carved:
-// the spline inside the boundary held to what was read, the f-hole thickness in a hole, the land's
-// outside. `interpolated` is the spline alone, unclamped and defined everywhere, for the raster to
-// read; `edgeAt` is the land's reading at the boundary's nearest point
+// the spline inside the boundary held to what was read, the land's outside. `interpolated` is the
+// spline alone, unclamped and defined everywhere, for the raster to read; `edgeAt` is the land's
+// reading at the boundary's nearest point
 export interface ThicknessField {
   at(x: number, y: number): number;
   interpolated(x: number, y: number): number;
@@ -428,7 +428,7 @@ export interface MouldRelief {
   reach: number;
 }
 
-export type GraduationKey = 'lining' | 'edgeInset' | 'blockMargin' | 'fHoleThickness';
+export type GraduationKey = 'lining' | 'edgeInset' | 'blockMargin';
 export type GraduationFailure = SolveFailure<GraduationKey>;
 
 // the ground the plates are graduated on. The neck and end blocks sit inside the rib line, their

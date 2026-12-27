@@ -303,16 +303,14 @@ export interface CrossArchPoint {
 // `blockMargin` moves those faces: negative trims a block back as blocks are once off the mould,
 // positive holds the gouge further off it. `liningHeight` is
 // how far a lining stands up the rib from the plate it backs; nothing in the plan reads it. The
-// linings sit here only until they have a stage of their own. The f-holes are the top's own: each hole's outline reads
-// `fHoleThickness`, what its wings carry. Inside the boundary each plate's thickness is its
-// readings, no mirroring: the two halves are read apart. A template carries no readings unless
-// they were read off a real instrument
+// linings sit here only until they have a stage of their own. Inside the boundary each
+// plate's thickness is its readings, no mirroring: the two halves are read apart. A template
+// carries no readings unless they were read off a real instrument
 export interface GraduationParams {
   lining: number;
   liningHeight: number;
   edgeInset: number;
   blockMargin: number;
-  fHoleThickness: number;
   top: PlateGraduationParams;
   back: PlateGraduationParams;
 }

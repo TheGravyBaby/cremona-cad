@@ -59,15 +59,6 @@
             <span class="unit-label">mm</span>
         </span>
     </div>
-    @if (plate === 'top') {
-    <div class="input-group basic-row field-row" role="group">
-        <label class="field-cell">
-            <span class="field-title">F-hole Thickness</span>
-            <input type="number" class="basic-input" step="0.1" min="0"
-                [(ngModel)]="gr.fHoleThickness" (input)="recordEditAndRedraw()" />
-        </label>
-    </div>
-    }
 
     @if (g.points.length) {
     <div class="graduation-picks" role="group" aria-label="Pick points">

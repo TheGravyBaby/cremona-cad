@@ -73,13 +73,13 @@ export function updateSolved(p: ViolinFamilyParams): void {
 
   // the lands and the bands read no params of their own: only a parent clears them
 
-  let thicknessFieldTop = JSON.stringify([gr?.fHoleThickness, gr?.top.points.map(pt => [pt.x, pt.y, pt.thickness])]);
+  let thicknessFieldTop = JSON.stringify(gr?.top.points.map(pt => [pt.x, pt.y, pt.thickness]));
   if (s.thicknessFieldTop.lastParams !== thicknessFieldTop) {
     s.thicknessFieldTop.lastParams = thicknessFieldTop;
     clearSolved(s, 'thicknessFieldTop');
   }
 
-  let thicknessFieldBack = JSON.stringify([gr?.fHoleThickness, gr?.back.points.map(pt => [pt.x, pt.y, pt.thickness])]);
+  let thicknessFieldBack = JSON.stringify(gr?.back.points.map(pt => [pt.x, pt.y, pt.thickness]));
   if (s.thicknessFieldBack.lastParams !== thicknessFieldBack) {
     s.thicknessFieldBack.lastParams = thicknessFieldBack;
     clearSolved(s, 'thicknessFieldBack');
