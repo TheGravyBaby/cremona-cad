@@ -19,8 +19,8 @@
 }
 
 .carousel-nav button {
-  background: none;
-  border: 1px solid var(--ui-border-soft, #444);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border, #444);
   color: var(--ui-text-primary, #e0e0e0);
   width: 20px;
   height: 20px;
@@ -29,10 +29,9 @@
   cursor: pointer;
   font-size: 14px;
   line-height: 1;
-  opacity: 0.7;
 }
 
 .carousel-nav button:hover {
-  opacity: 1;
   background: var(--ui-control-bg-hover, rgba(255, 255, 255, 0.08));
+  border-color: var(--ui-control-border-hover);
 }

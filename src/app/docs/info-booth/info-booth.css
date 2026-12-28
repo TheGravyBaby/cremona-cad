@@ -75,7 +75,7 @@
 
 .tab-btn.active {
   opacity: 1;
-  border-bottom-color: var(--ui-accent, #6f8fb8);
+  border-bottom-color: var(--ui-slider, #a39679);
   font-weight: 600;
 }
 

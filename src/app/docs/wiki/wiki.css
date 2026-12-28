@@ -3,34 +3,43 @@
 }
 
 .wiki-search {
-  margin: 0 0 8px 2px;
-  padding: 4px 8px;
+  flex-shrink: 0;
+  height: 28px;
+  box-sizing: border-box;
+  /* room for the focus ring, which the scrolling list would clip */
+  margin: 3px 3px 8px;
+  padding: 2px 6px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ui-text-primary, #e0e0e0);
   background: var(--ui-bg-panel, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--ui-border-soft, #444);
+  border: 2px solid var(--ui-border-strong, #444);
   border-radius: 4px;
   outline: none;
 }
 
 .wiki-search:focus {
-  border-color: var(--ui-focus-border, var(--ui-accent, #6f8fb8));
+  border-color: var(--ui-focus-border, #6f8fb8);
+  box-shadow: 0 0 0 3px var(--ui-focus-ring);
 }
 
 .page-back {
-  background: none;
-  border: none;
-  color: inherit;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 4px;
+  color: var(--ui-text-primary);
   font-size: 18px;
   line-height: 1;
-  padding: 0 4px;
   cursor: pointer;
-  opacity: 0.6;
 }
 
 .page-back:hover {
-  opacity: 1;
+  background: var(--ui-control-bg-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 .badge.badge-status {

@@ -11,7 +11,7 @@
   gap: 8px;
   margin-bottom: 6px;
   padding-bottom: 3px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-accent, #6f8fb8) 40%, transparent 60%);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-slider, #a39679) 60%, transparent 40%);
 }
 
 .page-head h3 {
@@ -138,12 +138,12 @@
 :host ::ng-deep th {
   font-weight: 700;
   text-align: center;
-  background: color-mix(in srgb, currentColor 10%, transparent 90%);
+  background: var(--ui-control-bg);
 }
 
 :host ::ng-deep td:first-child:not(:last-child) {
   font-weight: 700;
-  background: color-mix(in srgb, currentColor 7%, transparent 93%);
+  background: color-mix(in srgb, var(--ui-control-bg) 60%, transparent 40%);
 }
 
 /* an icon and its name read as one mark, so that cell never wraps */

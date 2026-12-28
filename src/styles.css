@@ -1,31 +1,31 @@
 /* You can add global styles to this file, and also import other style files */
 :root {
-  /* night is black marble, its veins the one accent; day is old paper under a gold bar */
+  /* night is black marble, lit in umber; day is old paper under a gold bar */
   /* the top bar and the recipe header beside it, which have to read as one bar */
   --app-bar-height: 44px;
 
-  --ui-bg-app: #191a1b;
+  --ui-bg-app: #202122;
   /* the theme service overwrites this from palettes.ts CANVAS once it runs; this is the pre-boot default */
-  --ui-bg-canvas: #111213;
-  --ui-bg-sidebar: #212223;
-  --ui-bg-panel: #292a2c;
-  --ui-bg-section: #222324;
-  --ui-bg-section-open: #2b2c2e;
-  --ui-bg-surface: #222324;
-  --ui-bg-surface-2: #212223;
-  --ui-bg-elevated: #2b2c2e;
+  --ui-bg-canvas: #191a1b;
+  --ui-bg-sidebar: #272829;
+  --ui-bg-panel: #2f3032;
+  --ui-bg-section: #282a2b;
+  --ui-bg-section-open: #303234;
+  --ui-bg-surface: #282a2b;
+  --ui-bg-surface-2: #272829;
+  --ui-bg-elevated: #303234;
 
-  --ui-border-soft: #343638;
-  --ui-border-strong: #595b5e;
-  --ui-border-elevated: #595b5e;
+  --ui-border-soft: #393b3d;
+  --ui-border-strong: #56585b;
+  --ui-border-elevated: #56585b;
 
-  --ui-text-primary: #efeeea;
-  --ui-text-secondary: #b4b4b1;
-  --ui-text-muted: #b4b4b1;
+  --ui-text-primary: #dddcd8;
+  --ui-text-secondary: #a9a9a6;
+  --ui-text-muted: #a9a9a6;
 
-  --ui-focus-border: #ad8a4c;
-  --ui-focus-ring: rgba(173, 138, 76, 0.3);
-  --ui-accent: #ad8a4c;
+  --ui-focus-border: #5b85d9;
+  --ui-focus-ring: rgba(91, 133, 217, 0.3);
+  --ui-accent: #5b85d9;
 
   --ui-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.28);
   --ui-shadow-open: 0 3px 10px rgba(0, 0, 0, 0.35);
@@ -33,31 +33,31 @@
 
   /* --ui-on is a button held down: its fill changes, its text never does. --ui-tick fills a tick
      box or switch; a panel's one main action takes --ui-primary */
-  --ui-control-bg: #313335;
-  --ui-control-bg-hover: #3d3f42;
-  --ui-control-bg-active: #212223;
-  --ui-control-border: #616366;
-  --ui-control-border-hover: #8a8c8f;
-  --ui-on-bg: #826738;
-  --ui-on-border: #c2a05f;
+  --ui-control-bg: #36383a;
+  --ui-control-bg-hover: #414346;
+  --ui-control-bg-active: #272829;
+  --ui-control-border: #5b5d60;
+  --ui-control-border-hover: #7e8083;
+  --ui-on-bg: #4b4337;
+  --ui-on-border: #6e6350;
   --ui-on-shadow: none;
-  --ui-tick: #826738;
+  --ui-tick: #75664a;
   --ui-tick-mark: #efeeea;
   /* lighter than the tick: chrome turns the track white under a darker accent */
-  --ui-slider: #ad8a4c;
-  --ui-primary-bg: #4b4d51;
-  --ui-primary-bg-hover: #56585c;
-  --ui-primary-border: #74767a;
-  --ui-primary-ink: #f7f5ef;
-  --ui-export-bg: #404245;
-  --ui-export-bg-hover: #4b4d51;
+  --ui-slider: #a39679;
+  --ui-primary-bg: #4d4f53;
+  --ui-primary-bg-hover: #585a5e;
+  --ui-primary-border: #6f7175;
+  --ui-primary-ink: #e8e6e0;
+  --ui-export-bg: #434548;
+  --ui-export-bg-hover: #4d4f53;
 
-  --ui-topbar-grad-1: #1c1d1e;
-  --ui-topbar-grad-2: #242627;
-  --ui-topbar-border: #4c4e51;
-  --ui-topbar-control-border: #616366;
-  --ui-topbar-control-bg: #292a2c;
-  --ui-topbar-control-bg-hover: #3d3f42;
+  --ui-topbar-grad-1: #232425;
+  --ui-topbar-grad-2: #2a2c2d;
+  --ui-topbar-border: #47494c;
+  --ui-topbar-control-border: #5b5d60;
+  --ui-topbar-control-bg: #2f3032;
+  --ui-topbar-control-bg-hover: #414346;
   --ui-topbar-divider: var(--ui-border-soft);
 
   /* messages: the chips in the bar and the sheets that hang from it */
