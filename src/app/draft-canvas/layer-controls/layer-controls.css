@@ -20,10 +20,10 @@
   display: flex;
   align-items: stretch;
   height: 26px;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: none;
 }
 
 .lc-btn,
@@ -44,22 +44,23 @@
 
 .lc-eye {
   width: 22px;
-  border-left: 1px solid var(--ui-border-strong);
+  border-left: 1px solid var(--ui-control-border);
   color: var(--ui-text-muted);
 }
 
 .lc-btn:hover,
 .lc-eye:hover {
-  background: var(--ui-canvas-btn-bg-active);
+  background: var(--ui-control-bg-active);
   color: var(--ui-text-primary);
 }
 
-/* Open list and "showing" both fill with the accent, the same way a selected tool does in the
+/* Open list and "showing" both light up, the same way a selected tool does in the
    palette — so the state of either cell reads at a glance from across the bar. */
 .lc-btn.active,
 .lc-eye.on {
-  background: var(--ui-accent);
-  color: #fff;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-on-shadow);
 }
 
 /* Upwards out of the bottom bar, left-aligned to its own strip: the pair sits at the left end of
@@ -114,13 +115,14 @@
 }
 
 .layer-tab:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 .layer-tab.active {
-  border-color: var(--ui-accent);
+  background: var(--ui-on-bg);
   color: var(--ui-text-primary);
-  background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 .layer-tab.locked .layer-tab-label {
@@ -209,7 +211,7 @@
 }
 
 .layer-tab-add:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
   color: var(--ui-text-primary);
 }
 
@@ -221,9 +223,9 @@
   gap: 6px;
   width: 100%;
   padding: 5px 8px;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: var(--ui-control-bg);
   color: var(--ui-text-primary);
   font-size: 11px;
   cursor: pointer;
@@ -235,7 +237,7 @@
 }
 
 .lc-action:hover:not(:disabled) {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 .lc-action svg {
@@ -248,8 +250,10 @@
 }
 
 .lc-action.active {
-  border-color: var(--ui-canvas-btn-border-hover);
-  background: var(--ui-bg-elevated);
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 .image-link-row {
@@ -277,16 +281,16 @@
 .image-link-add {
   flex: 0 0 auto;
   padding: 0 9px;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: var(--ui-control-bg);
   color: var(--ui-text-primary);
   font-size: 11px;
   cursor: pointer;
 }
 
 .image-link-add:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 /* Touch targets, matching what the palette does for its buttons: 26px is fine under a mouse and
@@ -320,6 +324,11 @@
   font-size: 10px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.layer-tab.active .scope-chip,
+.layer-tab.active .scope-caret {
+  color: var(--ui-text-primary);
 }
 
 .scope-chip:hover,

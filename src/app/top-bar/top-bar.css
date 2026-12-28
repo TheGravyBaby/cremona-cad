@@ -77,9 +77,10 @@
 }
 
 .btn.active {
-  border-color: var(--ui-focus-border);
-  background: var(--ui-focus-border);
-  color: #fff;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 .icon-btn {
@@ -126,7 +127,7 @@
 }
 
 .settings-btn.active {
-  color: #fff;
+  color: var(--ui-text-primary);
 }
 
 .settings-popup-host {

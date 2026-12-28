@@ -136,23 +136,24 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: none;
   color: var(--ui-text-primary);
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .vt-btn:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  border-color: var(--ui-control-border-hover);
+  background: var(--ui-control-bg-hover);
 }
 
 .vt-btn.active {
-  background: var(--ui-accent);
-  color: #fff;
-  border-color: var(--ui-accent);
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 /* a modifier sliver attached to the button on its left, rather than a peer control */
@@ -172,24 +173,25 @@
   width: 14px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-left: none;
   border-top-right-radius: 4px;
   border-bottom-right-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: none;
   color: var(--ui-text-muted);
   cursor: pointer;
 }
 
 .vt-sub:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
   color: var(--ui-text-primary);
 }
 
 .vt-sub.active {
-  background: var(--ui-accent);
-  color: #fff;
-  border-color: var(--ui-accent);
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 /* the arching panels' control-point tables: many rows once asymmetric points are in play, so a
@@ -569,25 +571,12 @@
   margin-top: 4px;
 }
 
-.graduation-pick {
-  min-width: 24px;
-  height: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--ui-border-soft);
-  border-radius: 3px;
-  background: var(--ui-control-bg);
-  color: var(--ui-text-primary);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-
-.graduation-pick:hover { border-color: var(--ui-text-secondary); }
-
 /* a panel button held down while the canvas waits on a click for it */
 .panel-nav-btn.active {
-  border-color: var(--ui-focus-border);
-  background: var(--ui-control-bg-active);
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 /* material properties: the parts with their woods, a preset read as a ruled table, and a wood of
@@ -596,7 +585,7 @@
 .wood-list .station-table-row--header > span { font-size: 12px; }
 .wood-list .station-table-row > span { padding-block: 2px; }
 .wood-list .wood-part-name { padding-right: 12px; }
-.wood-list .station-table-row.wood-shown > span { background: color-mix(in srgb, var(--ui-accent) 24%, transparent); }
+.wood-list .station-table-row.wood-shown > span { background: color-mix(in srgb, var(--ui-on-bg) 40%, transparent); }
 .wood-num { justify-content: flex-end; padding-left: 8px; font-variant-numeric: tabular-nums; }
 .wood-total > span { font-weight: 600; border-top: 1px solid var(--ui-border-soft); }
 

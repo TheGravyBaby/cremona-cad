@@ -20,21 +20,22 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: none;
   color: var(--ui-text-primary);
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .vt-btn:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  border-color: var(--ui-control-border-hover);
+  background: var(--ui-control-bg-hover);
 }
 
 .vt-btn.active {
-  background: var(--ui-accent);
-  color: #fff;
-  border-color: var(--ui-accent);
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }

@@ -163,7 +163,7 @@
 }
 
 .tool-dock-handle:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 /* same rendered height as the recipe tab's f-hole, so the two tabs read as one family */
@@ -180,17 +180,17 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: none;
   color: var(--ui-text-primary);
   cursor: pointer;
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .tool-btn:hover {
-  border-color: var(--ui-canvas-btn-border-hover);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  border-color: var(--ui-control-border-hover);
+  background: var(--ui-control-bg-hover);
 }
 
 .tool-btn:disabled {
@@ -201,9 +201,10 @@
 }
 
 .tool-btn.active {
-  background: var(--ui-accent);
-  color: #fff;
-  border-color: var(--ui-accent);
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 /* A flyout groups several construction methods behind one button + a caret. Deliberately not
@@ -242,10 +243,10 @@
   color: var(--ui-accent);
 }
 
-/* The mark is a sibling of the button, not a child, so an active tool's white-on-accent has to be
+/* The mark is a sibling of the button, not a child, so an active tool's lit ink has to be
    handed across rather than inherited. */
 .tool-btn.active + .tool-flyout-caret {
-  color: #fff;
+  color: var(--ui-text-primary);
 }
 
 /* Touch targets. 32px is fine under a mouse but well below the ~44px a thumb needs, so coarse

@@ -80,9 +80,10 @@
 /* lit while the Export panel is open, the top bar's own active mix, so the jump and the step it
    lands on read as one */
 .toolbar-btn--text.active {
-  border-color: var(--ui-focus-border);
-  background: var(--ui-focus-border);
-  color: white;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 .toolbar-btn:disabled {
@@ -103,9 +104,10 @@
 }
 
 .toolbar-file-btn[aria-expanded="true"] {
-  border-color: var(--ui-focus-border);
-  background: var(--ui-focus-border);
-  color: #fff;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 /* the name is the design's identity, so it gets whatever width the controls don't need */

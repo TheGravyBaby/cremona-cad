@@ -18,7 +18,7 @@ export const ALERT = '#d62828';
 
 // the canvas each mode draws on, pushed onto :root by the theme service; every ink is fitted
 // against it
-export const CANVAS = { night: '#1e1e1e', day: '#c9c3b1ff' } as const;
+export const CANVAS = { night: '#111213', day: '#c9c3b1ff' } as const;
 
 export const PALETTES = {
   classicCremona: {

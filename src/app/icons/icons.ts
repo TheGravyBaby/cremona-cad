@@ -194,7 +194,7 @@ export const ICONS = {
   front: `<rect x="3" y="3" width="12" height="12" rx="1" />
     <rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor" />`,
   back: `<rect x="9" y="9" width="12" height="12" rx="1" fill="currentColor" />
-    <rect x="3" y="3" width="12" height="12" rx="1" fill="var(--ui-canvas-btn-bg-end)" />`,
+    <rect x="3" y="3" width="12" height="12" rx="1" fill="var(--ui-control-bg)" />`,
 
   undo: '<polyline points="9 14 4 9 9 4" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" />',
   redo: '<polyline points="15 14 20 9 15 4" /><path d="M4 20v-7a4 4 0 0 1 4-4h12" />',

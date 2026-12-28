@@ -207,9 +207,9 @@
   align-items: center;
   gap: 5px;
   padding: 4px 9px;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: var(--ui-control-bg);
   color: var(--ui-text-primary);
   font-size: 11px;
   white-space: nowrap;
@@ -217,7 +217,7 @@
 }
 
 .settings-action:hover:not(:disabled) {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 .settings-action:disabled {
@@ -226,22 +226,17 @@
 }
 
 /* A toggleable action (currently Flip X/Y) reads as "on" the same way a selected tool does
-   elsewhere in the dock — filled accent background, white icon/label — rather than the plain
-   icon tint used for the eye toggles. */
+   elsewhere in the dock. */
 .settings-action.active {
-  background: var(--ui-accent);
-  border-color: var(--ui-accent);
-  color: #fff;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
 }
 
 .toggle input[type="checkbox"] {
   align-self: center;
   justify-self: center;
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--ui-accent);
-  cursor: pointer;
 }
 
 /* Popups for Crop and Panel scoping. Siblings of .settings-grid rather than children, because
@@ -330,28 +325,20 @@
   white-space: nowrap;
 }
 
-.panel-row input[type="checkbox"] {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--ui-accent);
-  cursor: pointer;
-}
-
 .settings-popup-action {
   align-self: flex-start;
   margin-top: 2px;
   padding: 4px 9px;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
+  background: var(--ui-control-bg);
   color: var(--ui-text-primary);
   font-size: 11px;
   cursor: pointer;
 }
 
 .settings-popup-action:hover:not(:disabled) {
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 .settings-popup-action:disabled {

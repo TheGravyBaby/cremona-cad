@@ -34,17 +34,8 @@
 }
 
 .scope-row.checked .scope-dot {
-  border-color: var(--ui-accent);
-  background: var(--ui-accent);
-}
-
-.scope-row input[type="checkbox"],
-.panel-row input[type="checkbox"] {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--ui-accent);
-  cursor: pointer;
+  border-color: var(--ui-tick);
+  background: var(--ui-tick);
 }
 
 /* points at the list it opens: right when folded, down when open */

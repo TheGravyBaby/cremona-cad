@@ -107,39 +107,60 @@ select {
   line-height: 1.3;
 }
 
+/* a setting that holds: a tick box and its label, unboxed */
 .toggle {
   position: relative;
   display: inline-flex;
-  flex-direction: row;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  height: 26px;
+  gap: 4px;
+  height: 28px;
   box-sizing: border-box;
   font-size: 12px;
   font-weight: 600;
   color: var(--ui-text-primary);
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
-  border: 1px solid var(--ui-border-strong);
-  border-radius: 4px;
   cursor: pointer;
   user-select: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
-.toggle:hover:not(:has(input:disabled)) {
-  border-color: var(--ui-canvas-btn-border-hover);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+.toggle:has(input:disabled) {
+  opacity: 0.45;
 }
 
-.toggle:has(input:checked) {
-  background: var(--ui-accent);
-  color: #fff;
-  border-color: var(--ui-accent);
+.toggle input[type="checkbox"] {
+  width: 14px;
 }
 
-.toggle input[type="checkbox"],
-.toggle input {
+/* the box takes clicks for its whole label */
+.toggle input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* one of several: a button that stays lit */
+.toggle:has(input[type="radio"]) {
+  padding: 0 8px;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 4px;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.toggle:has(input[type="radio"]):hover {
+  border-color: var(--ui-control-border-hover);
+}
+
+.toggle:has(input[type="radio"]:checked) {
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  border-color: var(--ui-on-border);
+  box-shadow: var(--ui-on-shadow);
+}
+
+.toggle:has(input[type="radio"]:focus-visible) {
+  box-shadow: 0 0 0 3px var(--ui-focus-ring);
+}
+
+.toggle input[type="radio"] {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -158,8 +179,8 @@ select {
   padding: 6px 10px;
   border: 2px solid var(--ui-border-strong);
   border-radius: 6px;
-  background: var(--ui-accent);
-  color: white;
+  background: var(--ui-primary-bg);
+  color: var(--ui-primary-ink);
   font-size: 14px;
   cursor: pointer;
 }
@@ -314,18 +335,18 @@ select {
   height: 28px;
   min-width: 52px;
   padding: 0 8px;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
   background: var(--ui-control-bg);
   color: var(--ui-text-primary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
 
-.panel-nav-btn:hover { border-color: var(--ui-canvas-btn-border-hover); background: var(--ui-control-bg-hover); }
+.panel-nav-btn:hover { border-color: var(--ui-control-border-hover); background: var(--ui-control-bg-hover); }
 .panel-nav-btn-emphasis:hover { border-color: var(--ui-focus-border); background: var(--ui-control-bg-hover); }
 .panel-nav-btn:active { background: var(--ui-control-bg-active); }
 
@@ -780,27 +801,23 @@ select {
 .export-row__actions .recipe-btn {
   width: auto;
   flex: 1 1 0;
-  padding: 2px 6px;
-  font-size: 0.78rem;
-  height: 22px;
+  padding: 0 6px;
 }
 
-/* Same control as .toggle, without the checkbox: a sidebar button reads the same whether it
-   latches or fires once, so the two share their box, gradient, type and hover. */
 .recipe-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 3px 8px;
-  height: 26px;
+  padding: 0 8px;
+  height: 28px;
   box-sizing: border-box;
   width: 100%;
   font-size: 12px;
   font-weight: 600;
   color: var(--ui-text-primary);
-  background: linear-gradient(180deg, var(--ui-canvas-btn-bg-start) 0%, var(--ui-canvas-btn-bg-end) 100%);
-  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-control-bg);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
   cursor: pointer;
   user-select: none;
@@ -808,8 +825,8 @@ select {
 }
 
 .recipe-btn:hover:not(:disabled) {
-  border-color: var(--ui-canvas-btn-border-hover);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  border-color: var(--ui-control-border-hover);
+  background: var(--ui-control-bg-hover);
 }
 
 .recipe-btn:disabled {
@@ -818,13 +835,23 @@ select {
 }
 
 .recipe-btn--primary {
-  background: var(--ui-accent);
-  border-color: var(--ui-focus-border);
-  color: #fff;
+  background: var(--ui-primary-bg);
+  border-color: var(--ui-primary-border);
+  color: var(--ui-primary-ink);
 }
 
 .recipe-btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ui-accent) 85%, #fff);
+  background: var(--ui-primary-bg-hover);
+  border-color: var(--ui-primary-border);
+}
+
+/* a file to download, a shade off the preview beside it */
+.recipe-btn--export {
+  background: var(--ui-export-bg);
+}
+
+.recipe-btn--export:hover:not(:disabled) {
+  background: var(--ui-export-bg-hover);
 }
 
 .recipe-btn--full {

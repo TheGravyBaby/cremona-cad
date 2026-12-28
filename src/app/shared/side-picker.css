@@ -15,7 +15,7 @@
 .side-seg {
   flex: 1;
   display: flex;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--ui-control-border);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -26,11 +26,11 @@
   justify-content: center;
   flex: 1;
   gap: 5px;
-  height: 24px;
+  height: 26px;
   padding: 0;
   background: none;
   border: none;
-  border-right: 1px solid var(--ui-border-strong);
+  border-right: 1px solid var(--ui-control-border);
   color: var(--ui-text-secondary);
   font: inherit;
   font-size: 12px;
@@ -38,12 +38,13 @@
 }
 
 .side-opt:last-child { border-right: none; }
-.side-opt:hover { color: var(--ui-text-primary); background: var(--ui-bg-section-open); }
+.side-opt:hover { color: var(--ui-text-primary); background: var(--ui-control-bg-hover); }
 .side-opt:focus-visible { outline: 2px solid var(--ui-focus-border); outline-offset: -2px; }
 
 .side-opt.active {
-  background: var(--ui-accent);
-  color: #fff;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-on-shadow);
 }
 
 

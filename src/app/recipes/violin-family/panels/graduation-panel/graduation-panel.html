@@ -62,9 +62,9 @@
 
     @if (g.points.length) {
     <div class="graduation-picks" role="group" aria-label="Pick points">
-        <button type="button" class="graduation-pick" (click)="pickAll()">Select All</button>
+        <button type="button" class="panel-nav-btn" (click)="pickAll()">Select All</button>
         @if (picked.length && shared() !== null) {
-        <button type="button" class="graduation-pick" (click)="pickLike()"
+        <button type="button" class="panel-nav-btn" (click)="pickLike()"
             title="Pick every point of the same thickness">Select Like</button>
         }
     </div>

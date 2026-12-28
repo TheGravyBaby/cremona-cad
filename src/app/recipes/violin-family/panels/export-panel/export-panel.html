@@ -3,16 +3,16 @@
         <button type="button" class="recipe-btn recipe-btn--primary" (click)="saveRecipe.emit()">Save Recipe Data</button>
     </div>
     <div class="export-primary">
-        <button type="button" class="recipe-btn recipe-btn--primary" [disabled]="!ready.has('innerContour')" (click)="downloadSchematic()">Schematic PDF</button>
+        <button type="button" class="recipe-btn recipe-btn--export" [disabled]="!ready.has('innerContour')" (click)="downloadSchematic()">Schematic PDF</button>
         <button type="button" class="recipe-btn" [disabled]="!ready.has('innerContour')" (click)="show('schematic')">Preview</button>
     </div>
     <div class="export-primary">
-        <button type="button" class="recipe-btn recipe-btn--primary" [disabled]="!ready.has('innerContour')" (click)="downloadScaledDrawings()">Scaled Drawings PDF</button>
+        <button type="button" class="recipe-btn recipe-btn--export" [disabled]="!ready.has('innerContour')" (click)="downloadScaledDrawings()">Scaled Drawings PDF</button>
         <button type="button" class="recipe-btn" [disabled]="!ready.has('innerContour')" (click)="show('scaledDrawings')">Preview</button>
     </div>
     <div class="export-primary">
-        <button type="button" class="recipe-btn recipe-btn--primary" [disabled]="!readyCount(templateBundle)" (click)="downloadBundle('templates')">Templates SVG</button>
-        <button type="button" class="recipe-btn recipe-btn--primary" [disabled]="!ready.has('innerContour')" (click)="downloadBundle('full')">Full SVG</button>
+        <button type="button" class="recipe-btn recipe-btn--export" [disabled]="!readyCount(templateBundle)" (click)="downloadBundle('templates')">Templates SVG</button>
+        <button type="button" class="recipe-btn recipe-btn--export" [disabled]="!ready.has('innerContour')" (click)="downloadBundle('full')">Full SVG</button>
     </div>
 </section>
 
@@ -30,9 +30,9 @@
                                     <span class="export-row__desc">{{ describe(row.type) }}</span>
                                     <div class="export-row__actions">
                                         <button type="button" class="recipe-btn" (click)="show(row.type)">Preview</button>
-                                        <button type="button" class="recipe-btn recipe-btn--primary" (click)="download(row.type, 'svg')">SVG</button>
-                                        <button type="button" class="recipe-btn recipe-btn--primary" (click)="download(row.type, 'pdf')">PDF</button>
-                                        <button type="button" class="recipe-btn recipe-btn--primary" (click)="download(row.type, 'dxf')">DXF</button>
+                                        <button type="button" class="recipe-btn recipe-btn--export" (click)="download(row.type, 'svg')">SVG</button>
+                                        <button type="button" class="recipe-btn recipe-btn--export" (click)="download(row.type, 'pdf')">PDF</button>
+                                        <button type="button" class="recipe-btn recipe-btn--export" (click)="download(row.type, 'dxf')">DXF</button>
                                     </div>
                                 </div>
                             }

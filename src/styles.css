@@ -1,45 +1,63 @@
 /* You can add global styles to this file, and also import other style files */
 :root {
+  /* night is black marble, its veins the one accent; day is old paper under a gold bar */
   /* the top bar and the recipe header beside it, which have to read as one bar */
   --app-bar-height: 44px;
 
-  --ui-bg-app: #1e1e1e;
+  --ui-bg-app: #191a1b;
   /* the theme service overwrites this from palettes.ts CANVAS once it runs; this is the pre-boot default */
-  --ui-bg-canvas: #1e1e1e;
-  --ui-bg-sidebar: #252526;
-  --ui-bg-panel: #2d2d30;
-  --ui-bg-section: #2a2a2d;
-  --ui-bg-section-open: #313135;
-  --ui-bg-surface: #2b2b2f;
-  --ui-bg-surface-2: #252526;
-  --ui-bg-elevated: #333337;
+  --ui-bg-canvas: #111213;
+  --ui-bg-sidebar: #212223;
+  --ui-bg-panel: #292a2c;
+  --ui-bg-section: #222324;
+  --ui-bg-section-open: #2b2c2e;
+  --ui-bg-surface: #222324;
+  --ui-bg-surface-2: #212223;
+  --ui-bg-elevated: #2b2c2e;
 
-  --ui-border-soft: #3c3c3c;
-  --ui-border-strong: #4a4a4a;
-  --ui-border-elevated: #505050;
+  --ui-border-soft: #343638;
+  --ui-border-strong: #595b5e;
+  --ui-border-elevated: #595b5e;
 
-  --ui-text-primary: #d4d4d4;
-  --ui-text-secondary: #a9a9a9;
-  --ui-text-muted: #b8b8b8;
+  --ui-text-primary: #efeeea;
+  --ui-text-secondary: #b4b4b1;
+  --ui-text-muted: #b4b4b1;
 
-  --ui-focus-border: #396d97;
-  --ui-focus-ring: rgba(86, 156, 214, 0.26);
-  --ui-accent: #397196;
+  --ui-focus-border: #ad8a4c;
+  --ui-focus-ring: rgba(173, 138, 76, 0.3);
+  --ui-accent: #ad8a4c;
 
   --ui-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.28);
   --ui-shadow-open: 0 3px 10px rgba(0, 0, 0, 0.35);
   --ui-shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.35);
 
-  --ui-control-bg: var(--ui-bg-panel);
-  --ui-control-bg-hover: #35353a;
-  --ui-control-bg-active: #2a2a2f;
+  /* --ui-on is a button held down: its fill changes, its text never does. --ui-tick fills a tick
+     box or switch; a panel's one main action takes --ui-primary */
+  --ui-control-bg: #313335;
+  --ui-control-bg-hover: #3d3f42;
+  --ui-control-bg-active: #212223;
+  --ui-control-border: #616366;
+  --ui-control-border-hover: #8a8c8f;
+  --ui-on-bg: #826738;
+  --ui-on-border: #c2a05f;
+  --ui-on-shadow: none;
+  --ui-tick: #826738;
+  --ui-tick-mark: #efeeea;
+  /* lighter than the tick: chrome turns the track white under a darker accent */
+  --ui-slider: #ad8a4c;
+  --ui-primary-bg: #4b4d51;
+  --ui-primary-bg-hover: #56585c;
+  --ui-primary-border: #74767a;
+  --ui-primary-ink: #f7f5ef;
+  --ui-export-bg: #404245;
+  --ui-export-bg-hover: #4b4d51;
 
-  --ui-topbar-grad-1: #252526;
-  --ui-topbar-grad-2: #2d2d30;
-  --ui-topbar-border: rgba(80, 80, 80, 0.75);
-  --ui-topbar-control-border: rgba(96, 96, 96, 0.9);
-  --ui-topbar-control-bg: rgba(45, 45, 48, 0.95);
-  --ui-topbar-control-bg-hover: rgba(58, 58, 62, 1);
+  --ui-topbar-grad-1: #1c1d1e;
+  --ui-topbar-grad-2: #242627;
+  --ui-topbar-border: #4c4e51;
+  --ui-topbar-control-border: #616366;
+  --ui-topbar-control-bg: #292a2c;
+  --ui-topbar-control-bg-hover: #3d3f42;
   --ui-topbar-divider: var(--ui-border-soft);
 
   /* messages: the chips in the bar and the sheets that hang from it */
@@ -51,11 +69,6 @@
   --ui-severity-error: #ff6b6b;
   --ui-severity-warn: #ffb86b;
   --ui-severity-info: var(--ui-accent);
-
-  --ui-canvas-btn-bg-start: #3a3a3f;
-  --ui-canvas-btn-bg-end: #2f2f33;
-  --ui-canvas-btn-bg-active: #2a2a2f;
-  --ui-canvas-btn-border-hover: #6a6a72;
 
   --ui-canvas-axis: #adadad;
   --ui-canvas-axis-label: #8a8a8a;
@@ -94,9 +107,23 @@
   --ui-shadow-open: 0 3px 10px rgba(0, 0, 0, 0.17);
   --ui-shadow-pop: 0 4px 14px rgba(0, 0, 0, 0.20);
 
-  --ui-control-bg: #e4e7eb;
-  --ui-control-bg-hover: #d8dce2;
-  --ui-control-bg-active: #b4b9c0;
+  --ui-control-bg: #cdc8bb;
+  --ui-control-bg-hover: #c2bcac;
+  --ui-control-bg-active: #b3ab98;
+  --ui-control-border: #999280;
+  --ui-control-border-hover: #72694f;
+  --ui-on-bg: #aba38f;
+  --ui-on-border: #72694f;
+  --ui-on-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+  --ui-tick: #5c543f;
+  --ui-tick-mark: #ededed;
+  --ui-slider: #5c543f;
+  --ui-primary-bg: #d6be6d;
+  --ui-primary-bg-hover: #e0ca80;
+  --ui-primary-border: #96741f;
+  --ui-primary-ink: #202122;
+  --ui-export-bg: #bbb4a3;
+  --ui-export-bg-hover: #b0a893;
 
   --ui-topbar-grad-1: #d6be6d;
   --ui-topbar-grad-2: #d4bb69;
@@ -115,11 +142,6 @@
   --ui-severity-error: #d9534f;
   --ui-severity-warn: #f0ad4e;
   --ui-severity-info: var(--ui-accent);
-
-  --ui-canvas-btn-bg-start: #e4e7eb;
-  --ui-canvas-btn-bg-end: #d8dce2;
-  --ui-canvas-btn-bg-active: #b4b9c0;
-  --ui-canvas-btn-border-hover: #72777d;
 
   --ui-canvas-axis: #6f6a5c;
   --ui-canvas-axis-label: #5f6368;
@@ -141,6 +163,56 @@ button,
 select,
 textarea {
   font-family: inherit;
+}
+
+input[type="range"] {
+  accent-color: var(--ui-slider);
+}
+
+/* Every tick box in the app: a small text field that holds a tick. :root lifts it over the
+   components' own `input` rules. */
+:root input[type="checkbox"] {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ui-border-strong);
+  border-radius: 3px;
+  background: var(--ui-bg-panel);
+  cursor: pointer;
+}
+
+:root input[type="checkbox"]:hover:not(:disabled),
+:root input[type="checkbox"]:checked {
+  border-color: var(--ui-tick);
+}
+
+:root input[type="checkbox"]:checked {
+  background: var(--ui-tick);
+}
+
+:root input[type="checkbox"]:checked::before {
+  content: '';
+  width: 3px;
+  height: 6px;
+  border: solid var(--ui-tick-mark);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+:root input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ui-focus-ring);
+}
+
+:root input[type="checkbox"]:disabled {
+  cursor: not-allowed;
 }
 
 /* Touch steppers for sidebar number fields — see shared/number-stepper.ts, which builds these

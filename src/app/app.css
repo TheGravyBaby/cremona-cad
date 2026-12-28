@@ -156,7 +156,7 @@
 
 .sidebar-dock-handle:hover {
   color: var(--ui-text-primary);
-  border-color: var(--ui-canvas-btn-border-hover);
+  border-color: var(--ui-control-border-hover);
 }
 
 /* Sized by height, not by a square box: squeezed the glyph is nearer 5:8, so a square box would

@@ -10,7 +10,7 @@
                     <span class="export-row__name">{{ solid.name }}</span>
                     <span class="export-row__desc">{{ solid.description }}</span>
                     <div class="export-row__actions">
-                        <button type="button" class="recipe-btn recipe-btn--primary" (click)="downloadStl(solid.id)">STL</button>
+                        <button type="button" class="recipe-btn recipe-btn--export" (click)="downloadStl(solid.id)">STL</button>
                     </div>
                 </div>
                 }
@@ -53,7 +53,7 @@
                     <span class="export-row__desc">{{ describeBuilt(mesh.id) }}</span>
                     <div class="export-row__actions">
                         <button type="button" class="recipe-btn" (click)="preview(mesh.id)">{{ isBuilt(mesh.id) ? 'Preview' : 'Build and Preview' }}</button>
-                        <button type="button" class="recipe-btn recipe-btn--primary" (click)="saveDeck(mesh.id)">INP</button>
+                        <button type="button" class="recipe-btn recipe-btn--export" (click)="saveDeck(mesh.id)">INP</button>
                     </div>
                 </div>
                 }

@@ -57,8 +57,9 @@
 }
 
 .theme-opt.active {
-  background: var(--ui-focus-border);
-  color: #fff;
+  background: var(--ui-on-bg);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-on-shadow);
 }
 
 .switch {
@@ -86,8 +87,8 @@
 }
 
 .switch.on {
-  border-color: var(--ui-focus-border);
-  background: var(--ui-focus-border);
+  border-color: var(--ui-tick);
+  background: var(--ui-tick);
 }
 
 .switch.on::after {
