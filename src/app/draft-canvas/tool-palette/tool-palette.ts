@@ -2,7 +2,6 @@ import { afterNextRender, AfterViewInit, ChangeDetectorRef, Component, ElementRe
 import { NgTemplateOutlet } from '@angular/common';
 import { DraftTool } from '../tools/draft-tool';
 import { ToolRegistryService, ToolSlot } from '../tools/tool-registry';
-import { isSmallViewport } from '../../helpers/viewport';
 import { HOTKEY_LETTER_BY_TOOL } from '../tools/tool-hotkeys';
 import { SelectionActions } from '../tools/selection-actions';
 import { IconDirective } from '../../icons/icon.directive';
@@ -122,7 +121,7 @@ export class ToolPaletteComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /** Whether the bar is pushed open. Collapsed it's just the chevron rail — there's no hover-peek
    * any more, since a phone has no hover to peek with. */
-  public open = true;
+  public open = false;
 
   @ViewChild('palette') private palette?: ElementRef<HTMLElement>;
   @ViewChild('dockBody') private dockBody?: ElementRef<HTMLElement>;
@@ -146,9 +145,7 @@ export class ToolPaletteComponent implements OnInit, AfterViewInit, OnDestroy {
     } catch {
       // ignore blocked sessionStorage
     }
-    // Same test the recipe panel uses (helpers/viewport.ts), so a small screen opens with neither
-    // bar over the drawing rather than one of them.
-    this.open = stored === null ? !isSmallViewport() : stored === 'true';
+    this.open = stored === 'true';
   }
 
   toggleOpen(): void {
