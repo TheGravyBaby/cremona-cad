@@ -25,6 +25,7 @@ import { innerSurfaceZAt, solvedThicknessField } from '../graduation-panel/gradu
 import { solvedCrossArching } from '../cross-arching-panel/cross-arching-panel';
 import { Pt } from '../../../../models/types';
 import { barOutsideFholes, barNeedsEnds, barOffTop, barTooShallow, needsAboveZero, outOfRange } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The bass bar, tried out on localhost only, once the top is graduated: where it sits in plan, and
 // its underside, carved through points given as depths of wood below the inside of the top. Panel
@@ -54,7 +55,7 @@ export type BassBarHighlight = 'faces' | 'ends' | number;
 
 @Component({
   selector: 'app-vf-bassbar-panel',
-  imports: [FormsModule, NumberStepperDirective, RowReorderDirective, TooltipDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective, RowReorderDirective, TooltipDirective],
   templateUrl: './bassbar-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

@@ -665,24 +665,7 @@ select {
   resize: none;
 }
 
-.info-icon {
-  width: 26px;
-  height: 26px;
-  background: var(--ui-bg-surface);
-  color: var(--ui-text-primary);
-  border: none;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.info-icon:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--ui-focus-ring);
-}
-
-.help-button {
+.ghost-button {
   width: 28px;
   height: 28px;
   flex: none;
@@ -697,12 +680,17 @@ select {
   cursor: pointer;
 }
 
-.help-button:hover {
+.ghost-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ghost-button:hover:not(:disabled) {
   background: var(--ui-control-bg-hover);
   color: var(--ui-text-primary);
 }
 
-.help-button:focus-visible {
+.ghost-button:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--ui-focus-ring);
 }

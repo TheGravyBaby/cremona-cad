@@ -42,7 +42,7 @@
             <span class="field-title">H to W</span>
             <div class="basic-display" aria-label="Height to width ratio value">{{ formatRatio('HtoW') }}</div>
         </label>
-        <button type="button" class="help-button" (click)="showFieldHelp('dimension')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('dimension')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
 
@@ -61,7 +61,7 @@
             <span class="field-title">Inset</span>
             <div class="basic-display" aria-label="Inset">{{ body.failures.length ? '–' : body.inset }}</div>
         </label>
-        <button type="button" class="help-button" (click)="showFieldHelp('inset')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('inset')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
 </section>

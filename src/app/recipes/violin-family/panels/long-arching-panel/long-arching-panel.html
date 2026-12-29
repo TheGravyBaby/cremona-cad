@@ -13,7 +13,7 @@
             <span class="field-title">Lower Rib</span>
             <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="arching.ribHeightLower" (input)="recordEditAndRedraw()" />
         </label>
-         <button type="button" class="help-button" (click)="showFieldHelp('ribHeight')" title="More information"
+         <button type="button" class="ghost-button" (click)="showFieldHelp('ribHeight')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
 </section>
@@ -41,7 +41,7 @@
             <input type="radio" [name]="plate + '-arch-type'" value="spline" [(ngModel)]="arch.type" (change)="recordEditAndRedraw()" />
             <span>Spline</span>
         </div>
-            <button type="button" class="help-button" (click)="showFieldHelp('curveType')" title="More information"
+            <button type="button" class="ghost-button" (click)="showFieldHelp('curveType')" title="More information"
                 aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
     @if (arch.type === 'catenary') {
@@ -75,7 +75,7 @@
             <div class="toggle">
                 <input type="checkbox" [(ngModel)]="pt.mirror" (change)="recordEditAndRedraw()" /><span>Mirror</span>
             </div>
-            <button type="button" class="info-icon" (click)="removePoint(plate, row.index)" title="Remove point" aria-label="Remove point">×</button>
+            <button type="button" class="ghost-button" (click)="removePoint(plate, row.index)" title="Remove point" aria-label="Remove point"><svg icon="remove" width="14" height="14"></svg></button>
             } @else {
             <div class="field-cell">
                 <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="arch.height" (input)="recordEditAndRedraw()"

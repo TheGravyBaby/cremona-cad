@@ -31,6 +31,9 @@ const BODY_LEFT_FILL = `<path transform="scale(-1 1)" d="${BODY_HALF}Z" fill="cu
 const BODY_ATTRS = { viewBox: '-112 -8 224 374', 'stroke-width': '22' };
 
 export const ICONS = {
+  // takes a row out of a table or list
+  remove: '<path d="M6 6l12 12M18 6L6 18" />',
+
   // the help button beside a field or heading
   info: `<circle cx="12" cy="12" r="9" stroke-width="1.5" /><path d="M12 11v6" />
     <circle cx="12" cy="7.5" r="1.3" ${DOT} />`,

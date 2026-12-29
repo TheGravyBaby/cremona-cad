@@ -3,7 +3,7 @@
 <section class="ui-group">
     <div class="ui-group-title">
         Station
-        <button type="button" class="help-button" (click)="showFieldHelp('crossSectionStation')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('crossSectionStation')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
     <div class="input-group basic-row field-row station-row" role="group">
@@ -51,8 +51,8 @@
             <span class="station-table-y" title="Jump to this station" (click)="jumpTo(st.y)">{{ st.y }}</span>
             <span>{{ cross.type === 'cycloid' ? st.d : st.peak }}</span>
             <span>{{ cross.type === 'cycloid' ? st.pct : st.points.length }}</span>
-            <button type="button" class="info-icon" (click)="removeStation(plate, $index)" title="Remove station"
-                aria-label="Remove station">×</button>
+            <button type="button" class="ghost-button" (click)="removeStation(plate, $index)" title="Remove station"
+                aria-label="Remove station"><svg icon="remove" width="14" height="14"></svg></button>
         </div>
         }
     </div>
@@ -71,7 +71,7 @@
 <section class="ui-group">
     <div class="ui-group-title">
         {{ plate === 'top' ? 'Top Plate' : 'Back Plate' }}
-        <button type="button" class="help-button" (click)="showFieldHelp('crossArchCurveType')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('crossArchCurveType')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
     <div class="input-group basic-row field-row" role="group">
@@ -128,8 +128,8 @@
             <div class="toggle">
                 <input type="checkbox" [(ngModel)]="pt.mirror" (change)="recordEditAndRedraw()" [disabled]="!editable" /><span>Mirror</span>
             </div>
-            <button type="button" class="info-icon" (click)="removePoint(plate, row.index)" title="Remove point" aria-label="Remove point"
-                [disabled]="!editable">×</button>
+            <button type="button" class="ghost-button" (click)="removePoint(plate, row.index)" title="Remove point" aria-label="Remove point"
+                [disabled]="!editable"><svg icon="remove" width="14" height="14"></svg></button>
             } @else {
             <div class="field-cell">
                 <input type="text" class="basic-input" value="100" readonly tabindex="-1" aria-label="Peak height"

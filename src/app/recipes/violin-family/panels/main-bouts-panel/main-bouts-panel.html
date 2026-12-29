@@ -7,7 +7,7 @@
             <span class="field-title">Total Width</span>
             <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.UBW" (input)="recordEditAndRedraw()" />
         </label>
-        <button type="button" class="help-button" (click)="showFieldHelp('boutWidth')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('boutWidth')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
         <!-- empty cell for spacing -->
         <label class="field-cell"></label>
@@ -71,7 +71,7 @@
         <div class="toggle">
             <input type="checkbox" [(ngModel)]="bouts.useViolNeck" (change)="recordEditAndRedraw()" /><span>Use Viol Neck </span>
         </div>
-        <button type="button" class="help-button" (click)="showFieldHelp('violNeck')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('violNeck')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
      @if (bouts.useViolNeck && bouts.viol; as viol) {
@@ -110,7 +110,7 @@
             <span class="field-title">Total Width</span>
             <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="params.body.width" (input)="recordEditAndRedraw()" />
         </label>
-        <button type="button" class="help-button" (click)="showFieldHelp('boutWidth')" title="More information"
+        <button type="button" class="ghost-button" (click)="showFieldHelp('boutWidth')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
         <!-- empty cell for spacing -->
         <label class="field-cell"></label>

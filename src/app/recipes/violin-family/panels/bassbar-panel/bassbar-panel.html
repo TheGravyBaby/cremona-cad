@@ -50,7 +50,7 @@
             <div class="toggle">
                 <input type="checkbox" [(ngModel)]="pt.mirror" (change)="recordEditAndRedraw()" /><span>Mirror</span>
             </div>
-            <button type="button" class="info-icon" (click)="removePoint(i)" title="Remove point" aria-label="Remove point">×</button>
+            <button type="button" class="ghost-button" (click)="removePoint(i)" title="Remove point" aria-label="Remove point"><svg icon="remove" width="14" height="14"></svg></button>
         </div>
         }
     </div>

@@ -424,10 +424,9 @@
 
 .station-table-y:hover { text-decoration: underline; }
 
-.station-table .info-icon {
+.station-table .ghost-button {
   width: 18px;
   height: 18px;
-  font-size: 12px;
   justify-self: end;
 }
 

@@ -27,6 +27,7 @@ import {
   calcAlongBoard, defineFingerboardInPlan, fingerboardRadiusAt, renderFretTicks, renderStringSetupViews, calcSemitoneStop, solveStringSetup,
 } from '../string-setup-panel/string-setup-panel';
 import { drawFirst, fillEveryField, marksPastBoard, needsAboveZero, needsValue, needsWholeNumber, needsZeroOrMore, outOfRange, tooLarge } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // a dot inlaid `offset` across the board, or a fret line across the whole of it, `diameter` then
 // its width and the offset unread
@@ -109,7 +110,7 @@ type DevFingerboardHighlightKey = 'scoopAt' | 'scoopBass' | 'scoopTreble' | 'mar
 
 @Component({
   selector: 'app-vf-dev-fingerboard-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './dev-fingerboard-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
