@@ -28,6 +28,7 @@ import { buildMiss, reportFailures, SolveFailure } from '../../../../helpers/val
 import { fholeOffBody } from '../../../../docs/messages';
 import { renderFlutingInnerEdge, solvedFluting } from '../fluting-panel/fluting-panel';
 import { renderFholes, reportFholeFailures, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // Where the two f-holes sit on the top plate: the eyes first, everything else hung off them. The
 // stage is all typed values, so there is nothing to solve here beyond the box the eyes and rises
@@ -45,7 +46,7 @@ function roundToHundredth(v: number): number {
 
 @Component({
   selector: 'app-vf-f-hole-placement-panel',
-  imports: [FormsModule, NumberStepperDirective, SidePicker],
+  imports: [FormsModule, IconDirective, NumberStepperDirective, SidePicker],
   templateUrl: './fhole-placement-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

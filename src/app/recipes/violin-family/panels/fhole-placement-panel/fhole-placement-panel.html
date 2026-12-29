@@ -88,8 +88,8 @@
                 title="Read to the inner notch, which is cut square across the stem from its centre. On most instruments this is the stop the bridge stands at; the bridge itself is placed on the String Setup panel.">
                 {{ notchStop }}</div>
         </label>
-        <button type="button" class="info-icon" (click)="showFieldHelp('notches')" title="More information"
-            aria-label="Information">ⓘ</button>
+        <button type="button" class="help-button" (click)="showFieldHelp('notches')" title="More information"
+            aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
         }
         
     </div>
@@ -104,6 +104,8 @@
                 <input type="checkbox" [(ngModel)]="followStem" (change)="holdHole()" /><span>Follow Stem</span>
             </div>
         </label>
+        <button type="button" class="help-button" (click)="showFieldHelp('followStem')" title="More information"
+            aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
        
     </div>
 </section>

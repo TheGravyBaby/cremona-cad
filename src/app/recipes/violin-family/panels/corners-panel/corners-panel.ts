@@ -15,6 +15,7 @@ import { CornerFailure, CornerKey, CornersSolve, MainBoutsSolve } from '../../vi
 import { SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { updateSolved } from '../../violin-family-solved';
 import { renderBoutBounds, renderMainBoutCircles, renderMainBouts, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The corners and the C bout. Each bout's join arc (U2, L2, the main bouts' own) is ended by a
 // corner arc (U3, L3) that runs onto the typed corner tip, or through a compound pair (U3 then U31)
@@ -26,7 +27,7 @@ type CornerHighlightKey = CornerKey | 'UCr' | 'LCr';
 
 @Component({
   selector: 'app-vf-corners-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './corners-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

@@ -142,6 +142,10 @@ export const FIELD_HELP = {
     text: 
     "Some notches are big, some notches are small; some are wide, some are tall. \n\nIf these notches do not suite thee, toggle them off, to cut them yourself you are free."
   },
+  followStem: {
+    title: "Follow Stem",
+    text: "Sometimes you may have an f-hole shape which you like, but you wish to move or scale it. With the follow stem toggle on, the entire f-hole will move with the stem, rotate with the stem angle, and scale to the stem width.",
+  },
   crossArchCurveType: {
     title: "Cross Arching",
     text:

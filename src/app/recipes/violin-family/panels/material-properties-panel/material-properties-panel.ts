@@ -10,6 +10,7 @@ import { ThemeService } from '../../../../theme/theme.service';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, Wood, WoodParams, WoodPart, WoodPreset } from '../../violin-family-types';
 import { WoodConstants, WoodVolumes } from '../../violin-family-solves';
 import { PanelComponentBase } from '../panel-component-base';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The wood each part is cut from and what the part weighs in it, localhost only while graduation is:
 // a table of the parts, each with its wood, and below it the woods on the instrument, a preset to
@@ -46,7 +47,7 @@ export const WOOD_PART_NAMES: Record<WoodPart, string> = {
 
 @Component({
   selector: 'app-vf-material-properties-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './material-properties-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

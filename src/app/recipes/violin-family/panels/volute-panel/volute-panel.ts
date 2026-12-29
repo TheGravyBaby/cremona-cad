@@ -31,13 +31,14 @@ import { calcSideScrollBounds, defineSideScrollPath, solveScroll } from '../pegb
 import { calcDuckTailRoundTop } from '../scroll-widths-panel/scroll-widths-panel';
 import { calcNeckTaper } from '../neck-panel/neck-panel';
 import { fourPointRadii, needsAboveZero, needsValue, outOfRange, spiralCannotDraw } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 export type VoluteHighlightKey = number | 'B0' | 'B1' | 'B2';
 
 
 @Component({
   selector: 'app-vf-volute-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './volute-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

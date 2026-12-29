@@ -14,6 +14,7 @@ import { PanelComponentBase } from '../panel-component-base';
 import { MainBoutFailure, MainBoutsSolve, ViolNeckCap, ViolNeckJoin } from '../../violin-family-solves';
 import { familyStandards, SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { renderCornerCircles, renderCorners, solveCorners } from '../corners-panel/corners-panel';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The main bouts: the upper and lower bouts' three arcs each, set by their widths and radii, and the
 // viol neck that can take the place of the upper bout's top. The third arc of each, the join arc,
@@ -23,7 +24,7 @@ type MainBoutArcKey = 'U0' | 'U1' | 'U2' | 'L0' | 'L1' | 'L2' | 'V0';
 
 @Component({
   selector: 'app-vf-main-bouts-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './main-bouts-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

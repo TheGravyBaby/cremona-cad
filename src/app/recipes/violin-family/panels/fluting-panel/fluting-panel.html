@@ -12,8 +12,8 @@
                 <input type="checkbox" [ngModel]="showTakeoffs" (ngModelChange)="setTakeoffs($event)" /><span>Takeoffs</span>
             </div>
         </label>
-        <button type="button" class="info-icon" (click)="showFieldHelp('takeoff')" title="More information"
-            aria-label="Information">ⓘ</button>
+        <button type="button" class="help-button" (click)="showFieldHelp('takeoff')" title="More information"
+            aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
 
     @if (showTakeoffs) {
@@ -67,8 +67,8 @@
             <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.top.cBoutWidth" (input)="recordEditAndRedraw()"
                 [style.borderColor]="pal.ink(3)" />
         </label>
-        <button type="button" class="info-icon" (click)="showFieldHelp('gougeCBout')" title="More information"
-            aria-label="Information">ⓘ</button>
+        <button type="button" class="help-button" (click)="showFieldHelp('gougeCBout')" title="More information"
+            aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
 </section>
 
@@ -95,7 +95,7 @@
             <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="fluting.back.cBoutWidth" (input)="recordEditAndRedraw()"
                 [style.borderColor]="pal.ink(0)" />
         </label>
-        <button type="button" class="info-icon" (click)="showFieldHelp('gougeCBout')" title="More information"
-            aria-label="Information">ⓘ</button>
+        <button type="button" class="help-button" (click)="showFieldHelp('gougeCBout')" title="More information"
+            aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
 </section>

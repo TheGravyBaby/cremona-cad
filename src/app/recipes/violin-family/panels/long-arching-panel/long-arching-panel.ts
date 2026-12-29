@@ -24,6 +24,7 @@ import { renderFluting, solvedFluting } from '../fluting-panel/fluting-panel';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { archKink, drawFirst, fillEveryField, needsAboveZero, outOfRange, ribHeightsTooFarApart, tooLarge, tooSmall } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The arch along the body. The channel is cut first, at the gouge's own section; the arch is then
 // run from its peak down into the channel's inner flank and stops where it meets it tangentially,
@@ -33,7 +34,7 @@ import { archKink, drawFirst, fillEveryField, needsAboveZero, outOfRange, ribHei
 
 @Component({
   selector: 'app-vf-long-arching-panel',
-  imports: [FormsModule, NumberStepperDirective, RowReorderDirective, TooltipDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective, RowReorderDirective, TooltipDirective],
   templateUrl: './long-arching-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

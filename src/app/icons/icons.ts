@@ -31,6 +31,10 @@ const BODY_LEFT_FILL = `<path transform="scale(-1 1)" d="${BODY_HALF}Z" fill="cu
 const BODY_ATTRS = { viewBox: '-112 -8 224 374', 'stroke-width': '22' };
 
 export const ICONS = {
+  // the help button beside a field or heading
+  info: `<circle cx="12" cy="12" r="9" stroke-width="1.5" /><path d="M12 11v6" />
+    <circle cx="12" cy="7.5" r="1.3" ${DOT} />`,
+
   select: '<path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />',
 
   line: '<line x1="5" y1="19" x2="19" y2="5" />',

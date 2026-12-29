@@ -23,13 +23,14 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { defineChannelPath } from '../fluting-panel/fluting-panel';
 import { definePurflingPath } from '../plate-contour-panel/plate-contour-panel';
 import { drawFirst, fillEveryField, leftOut, needsAboveZero, needsZeroOrMore, tooLarge } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The inside mould the ribs are bent round: the rib outline with the blocks cut out of it, and the
 // clamp box's windows behind them. Panel and render, then the solve and the blocks' cutting layout.
 
 @Component({
   selector: 'app-vf-mould-panel',
-  imports: [FormsModule, MmInchField, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, MmInchField, NumberStepperDirective],
   templateUrl: './mould-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

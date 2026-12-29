@@ -98,8 +98,8 @@
     <div class="input-group basic-row field-row" role="group">
         <app-mm-inch label="Bit Diameter" [step]="0.05" [min]="0" [value]="mo.bitDiameter"
             (valueChange)="mo.bitDiameter = $event; recordEditAndRedraw()"></app-mm-inch>
-        <button type="button" class="info-icon" (click)="showFieldHelp('bitDiameter')" title="More information"
-            aria-label="Information">ⓘ</button>
+        <button type="button" class="help-button" (click)="showFieldHelp('bitDiameter')" title="More information"
+            aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
     </div>
     <div class="input-group basic-row field-row" role="group" aria-label="Clamp box">
         <div class="toggle">

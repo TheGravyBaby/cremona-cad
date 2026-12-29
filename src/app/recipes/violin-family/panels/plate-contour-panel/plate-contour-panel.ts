@@ -23,13 +23,14 @@ import { calcViolNeckCap } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, calcCornerTurn, RibArcs, solvedRibArcs } from '../corners-panel/corners-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { drawFirst, tooLarge, tooSmall } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // the back sits a body's width and a bit to the left of the top, as the sheets lay the plates out
 export const PLATE_LAYOUT_GAP = 1.1;
 
 @Component({
   selector: 'app-vf-plate-contour-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './plate-contour-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

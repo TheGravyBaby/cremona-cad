@@ -29,6 +29,7 @@ import {
   solveOffsetArcs, defineOuterPath, PLATE_LAYOUT_GAP, renderPlateContour, solvedPlateContour, calcViolNeckFace,
   calcNeckPurflingRadius, solveNeckPurflingArc,
 } from '../plate-contour-panel/plate-contour-panel';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The fluting channel: the hollow cut into each plate inside the flat left round its edge. The
 // channel follows the outline and bypasses the corners, leaving the fluting edge at each takeoff,
@@ -37,7 +38,7 @@ import {
 
 @Component({
   selector: 'app-vf-fluting-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './fluting-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

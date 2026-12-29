@@ -56,6 +56,7 @@ import {
   BACK_ARCH_INK, calcSideViewOffsetX, CHANNEL_INK, longArchHeightAt, renderBodySideProfile, ribHeightAt, solveLongArching, TOP_ARCH_INK,
 } from '../long-arching-panel/long-arching-panel';
 import { crossArchKink, drawFirst, fillEveryField, needsValue, outOfRange, pointOnJoint, stationsOverlap, tooLarge, tooSmall } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The crown across the plate, and the surface the whole arching comes to. The maker authors only
 // the crown; where it stops, the run-out into the channel, is solved the way the long arch's ends
@@ -97,7 +98,7 @@ interface Sampled {
 
 @Component({
   selector: 'app-vf-cross-arching-panel',
-  imports: [FormsModule, NumberStepperDirective, RowReorderDirective, TooltipDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective, RowReorderDirective, TooltipDirective],
   templateUrl: './cross-arching-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })

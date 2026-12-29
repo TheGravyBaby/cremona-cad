@@ -15,13 +15,14 @@ import { renderCorners, solveCorners } from '../corners-panel/corners-panel';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { needsValue, tooLarge, tooSmall } from '../../../../docs/messages';
+import { IconDirective } from '../../../../icons/icon.directive';
 
 // The body's envelope: the box the outline is drawn inside, and the rib line's box inset from it.
 // Panel, then solve and ratios.
 
 @Component({
   selector: 'app-vf-base-measurements-panel',
-  imports: [FormsModule, NumberStepperDirective],
+  imports: [FormsModule, IconDirective, NumberStepperDirective],
   templateUrl: './base-measurements-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
