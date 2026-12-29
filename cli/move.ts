@@ -1,6 +1,6 @@
-// The f-holes moved whole, as the placement panel's Follow Stem moves them: read off the flags, made
-// on the design given, and told as what moved. A side moved by itself is first split from the other,
-// which the reply names apart, so its changes hold only the moves.
+// The f-holes moved, turned or scaled whole, as the placement panel's Follow Stem does it: read
+// off the flags, made on the design given, and told as what moved. A side moved by itself is first
+// split from the other, which the reply names apart, so its changes hold only the moves.
 
 import { Change, diffParams } from './change';
 import { CliError } from './design';
@@ -23,7 +23,11 @@ export function readMove(part: string | undefined, flags: Record<string, string 
     by[key] = Number(flags[key]);
     if (!Number.isFinite(by[key])) throw new CliError('badMove', { flag: `--${key}`, value: flags[key] });
   }
-  if (!by.x && !by.y && !by.turn) throw new CliError('needsMove');
+  if (flags['scale'] !== undefined) {
+    by.scale = Number(flags['scale']);
+    if (!(by.scale > 0 && Number.isFinite(by.scale))) throw new CliError('badScale', { value: flags['scale'] });
+  }
+  if (!by.x && !by.y && !by.turn && (by.scale ?? 1) === 1) throw new CliError('needsMove');
   return { side: side as MoveOptions['side'], by };
 }
 

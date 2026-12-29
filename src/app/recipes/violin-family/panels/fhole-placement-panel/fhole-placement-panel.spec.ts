@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { dist, rotatePointAbout, TURN } from '../../../../helpers/math/simpleGeometry';
-import { FHolePlacementPanel, calcFholeBounds, calcFholeNotches, calcFholePlacementRatios, calcStemEdgePoints, calcStemLean, moveFhole } from './fhole-placement-panel';
+import { FHolePlacementPanel, FholeMove, calcFholeBounds, calcFholeNotches, calcFholePlacementRatios, calcStemEdgePoints, calcStemLean, moveFhole, solveFholePlacement } from './fhole-placement-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel, solveCorners } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
@@ -194,14 +194,15 @@ const copy = (p: ViolinFamilyParams): ViolinFamilyParams => JSON.parse(JSON.stri
 const ARCS = ['U1', 'U2', 'U3', 'L1', 'L2', 'L3', 'S1', 'S2', 'S3', 'S4'] as const;
 
 // every arc of `after` where `before`'s lands under the move, to what a hundredth on the eyes and stem allows
-const expectMoved = (before: ViolinFamilyParams, after: ViolinFamilyParams, by: { x: number; y: number; turn: number }) => {
+const expectMoved = (before: ViolinFamilyParams, after: ViolinFamilyParams, by: FholeMove) => {
   const s = solveFholeContours(before)!, t = solveFholeContours(after)!;
   const c = before.fHoles!.stem.center;
+  const scale = by.scale ?? 1;
   expect(t.failures).toEqual([]);
   for (const key of ARCS) {
     const at = rotatePointAbout(s[key]!, c, by.turn * TURN.degree);
-    expect(dist(t[key]!, new Pt(at.x + by.x, at.y + by.y)), key).toBeLessThan(0.05);
-    expect(t[key]!.r).toBeCloseTo(s[key]!.r, 9);
+    expect(dist(t[key]!, new Pt(c.x + (at.x - c.x) * scale + by.x, c.y + (at.y - c.y) * scale + by.y)), key).toBeLessThan(0.05);
+    expect(t[key]!.r).toBeCloseTo(s[key]!.r * scale, scale === 1 ? 9 : 1);
   }
 };
 
@@ -223,6 +224,20 @@ describe('moving an f-hole', () => {
     moveFhole(p, 'mirror', by);
     expectMoved(before, p, by);
     expectMoved(leftSide(before), leftSide(p), by);
+  });
+
+  it('scales a hole in proportion about its stem, moved and turned with it or not', () => {
+    for (const scaled of [{ x: 0, y: 0, turn: 0, scale: 1.08 }, { ...by, scale: 0.94 }]) {
+      const p = drafted(), before = copy(p);
+      moveFhole(p, 'mirror', scaled);
+      expectMoved(before, p, scaled);
+      expect(p.fHoles!.stem.width).toBeCloseTo(before.fHoles!.stem.width * scaled.scale, 1);
+
+      const left = copy(before);
+      moveFhole(left, 'left', scaled);
+      expect(left.fHoles).toEqual(before.fHoles);
+      expectMoved(before, leftSide(left), { ...scaled, x: -scaled.x, turn: -scaled.turn });
+    }
   });
 
   it('moves one side alone, leaving the other as it was drawn', () => {
@@ -252,9 +267,11 @@ describe('moving an f-hole', () => {
     const p = drafted();
     (p.fHoles!.UEye as any).x = null;
     (p.fHoleContours as any).U1End = null;
-    moveFhole(p, 'mirror', by);
+    (p.fHoleContours as any).U1R = null;
+    moveFhole(p, 'mirror', { ...by, scale: 1.1 });
     expect(p.fHoles!.UEye.x).toBeNull();
     expect(p.fHoleContours!.U1End).toBeNull();
+    expect(p.fHoleContours!.U1R).toBeNull();
   });
 });
 
@@ -275,6 +292,47 @@ describe('contours broken by the placement', () => {
   });
 });
 
+describe('a hole against the edge of the top', () => {
+  const off = (p: ViolinFamilyParams) => {
+    const { right, left } = solveFholePlacement(p)!;
+    return { right: right.flatMap(f => f.unsolved), left: left.flatMap(f => f.unsolved) };
+  };
+
+  it('has nothing to say of one that is on it, before the contours are drafted or after', () => {
+    expect(off(placed())).toEqual({ right: [], left: [] });
+    expect(off(drafted())).toEqual({ right: [], left: [] });
+    expect(solveFholePlacement(withPlates())).toBe(null);
+  });
+
+  it('names each part that has gone over', () => {
+    const p = placed();
+    p.fHoles!.LEye.x = p.body.width;
+    expect(off(p).right).toEqual(['LEye']);
+    p.fHoles!.stem.center.y = -20;
+    expect(off(p).right).toEqual(['stem', 'LEye']);
+    p.fHoles!.UEye.y = p.body.height * 2;
+    expect(off(p).right).toEqual(['UEye', 'stem', 'LEye']);
+  });
+
+  it('catches an eye that only overlaps the edge, though its centre is on the top', () => {
+    const p = placed();
+    p.fHoles!.LEye.r = p.body.width / 3;
+    expect(off(p).right).toEqual(['LEye']);
+  });
+
+  it('finds the side that strayed once the sides are split', () => {
+    const p = drafted();
+    moveFhole(p, 'left', { x: -p.body.width, y: 0, turn: 0 });
+    expect(off(p)).toEqual({ right: [], left: ['UEye', 'stem', 'LEye'] });
+  });
+
+  it('leaves a cleared field alone', () => {
+    const p = placed();
+    (p.fHoles!.UEye as any).x = null;
+    expect(off(p).right).toEqual([]);
+  });
+});
+
 describe('following the stem', () => {
   const following = (p: ViolinFamilyParams): FHolePlacementPanel => {
     const panel = new FHolePlacementPanel();
@@ -284,11 +342,12 @@ describe('following the stem', () => {
     panel.holdHole();
     return panel;
   };
-  const type = (panel: FHolePlacementPanel, stem: { x?: number | null; y?: number | null; angle?: number | null }) => {
+  const type = (panel: FHolePlacementPanel, stem: { x?: number | null; y?: number | null; angle?: number | null; width?: number | null }) => {
     const s = panel.sideFields.stem;
     if ('x' in stem) s.center.x = stem.x!;
     if ('y' in stem) s.center.y = stem.y!;
     if ('angle' in stem) s.angle = stem.angle!;
+    if ('width' in stem) s.width = stem.width!;
     panel.editStem();
   };
 
@@ -305,14 +364,24 @@ describe('following the stem', () => {
     expect(copy(p)).toEqual(before);
   });
 
-  it('keeps a width and notches changed along the way', () => {
+  it('scales the hole with the stem\'s width, by way of anything half typed, and back exactly', () => {
+    const p = drafted(), before = copy(p);
+    const { center, width } = before.fHoles!.stem;
+    const panel = following(p);
+    for (const half of [1, null, 0, width * 1.1]) type(panel, { width: half });
+    type(panel, { y: center.y + 2 });
+    expectMoved(before, p, { x: 0, y: 2, turn: 0, scale: 1.1 });
+    expect(p.fHoles!.stem.width).toBe(width * 1.1);
+    type(panel, { width });
+    type(panel, { y: center.y });
+    expect(copy(p)).toEqual(before);
+  });
+
+  it('keeps notches changed along the way', () => {
     const p = drafted();
     const panel = following(p);
-    p.fHoles!.stem.width += 1;
     p.fHoles!.notches = false;
-    const { width } = p.fHoles!.stem;
     type(panel, { y: p.fHoles!.stem.center.y + 2 });
-    expect(p.fHoles!.stem.width).toBe(width);
     expect(p.fHoles!.notches).toBe(false);
   });
 
@@ -322,6 +391,8 @@ describe('following the stem', () => {
     panel.followStem = false;
     panel.holdHole();
     type(panel, { x: p.fHoles!.stem.center.x + 1 });
+    type(panel, { width: p.fHoles!.stem.width + 1 });
     expect(p.fHoles!.UEye).toEqual(before.fHoles!.UEye);
+    expect(p.fHoleContours).toEqual(before.fHoleContours);
   });
 });

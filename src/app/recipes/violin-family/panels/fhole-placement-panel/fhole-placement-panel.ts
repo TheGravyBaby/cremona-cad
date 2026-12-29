@@ -5,7 +5,8 @@ import {
   angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist,
   lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, rotatePointAbout, TURN,
 } from '../../../../helpers/math/simpleGeometry';
-import { pathFromPolyline } from '../../../../helpers/math/pathMath';
+import { pathFromPolyline, samplePathToPolyline } from '../../../../helpers/math/pathMath';
+import { distPointToPolyline, isInsideCrossings, polylineCrossingsAtY } from '../../../../helpers/math/vibeMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
 import {
   renderArcFromArcFancy, renderCircle, renderDashedLine, renderPath, renderRect, renderSegment, renderSideSolveFailures, renderSmallCrosshair,
@@ -18,18 +19,19 @@ import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { FholeContourParams, FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
 import { isMirrored, leftSide, setMirrored, wrapBearing } from '../../violin-family-sides';
 import { SidedPanelBase } from '../panel-component-base';
-import { FholeContoursSolve, PlateContourSolve } from '../../violin-family-solves';
+import { FholeContoursSolve, FholePlacementKey, FholePlacementSolve, PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
 import { renderBoutBounds } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { reportFailures } from '../../../../helpers/validators';
+import { buildMiss, reportFailures, SolveFailure } from '../../../../helpers/validators';
+import { fholeOffBody } from '../../../../docs/messages';
 import { renderFlutingInnerEdge, solvedFluting } from '../fluting-panel/fluting-panel';
 import { renderFholes, reportFholeFailures, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 
 // Where the two f-holes sit on the top plate: the eyes first, everything else hung off them. The
 // stage is all typed values, so there is nothing to solve here beyond the box the eyes and rises
-// carve out; the contours panel bends the outline between them. Panel and renders, then ratios.
+// carve out and whether the hole is still on the plate; the contours panel bends the outline between them. Panel and renders, then ratios.
 
 // to the quarter millimetre, as the eyes are measured and the cuts' field steps
 export function roundToQuarter(v: number): number {
@@ -91,9 +93,9 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
   eyeAngle = 0;
   notchStop = 0;
 
-  // while on, the eyes are shown but not typed, and the whole hole goes where the stem does. It is
-  // always moved from the hole as it stood when the following began, so a half-typed angle and the
-  // rounding leave nothing behind
+  // while on, the eyes are shown but not typed, and the whole hole goes where the stem does and grows
+  // as it widens. It is always moved from the hole as it stood when the following began, so a
+  // half-typed angle or width and the rounding leave nothing behind
   followStem = false;
   private heldHole: Pick<ViolinFamilyParams, 'fHoles' | 'fHoleContours' | 'left'> | null = null;
 
@@ -117,9 +119,10 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     if (held) {
       let { stem, notches } = this.sideFields;
       let from = (this.sideMode === 'left' ? held.left! : held).fHoles!.stem;
-      if ([stem, from].every(s => [s.center.x, s.center.y, s.angle].every(Number.isFinite))) {
+      let scale = from.width > 0 ? stem.width / from.width : 1;
+      if (scale > 0 && [stem, from].every(s => [s.center.x, s.center.y, s.angle].every(Number.isFinite))) {
         Object.assign(this.params, structuredClone(held));
-        moveFhole(this.params, this.sideMode, { x: stem.center.x - from.center.x, y: stem.center.y - from.center.y, turn: stem.angle - from.angle });
+        moveFhole(this.params, this.sideMode, { x: stem.center.x - from.center.x, y: stem.center.y - from.center.y, turn: stem.angle - from.angle, scale });
         Object.assign(this.sideFields, { stem, notches });
       }
     }
@@ -137,9 +140,13 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
   // solve for both sides while they are mirrored
   s: Record<Side, FholeContoursSolve> | null = null;
 
-  // nothing solves here, but moving an eye or the stem can break the contours drafted on them
+  placement: FholePlacementSolve | null = null;
+
+  // moving an eye or the stem can also break the contours drafted on them
   reportSolveFailures(): void {
-    reportFailures(solvedPlateContour(this.params)?.failures ?? [], 'F-hole placement');
+    let { right = [], left = [] } = this.placement ?? {};
+    reportFailures([...solvedPlateContour(this.params)?.failures ?? [], ...right], 'F-hole placement');
+    if (left !== right) reportFailures(left, 'F-hole placement, Left');
     if (this.s) reportFholeFailures(this.s);
   }
 
@@ -148,6 +155,7 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     let left = leftSide(p);
     let right = solveFholeContours(p);
     this.s = right && { right, left: left === p ? right : solveFholeContours(left)! };
+    this.placement = solveFholePlacement(p);
     let shown = this.sideParams;
     let f = shown.fHoles!;
     let bounds = calcFholeBounds(f);
@@ -168,23 +176,49 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
       if (this.flags.showFholeBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
       // the outer notch is struck from the lower wing's tip, so it waits on the contours
       layers.push(renderFholePlacement(q.fHoles!, this.s?.[side].LTip ?? null, side, this.pal, this.isEditing(side)));
+      if (this.placement) layers.push(renderSideSolveFailures(this.placement[side], side, this.pal.alert));
       if (this.s) layers.push(renderSideSolveFailures(this.s[side].failures, side, this.pal.alert));
     }
     return layers;
   }
 }
 
+// each hole's eyes and stem against the edge of the top, null until both are there to compare. An eye
+// has to clear the edge whole, the stem by both its edges at the centre; a field still blank is
+// left for the contours to report
+export function solveFholePlacement(p: ViolinFamilyParams): FholePlacementSolve | null {
+  let top = p.fHoles && solvedPlateContour(p)?.top;
+  if (!top) return null;
+  let edge = samplePathToPolyline(top);
+  let right = findPartsOffTop(p.fHoles!, edge);
+  let left = leftSide(p);
+  return { right, left: left === p ? right : findPartsOffTop(left.fHoles!, edge) };
+}
+
+function findPartsOffTop(f: FholePlacementParams, edge: Pt[]): SolveFailure<FholePlacementKey>[] {
+  let isOff = (pt: Pt, clear: number) => [pt.x, pt.y, clear].every(Number.isFinite)
+    && (!isInsideCrossings(pt.x, polylineCrossingsAtY(edge, pt.y)) || distPointToPolyline(pt, edge) < clear);
+  let { inner, outer } = calcStemEdgePoints(f.stem);
+  let off: { key: FholePlacementKey; name: string; at: Pt }[] = [];
+  if (isOff(f.UEye, f.UEye.r)) off.push({ key: 'UEye', name: 'upper eye', at: f.UEye });
+  if (isOff(inner, 0) || isOff(outer, 0)) off.push({ key: 'stem', name: 'stem', at: f.stem.center });
+  if (isOff(f.LEye, f.LEye.r)) off.push({ key: 'LEye', name: 'lower eye', at: f.LEye });
+  return off.length ? [buildMiss(fholeOffBody(off.map(o => o.name)), off.map(o => o.key), off.map(o => o.at))] : [];
+}
+
 // how far a hole is moved: millimetres across and up the page, and degrees counterclockwise about
-// the stem's centre
+// the stem's centre. `scale` sizes it about the same point, 1 where it is left out
 export interface FholeMove {
   x: number;
   y: number;
   turn: number;
+  scale?: number;
 }
 
-// moves a whole hole, its shape untouched: the eyes and stem go, and the contours' bearings turn with
-// them. `mirror` moves the right as `by` reads and the left as its reflection. A side moved by
-// itself is split from the other first, and the side left behind stays as it was drawn
+// moves a whole hole, its proportions untouched: the eyes and stem go, the contours' bearings turn
+// with them, and every length takes the scale. `mirror` moves the right as `by` reads and the left as
+// its reflection. A side moved by itself is split from the other first, and the side left behind
+// stays as it was drawn
 export function moveFhole(p: ViolinFamilyParams, side: SideMode, by: FholeMove): void {
   if (!p.fHoles) return;
   if (side !== 'mirror' && isMirrored(p)) {
@@ -194,24 +228,36 @@ export function moveFhole(p: ViolinFamilyParams, side: SideMode, by: FholeMove):
   }
   if (side !== 'left') moveHoleParams(p.fHoles, p.fHoleContours, by);
   if (side !== 'right' && !isMirrored(p)) {
-    let own = side === 'left' ? by : { x: -by.x, y: by.y, turn: -by.turn };
+    let own = side === 'left' ? by : { ...by, x: -by.x, turn: -by.turn };
     moveHoleParams(p.left!.fHoles, p.left!.fHoleContours, own);
   }
 }
 
 // a cleared field stays cleared, so the solver still reports it
 function moveHoleParams(f: FholePlacementParams | undefined, k: FholeContourParams | undefined, by: FholeMove): void {
+  let scale = by.scale ?? 1;
   if (f) {
     let center = f.stem.center;
     for (let eye of [f.UEye, f.LEye]) {
       if (![eye.x, eye.y, center.x, center.y].every(Number.isFinite)) continue;
       let turned = rotatePointAbout(eye, center, by.turn * TURN.degree);
-      eye.x = roundToHundredth(turned.x + by.x);
-      eye.y = roundToHundredth(turned.y + by.y);
+      eye.x = roundToHundredth(center.x + (turned.x - center.x) * scale + by.x);
+      eye.y = roundToHundredth(center.y + (turned.y - center.y) * scale + by.y);
     }
     if (Number.isFinite(center.x)) center.x = roundToHundredth(center.x + by.x);
     if (Number.isFinite(center.y)) center.y = roundToHundredth(center.y + by.y);
     if (Number.isFinite(f.stem.angle)) f.stem.angle = wrapBearing(f.stem.angle + by.turn, 0);
+  }
+  if (scale !== 1) {
+    if (f) {
+      scaleLengths(f, ['URise', 'LRise'], scale);
+      scaleLengths(f.stem, ['width'], scale);
+      for (let eye of [f.UEye, f.LEye]) scaleLengths(eye, ['r'], scale);
+    }
+    if (k) {
+      scaleLengths(k, ['U1R', 'U2R', 'U21R', 'U3R', 'L1R', 'L2R', 'L21R', 'L3R', 'stemArcR'], scale);
+      for (let cut of [k.UCut, k.LCut]) scaleLengths(cut, ['length'], scale);
+    }
   }
   if (k && by.turn) {
     if (Number.isFinite(k.U1End)) k.U1End = wrapBearing(k.U1End + by.turn, 0);
@@ -220,6 +266,12 @@ function moveHoleParams(f: FholePlacementParams | undefined, k: FholeContourPara
       if (Number.isFinite(cut.angleOnEye)) cut.angleOnEye = wrapBearing(cut.angleOnEye + by.turn, 0);
       if (Number.isFinite(cut.slope)) cut.slope = wrapBearing(cut.slope + by.turn, -180);
     }
+  }
+}
+
+function scaleLengths<K extends string>(part: Record<K, number>, keys: K[], scale: number): void {
+  for (let key of keys) {
+    if (Number.isFinite(part[key])) part[key] = roundToHundredth(part[key] * scale);
   }
 }
 

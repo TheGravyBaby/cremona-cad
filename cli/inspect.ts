@@ -16,6 +16,7 @@ import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cros
 import { onLeft } from './messages';
 import { leftSide } from '../src/app/recipes/violin-family/violin-family-sides';
 import { defineFholePaths, solveFholeContours } from '../src/app/recipes/violin-family/panels/fhole-contours-panel/fhole-contours-panel';
+import { solveFholePlacement } from '../src/app/recipes/violin-family/panels/fhole-placement-panel/fhole-placement-panel';
 import { solveNeck } from '../src/app/recipes/violin-family/panels/neck-panel/neck-panel';
 import { solveScroll } from '../src/app/recipes/violin-family/panels/pegbox-panel/pegbox-panel';
 import { solveScrollWidths } from '../src/app/recipes/violin-family/panels/scroll-widths-panel/scroll-widths-panel';
@@ -47,6 +48,7 @@ export const STAGES: [stage: string, key: ParamGroup, solve: (p: ViolinFamilyPar
   ['fluting', 'fluting', solvedFluting, FLUTING],
   ['longArching', 'arching', solveLongArching, ARCHING],
   ['crossArching', 'arching', solvedCrossArching, ARCHING],
+  ['fHolePlacement', 'fHoles', solveBothPlacements, [...PLATE, 'fHoles', 'left']],
   ['fHoleContours', 'fHoleContours', solveBothFholes, HOLES],
   ['neck', 'neck', solveNeck, NECK],
   ['scroll', 'scroll', solveScroll, [...NECK, 'scroll']],
@@ -56,7 +58,14 @@ export const STAGES: [stage: string, key: ParamGroup, solve: (p: ViolinFamilyPar
   ['bassBar', 'bassBar', solveBassBar, [...ARCHING, ...HOLES, 'mould', 'graduation', 'bassBar']],
 ];
 
-// the two holes as one stage, a failure of the left's own marked as the left's
+// the two holes as one stage, a failure of the left's own marked as the left's, here and below
+function solveBothPlacements(p: ViolinFamilyParams): StageSolve {
+  let s = solveFholePlacement(p);
+  if (!s) return null;
+  let own = s.left === s.right ? [] : s.left.map(f => ({ ...f, message: onLeft(f.message) }));
+  return { failures: [...s.right, ...own] };
+}
+
 function solveBothFholes(p: ViolinFamilyParams): StageSolve {
   let right = solveFholeContours(p);
   let left = leftSide(p);

@@ -216,6 +216,11 @@ export function holeForOtherBit(n: number): string {
   return `Alignment hole ${n}: it's drawn for a different bit. Match the bit diameter on the Mould panel.`;
 }
 
+export function fholeOffBody(parts: string[]): string {
+  if (parts.length === 3) return 'F-hole Placement: the whole f-hole has left the instrument, and was last seen heading for Brescia. Bring it back onto the top.';
+  return `F-hole Placement: the ${parts.join(' and the ')} ${parts.length > 1 ? 'have' : 'has'} gone over the edge of the instrument. Stradivari tried a lot of things, but never this. Bring ${parts.length > 1 ? 'them' : 'it'} back onto the top.`;
+}
+
 export function eyeOverLip(eye: string): string {
   return `F-holes: the ${eye} sits over the cradle's lip. Make the lip narrower.`;
 }

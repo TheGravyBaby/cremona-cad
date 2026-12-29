@@ -38,13 +38,13 @@
   --ui-control-bg-active: #272829;
   --ui-control-border: #5b5d60;
   --ui-control-border-hover: #7e8083;
-  --ui-on-bg: #4b4337;
-  --ui-on-border: #6e6350;
+  --ui-on-bg: #245590;
+  --ui-on-border: #406797;
   --ui-on-shadow: none;
-  --ui-tick: #75664a;
+  --ui-tick: #245590;
   --ui-tick-mark: #efeeea;
   /* lighter than the tick: chrome turns the track white under a darker accent */
-  --ui-slider: #a39679;
+  --ui-slider: #406797;
   --ui-primary-bg: #4d4f53;
   --ui-primary-bg-hover: #585a5e;
   --ui-primary-border: #6f7175;

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { moveFhole } from '../src/app/recipes/violin-family/panels/fhole-placement-panel/fhole-placement-panel';
 import { setMirrored } from '../src/app/recipes/violin-family/violin-family-sides';
 import { describe, expect, it } from 'vitest';
 import { loadDesign } from './design';
@@ -104,6 +105,14 @@ describe('the failures held between commands', () => {
     const own = failures.filter(f => f.stage === 'fHoleContours');
     expect(own.length).toBeGreaterThan(0);
     for (const f of own) expect(f.message).toMatch(/^On the left side: /);
+  });
+
+  it('catch an f-hole moved off the body, and say which', () => {
+    const p = blank();
+    moveFhole(p, 'left', { x: -p.body.width, y: 0, turn: 0 });
+    const own = inspectUnweighed(p).failures.filter(f => f.stage === 'fHolePlacement');
+    expect(own).toHaveLength(1);
+    expect(own[0].message).toMatch(/^On the left side: /);
   });
 
   it('answer as a full solve does, through edits early and late, a break and its repair', () => {

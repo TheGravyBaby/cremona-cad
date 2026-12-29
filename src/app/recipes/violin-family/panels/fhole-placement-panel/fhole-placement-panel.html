@@ -24,7 +24,7 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Upper eye position"
                 [style.borderColor]="pal.ink(1).faint(5)" title="Arrow keys move the eye from either box">
-                <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Upper eye X"
+                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Upper eye X"
                     [(ngModel)]="f.UEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Upper eye Y"
                     [(ngModel)]="f.UEye.y" [disabled]="followStem" (input)="recordEditAndRedraw()" />
@@ -56,7 +56,7 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Width</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.stem.width" (input)="recordEditAndRedraw()"
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.stem.width" (input)="editStem()"
                 [style.borderColor]="pal.ink(2)" />
         </label>
         <label class="field-cell">
@@ -64,11 +64,7 @@
             <input type="number" class="basic-input" step="0.1" min="78" max="102"
                 [(ngModel)]="f.stem.angle" (input)="editStem()" />
         </label>
-        <label class="field-cell">
-            <div class="toggle">
-                <input type="checkbox" [(ngModel)]="followStem" (change)="holdHole()" /><span>Follow Stem</span>
-            </div>
-        </label>
+        
     </div>
     <div class="input-group basic-row field-row" role="group">
         <div class="field-cell field-cell--xy">
@@ -78,21 +74,14 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Stem centre position"
                 [style.borderColor]="pal.ink(2).faint(5)" title="Arrow keys move the stem from either box">
-                <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Stem centre X"
+                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Stem centre X"
                     [(ngModel)]="f.stem.center.x" (input)="editStem()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Stem centre Y"
                     [(ngModel)]="f.stem.center.y" (input)="editStem()" />
             </div>
         </div>
-         <label class="field-cell">
-            <div class="toggle">
-                <input type="checkbox" [(ngModel)]="f.notches" (change)="recordEditAndRedraw()" /><span>Notches</span>
-            </div>
 
-        </label>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
-        @if(f.notches) {
+         @if(f.notches) {
         <label class="field-cell">
             <span class="field-title">Notch Stop</span>
             <div class="basic-display" aria-label="Top edge down to the inner notch"
@@ -102,6 +91,19 @@
         <button type="button" class="info-icon" (click)="showFieldHelp('notches')" title="More information"
             aria-label="Information">ⓘ</button>
         }
+        
+    </div>
+    <div class="input-group basic-row field-row" role="group">
+         <label class="field-cell">
+            <div class="toggle">
+                <input type="checkbox" [(ngModel)]="f.notches" (change)="recordEditAndRedraw()" /><span>Notches</span>
+            </div>
+        </label>
+        <label class="field-cell">
+            <div class="toggle">
+                <input type="checkbox" [(ngModel)]="followStem" (change)="holdHole()" /><span>Follow Stem</span>
+            </div>
+        </label>
        
     </div>
 </section>
@@ -123,7 +125,7 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Lower eye position"
                 [style.borderColor]="pal.ink(0).faint(5)" title="Arrow keys move the eye from either box">
-                <input type="number" class="basic-input" step="1" [attr.min]="sideMode === 'left' ? null : 0" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Lower eye X"
+                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Lower eye X"
                     [(ngModel)]="f.LEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Lower eye Y"
                     [(ngModel)]="f.LEye.y" [disabled]="followStem" (input)="recordEditAndRedraw()" />

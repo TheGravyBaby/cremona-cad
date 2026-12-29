@@ -1,4 +1,4 @@
-import { Arc, Circle, Pt, Pt3D, Rectangle, Vec3 } from '../../models/types';
+import { Arc, Circle, Pt, Pt3D, Rectangle, Side, Vec3 } from '../../models/types';
 import { SolveFailure } from '../../helpers/validators';
 import { OutlinePieces } from '../../helpers/math/vibeMath';
 import { ArchTakeoff } from '../../helpers/math/archMath';
@@ -180,6 +180,10 @@ export interface FlutingSolve {
   back: ChannelSolve | null;
   failures: FlutingFailure[];
 }
+
+// what of each f-hole has gone over the edge of the top; one list for both while they are mirrored
+export type FholePlacementKey = 'UEye' | 'stem' | 'LEye';
+export type FholePlacementSolve = Record<Side, SolveFailure<FholePlacementKey>[]>;
 
 export type FholeArcKey = 'U1' | 'U2' | 'U21' | 'U3' | 'L1' | 'L2' | 'L21' | 'L3' | 'S1' | 'S2' | 'S3' | 'S4';
 export type FholeFailure = SolveFailure<FholeArcKey>;

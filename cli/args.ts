@@ -20,7 +20,7 @@ const SHORT: Record<string, string> = { d: 'design', h: 'help', o: 'output', w: 
 const SWITCHES = new Set(['help', 'force', 'bar', 'post']);
 
 // flags that need a value
-const VALUED = new Set(['design', 'workspace', 'output', 'name', 'step', 'modes', 'with', 'side', 'x', 'y', 'turn']);
+const VALUED = new Set(['design', 'workspace', 'output', 'name', 'step', 'modes', 'with', 'side', 'x', 'y', 'turn', 'scale']);
 
 export function parseArgs(argv: string[]): Args {
   let positional: string[] = [];
