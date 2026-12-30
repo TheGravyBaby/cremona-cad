@@ -221,6 +221,10 @@ export function fholeOffBody(parts: string[]): string {
   return `F-hole Placement: the ${parts.join(' and the ')} ${parts.length > 1 ? 'have' : 'has'} gone over the edge of the instrument. Stradivari tried a lot of things, but never this. Bring ${parts.length > 1 ? 'them' : 'it'} back onto the top.`;
 }
 
+export function tipPastStem(section: string, eye: string): string {
+  return `${section}: the tip is past the edge of the stem. Shorten the wing, or move the ${eye} away from the stem.`;
+}
+
 export function eyeOverLip(eye: string): string {
   return `F-holes: the ${eye} sits over the cradle's lip. Make the lip narrower.`;
 }

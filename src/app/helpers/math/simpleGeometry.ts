@@ -12,6 +12,14 @@ export function clamp(v: number, min: number, max: number): number {
   return Math.min(Math.max(v, min), max);
 }
 
+export function roundToQuarter(v: number): number {
+  return Math.round(v * 4) / 4;
+}
+
+export function roundToHundredth(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
 // hermite ease from 0 at `lo` to 1 at `hi`, flat at both ends
 export function smoothstep(v: number, lo: number, hi: number): number {
   const k = clamp((v - lo) / (hi - lo), 0, 1);
@@ -327,6 +335,11 @@ export function shortestDistanceFromPtToLine(point: Pt, line: Line): number {
   return Math.abs(line.m * point.x - point.y + (line.y - line.m * line.x)) / Math.sqrt(line.m * line.m + 1);
 }
 
+// positive on the side lineNormal faces, negative on the other
+export function signedDistanceFromPtToLine(point: Pt, line: Line): number {
+  return dot(subVec(point, closestPointOnLine(point, line).point), lineNormal(line));
+}
+
 /** The closest point on `line` to `point`, with its distance — the unclamped twin of
  * closestPointOnSegment. */
 export function closestPointOnLine(point: Pt, line: Line): { dist: number; point: Pt } {
@@ -483,6 +496,11 @@ export function angleOnDrawnArc(arc: Arc, angle: number): boolean {
 export function signedArcSweep(arc: Arc): number {
   const d = normalizeRadians(arc.end - arc.start);
   return d > TURN.half ? d - TURN.full : d;
+}
+
+// half the turn of an Arc's drawn span, whichever way it runs
+export function calcHalfSweep(arc: Arc): number {
+  return Math.abs(signedArcSweep(arc)) / 2;
 }
 
 /** tangent direction at the end of an Arc's drawn span. */

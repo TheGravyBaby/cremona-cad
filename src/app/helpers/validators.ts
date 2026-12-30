@@ -50,6 +50,8 @@ export function safeRun(fn: () => void): void {
 export interface SolveFailure<K extends string = string> {
   message: string;
   unsolved: K[];
+  // the param to blame, as `fHoleContours.U3R`. Its box goes red
+  field?: string;
   circles: Circle[];
   segments: [Pt, Pt][];
   points?: Pt[];
@@ -80,6 +82,28 @@ export function buildBlankMiss<K extends string>(section: string, unsolved: K[],
   return buildMiss(fillEveryField(section), unsolved);
 }
 
+// thrown by a solver when a part can't be drawn. The circles and segments are what wouldn't meet
+export class DraftError extends Error {
+  constructor(message: string, readonly field: string, readonly circles: Circle[] = [], readonly segments: [Pt, Pt][] = []) {
+    super(message);
+  }
+}
+
+// what a solver's catch puts on its failures. Anything but a DraftError is a bug, so it is logged
+export function readFailure(e: unknown, part: string): SolveFailure {
+  if (e instanceof DraftError) return { message: e.message, unsolved: [part], field: e.field, circles: e.circles, segments: e.segments };
+  console.error(e);
+  return { message: cannotDraw(part), unsolved: [part], circles: [], segments: [] };
+}
+
+// a cleared box leaves a null in the params, which the math would read as 0
+export function needFields(section: string, path: string, fields: object): void {
+  for (let [name, value] of Object.entries(fields)) {
+    if (!Number.isFinite(value)) throw new DraftError(fillEveryField(section), `${path}.${name}`);
+  }
+}
+
+// two parts can fail for the same reason, which is only worth saying once
 export function reportFailures(failures: SolveFailure[], title: string): void {
-  if (failures.length) error(failures.map(f => f.message).join('\n'), title);
+  if (failures.length) error([...new Set(failures.map(f => f.message))].join('\n'), title);
 }

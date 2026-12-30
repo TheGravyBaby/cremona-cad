@@ -1,7 +1,7 @@
 import { Directive, EventEmitter, Input, OnInit, Output } from '@angular/core';
 import { showFieldHelp } from '../../../docs/field-help';
 import { nearestFraction } from '../../../helpers/nearestFraction';
-import { safeRun } from '../../../helpers/validators';
+import { safeRun, SolveFailure } from '../../../helpers/validators';
 import { readWorkingState, SIDE_KEY, writeWorkingState } from '../../../helpers/workingStorage';
 import { Side } from '../../../models/types';
 import { SideMode } from '../../../shared/side-picker';
@@ -25,6 +25,13 @@ export abstract class PanelComponentBase<HighlightKey = never, Ratios extends ob
   // held as a key rather than the arc or point: every solve builds new arcs
   highlightedPart: { key: HighlightKey; color: string } | null = null;
   ratios: Partial<Ratios> = {};
+
+  // what the last draw couldn't solve of the values on show
+  protected shownFailures: SolveFailure[] = [];
+
+  isFailed(field: string): boolean {
+    return this.shownFailures.some(f => f.field === field);
+  }
 
   protected abstract buildCanvasLayers(): RenderLayer[];
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addVec, angleOfVec, cross, cross3, dot, dot3, lerpVec3, lineDirection, lineFromPointAndAngle, lineFromPointAndSlope, lineFromTwoPoints, lineNormal,
-  offsetLineByDistance, perp, scaleVec, shortestDistanceFromPtToLine, solveSineSum, stepAlong, subVec, TURN, unitVec, unitVec3, vecAtAngle,
+  offsetLineByDistance, perp, scaleVec, shortestDistanceFromPtToLine, signedDistanceFromPtToLine, solveSineSum, stepAlong, subVec, TURN, unitVec, unitVec3, vecAtAngle,
   vecLength, vecLength3,
 } from './simpleGeometry';
 
@@ -92,6 +92,8 @@ describe('vectors', () => {
       const onLine = Number.isFinite(line.m) ? { x: 0, y: line.y } : { x: line.x, y: 0 };
       const moved = offsetLineByDistance(line, 2);
       expect(shortestDistanceFromPtToLine(stepAlong(onLine, normal, 2), moved)).toBeCloseTo(0, 9);
+      expect(signedDistanceFromPtToLine(stepAlong(onLine, normal, 2), line)).toBeCloseTo(2, 9);
+      expect(signedDistanceFromPtToLine(stepAlong(onLine, normal, -2), line)).toBeCloseTo(-2, 9);
     }
   });
 });

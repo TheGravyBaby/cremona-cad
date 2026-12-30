@@ -181,15 +181,18 @@ export interface FlutingSolve {
   failures: FlutingFailure[];
 }
 
-// what of each f-hole has gone over the edge of the top; one list for both while they are mirrored
-export type FholePlacementKey = 'UEye' | 'stem' | 'LEye';
-export type FholePlacementSolve = Record<Side, SolveFailure<FholePlacementKey>[]>;
+// the parts of each f-hole that have gone over the edge of the top; one list for both while they are mirrored
+export interface FholePartOffTop {
+  key: 'UEye' | 'stem' | 'LEye';
+  name: string;
+  at: Pt;
+}
+export type FholePlacementSolve = Record<Side, FholePartOffTop[]>;
 
 export type FholeArcKey = 'U1' | 'U2' | 'U21' | 'U3' | 'L1' | 'L2' | 'L21' | 'L3' | 'S1' | 'S2' | 'S3' | 'S4';
-export type FholeFailure = SolveFailure<FholeArcKey>;
 
-// one f-hole's arcs, drawn on the treble side whichever side it is for, the two tips its cuts place,
-// and its outline as one closed path; the bass hole's are flipped as they are drawn. An arc whose section failed is null, and so is the path
+// one f-hole's arcs, its two tips and its closed outline, on the treble side whichever hole it is.
+// What couldn't be drawn is null, and then so is the path
 export interface FholeContoursSolve {
   U1: Arc | null;
   U2: Arc | null;
@@ -206,7 +209,7 @@ export interface FholeContoursSolve {
   UTip: Pt | null;
   LTip: Pt | null;
   path: string | null;
-  failures: FholeFailure[];
+  failures: SolveFailure[];
 }
 
 export type Plate = 'top' | 'back';

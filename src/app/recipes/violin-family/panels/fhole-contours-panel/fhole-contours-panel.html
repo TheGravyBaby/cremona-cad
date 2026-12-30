@@ -8,12 +8,12 @@
         <label class="field-cell">
             <span class="field-title">U1 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.U1R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(1).faint(3)" (focus)="highlightPart('U1', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U1R')" [style.borderColor]="pal.ink(1).faint(3)" (focus)="highlightPart('U1', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">U1 End <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.U1End" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('U1', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U1End')" (focus)="highlightPart('U1', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">to Eye Span</span>
@@ -24,7 +24,7 @@
         <label class="field-cell">
             <span class="field-title">U2 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.U2R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(1)" (focus)="highlightPart('U2', pal.ink(1))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U2R')" [style.borderColor]="pal.ink(1)" (focus)="highlightPart('U2', pal.ink(1))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <div class="toggle">
@@ -41,12 +41,12 @@
         <label class="field-cell">
             <span class="field-title">U21 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.U21R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(1).faint(3)" (focus)="highlightPart('U21', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U21R')" [style.borderColor]="pal.ink(1).faint(3)" (focus)="highlightPart('U21', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">U2 Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="k.U2Sweep" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('U21', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U2Sweep')" (focus)="highlightPart('U21', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
         </label>
     </div>
     }
@@ -54,12 +54,12 @@
         <label class="field-cell">
             <span class="field-title">U3 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.U3R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(1).faint(-3)" (focus)="highlightPart('U3', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U3R')" [style.borderColor]="pal.ink(1).faint(-3)" (focus)="highlightPart('U3', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Wing Angle <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.U3Angle" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('U3', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.U3Angle')" (focus)="highlightPart('U3', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">to Eye Span</span>
@@ -70,17 +70,17 @@
         <label class="field-cell">
             <span class="field-title">Wing</span>
             <input type="number" class="basic-input" step="0.25" min="0" [(ngModel)]="k.UCut.length" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(3)" (focus)="highlightPart('UCut', pal.ink(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.UCut.length')" [style.borderColor]="pal.ink(3)" (focus)="highlightPart('UCut', pal.ink(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Slope <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.UCut.slope" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('UCut', pal.ink(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.UCut.slope')" (focus)="highlightPart('UCut', pal.ink(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Eye Angle <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.UCut.angleOnEye" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('UCut', pal.ink(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.UCut.angleOnEye')" (focus)="highlightPart('UCut', pal.ink(3))" (blur)="clearHighlight()" />
         </label>
     </div>
 </section>
@@ -91,7 +91,7 @@
         <label class="field-cell">
             <span class="field-title">Arc Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.stemArcR" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(2)" />
+                [attr.aria-invalid]="isFailed('fHoleContours.stemArcR')" [style.borderColor]="pal.ink(2)" />
         </label>
         <label class="field-cell"></label>
         <label class="field-cell">
@@ -107,12 +107,12 @@
         <label class="field-cell">
             <span class="field-title">L1 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.L1R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(0).faint(3)" (focus)="highlightPart('L1', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L1R')" [style.borderColor]="pal.ink(0).faint(3)" (focus)="highlightPart('L1', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">L1 End <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.L1End" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('L1', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L1End')" (focus)="highlightPart('L1', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">to Eye Span</span>
@@ -123,7 +123,7 @@
         <label class="field-cell">
             <span class="field-title">L2 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.L2R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(0)" (focus)="highlightPart('L2', pal.ink(0))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L2R')" [style.borderColor]="pal.ink(0)" (focus)="highlightPart('L2', pal.ink(0))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <div class="toggle">
@@ -140,12 +140,12 @@
         <label class="field-cell">
             <span class="field-title">L21 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.L21R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(0).faint(3)" (focus)="highlightPart('L21', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L21R')" [style.borderColor]="pal.ink(0).faint(3)" (focus)="highlightPart('L21', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">L2 Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="k.L2Sweep" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('L21', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L2Sweep')" (focus)="highlightPart('L21', pal.ink(0).faint(3))" (blur)="clearHighlight()" />
         </label>
     </div>
     }
@@ -153,12 +153,12 @@
         <label class="field-cell">
             <span class="field-title">L3 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.L3R" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(0).faint(-3)" (focus)="highlightPart('L3', pal.ink(0).faint(-3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L3R')" [style.borderColor]="pal.ink(0).faint(-3)" (focus)="highlightPart('L3', pal.ink(0).faint(-3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Wing Angle <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.L3Angle" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('L3', pal.ink(0).faint(-3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.L3Angle')" (focus)="highlightPart('L3', pal.ink(0).faint(-3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">to Eye Span</span>
@@ -169,17 +169,17 @@
         <label class="field-cell">
             <span class="field-title">Wing</span>
             <input type="number" class="basic-input" step="0.25" min="0" [(ngModel)]="k.LCut.length" (input)="recordEditAndRedraw()"
-                [style.borderColor]="pal.ink(3)" (focus)="highlightPart('LCut', pal.ink(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.LCut.length')" [style.borderColor]="pal.ink(3)" (focus)="highlightPart('LCut', pal.ink(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Slope <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.LCut.slope" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('LCut', pal.ink(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.LCut.slope')" (focus)="highlightPart('LCut', pal.ink(3))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Eye Angle <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" [(ngModel)]="k.LCut.angleOnEye" (input)="recordEditAndRedraw()"
-                (focus)="highlightPart('LCut', pal.ink(3))" (blur)="clearHighlight()" />
+                [attr.aria-invalid]="isFailed('fHoleContours.LCut.angleOnEye')" (focus)="highlightPart('LCut', pal.ink(3))" (blur)="clearHighlight()" />
         </label>
     </div>
 </section>

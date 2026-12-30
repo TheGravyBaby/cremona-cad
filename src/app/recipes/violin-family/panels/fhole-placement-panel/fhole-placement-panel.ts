@@ -3,13 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
   angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist,
-  lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, rotatePointAbout, TURN,
+  lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, rotatePointAbout, roundToHundredth, roundToQuarter, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromPolyline, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { distPointToPolyline, isInsideCrossings, polylineCrossingsAtY } from '../../../../helpers/math/vibeMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
 import {
-  renderArcFromArcFancy, renderCircle, renderDashedLine, renderPath, renderRect, renderSegment, renderSideSolveFailures, renderSmallCrosshair,
+  renderArcFromArcFancy, renderCircle, renderCrosshair, renderDashedLine, renderPath, renderRect, renderSegment, renderSideSolveFailures, renderSmallCrosshair,
 } from '../../../../helpers/renderFuncs';
 import { Arc, Circle, Pt, Rectangle, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
@@ -19,30 +19,20 @@ import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { FholeContourParams, FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey } from '../../violin-family-types';
 import { isMirrored, leftSide, setMirrored, wrapBearing } from '../../violin-family-sides';
 import { SidedPanelBase } from '../panel-component-base';
-import { FholeContoursSolve, FholePlacementKey, FholePlacementSolve, PlateContourSolve } from '../../violin-family-solves';
+import { FholeContoursSolve, FholePartOffTop, FholePlacementSolve, PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
 import { renderBoutBounds } from '../main-bouts-panel/main-bouts-panel';
 import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { buildMiss, reportFailures, SolveFailure } from '../../../../helpers/validators';
+import { reportFailures } from '../../../../helpers/validators';
+import { warn } from '../../../../shared/message-emitter';
 import { fholeOffBody } from '../../../../docs/messages';
 import { renderFlutingInnerEdge, solvedFluting } from '../fluting-panel/fluting-panel';
 import { renderFholes, reportFholeFailures, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { IconDirective } from '../../../../icons/icon.directive';
 
-// Where the two f-holes sit on the top plate: the eyes first, everything else hung off them. The
-// stage is all typed values, so there is nothing to solve here beyond the box the eyes and rises
-// carve out and whether the hole is still on the plate; the contours panel bends the outline between them. Panel and renders, then ratios.
-
-// to the quarter millimetre, as the eyes are measured and the cuts' field steps
-export function roundToQuarter(v: number): number {
-  return Math.round(v * 4) / 4;
-}
-
-// to a hundredth, as the fields show them
-function roundToHundredth(v: number): number {
-  return Math.round(v * 100) / 100;
-}
+// Where the f-holes sit on the top plate: the eyes, how far the hole rises past each, and the stem
+// between them. The contours panel draws the curves that join them up.
 
 @Component({
   selector: 'app-vf-f-hole-placement-panel',
@@ -55,9 +45,8 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly stage = 'fHoles';
 
-  // eyes, rises and stem placed from the corners and the waist alone, once the plate has solved,
-  // by the fractions in FHOLE_SEED_RATIOS: the lower eye in from the lower corner, the upper eye
-  // where two guide circles meet, and the stem seated in the frame the eyes and rises carve out
+  // the lower eye sits in from the lower corner, the upper eye where two guide circles cross, and the
+  // stem in the box the two of them make
   static seed(p: ViolinFamilyParams): void {
     if (p.fHoles || !p.corners || !p.plateContour) return;
     let waist = calcWaist(p);
@@ -88,15 +77,14 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     p.fHoles = f;
   }
 
-  // what the last draw read off the placement; the template's readouts read these
+  // the panel's readouts
   boundsHtoW = '–';
   eyeDistance = 0;
   eyeAngle = 0;
   notchStop = 0;
 
-  // while on, the eyes are shown but not typed, and the whole hole goes where the stem does and grows
-  // as it widens. It is always moved from the hole as it stood when the following began, so a
-  // half-typed angle or width and the rounding leave nothing behind
+  // while on, the whole hole moves, turns and grows with its stem. It always starts from the hole as it
+  // stood when this was turned on, so a half-typed number leaves nothing behind
   followStem = false;
   private heldHole: Pick<ViolinFamilyParams, 'fHoles' | 'fHoleContours' | 'left'> | null = null;
 
@@ -130,25 +118,28 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     this.recordEditAndRedraw();
   }
 
-  // the lower eye against the width is a small fraction (1/50), where the usual search collapses to 0
+  // LEyetoW is about 1/50, which nearestFraction would round to 0
   override formatRatio(key: keyof FholeRatios): string {
     let value = this.ratios[key];
     if (!Number.isFinite(value)) return '–';
     return key === 'LEyetoW' ? nearestSmallFraction(value!) : nearestFraction(value!);
   }
 
-  // the contours as the last draw solved them on this placement, null until they are drafted, and one
-  // solve for both sides while they are mirrored
+  // the contours as the last draw solved them, null until they are drafted
   s: Record<Side, FholeContoursSolve> | null = null;
 
   placement: FholePlacementSolve | null = null;
 
   // moving an eye or the stem can also break the contours drafted on them
   reportSolveFailures(): void {
-    let { right = [], left = [] } = this.placement ?? {};
-    reportFailures([...solvedPlateContour(this.params)?.failures ?? [], ...right], 'F-hole placement');
-    if (left !== right) reportFailures(left, 'F-hole placement, Left');
+    reportFailures(solvedPlateContour(this.params)?.failures ?? [], 'Plate Contour');
     if (this.s) reportFholeFailures(this.s);
+
+    // a hole hanging off the top still draws, so it is only a warning
+    if (!this.placement) return;
+    let { right, left } = this.placement;
+    if (right.length) warn(fholeOffBody(right.map(part => part.name)), 'F-hole Placement');
+    if (left !== right && left.length) warn(fholeOffBody(left.map(part => part.name)), 'F-hole Placement, Left');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -156,6 +147,7 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     let left = leftSide(p);
     let right = solveFholeContours(p);
     this.s = right && { right, left: left === p ? right : solveFholeContours(left)! };
+    this.shownFailures = this.s?.[this.sideMode === 'left' ? 'left' : 'right'].failures ?? [];
     this.placement = solveFholePlacement(p);
     let shown = this.sideParams;
     let f = shown.fHoles!;
@@ -163,7 +155,7 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     this.boundsHtoW = bounds.width ? nearestFraction(bounds.height! / bounds.width) : '–';
     this.eyeDistance = Math.round(dist(f.UEye, f.LEye) * 100) / 100;
     this.eyeAngle = Math.round(angleFromCenter(this.sideFields.LEye, this.sideFields.UEye) / TURN.degree * 10) / 10;
-    // the top edge down to the inner notch, the stop as the trade reads it off a finished top
+    // the stop, read as the trade does from the top edge down to the inner notch
     this.notchStop = Math.round((p.body.height - calcStemEdgePoints(f.stem).inner.y) * 100) / 100;
     this.ratios = calcFholePlacementRatios(shown);
     let rib = solvedRibArcs(p);
@@ -177,16 +169,14 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
       if (this.flags.showFholeBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
       // the outer notch is struck from the lower wing's tip, so it waits on the contours
       layers.push(renderFholePlacement(q.fHoles!, this.s?.[side].LTip ?? null, side, this.pal, this.isEditing(side)));
-      if (this.placement) layers.push(renderSideSolveFailures(this.placement[side], side, this.pal.alert));
+      for (let part of this.placement?.[side] ?? []) layers.push(renderCrosshair(ptOnSide(part.at, side), this.pal.alert, 4));
       if (this.s) layers.push(renderSideSolveFailures(this.s[side].failures, side, this.pal.alert));
     }
     return layers;
   }
 }
 
-// each hole's eyes and stem against the edge of the top, null until both are there to compare. An eye
-// has to clear the edge whole, the stem by both its edges at the centre; a field still blank is
-// left for the contours to report
+// which parts of each hole have gone over the edge of the top. Null until there is a top to compare
 export function solveFholePlacement(p: ViolinFamilyParams): FholePlacementSolve | null {
   let top = p.fHoles && solvedPlateContour(p)?.top;
   if (!top) return null;
@@ -196,19 +186,20 @@ export function solveFholePlacement(p: ViolinFamilyParams): FholePlacementSolve 
   return { right, left: left === p ? right : findPartsOffTop(left.fHoles!, edge) };
 }
 
-function findPartsOffTop(f: FholePlacementParams, edge: Pt[]): SolveFailure<FholePlacementKey>[] {
+// an eye has to clear the edge whole. A cleared box is left for the contours to report
+function findPartsOffTop(f: FholePlacementParams, edge: Pt[]): FholePartOffTop[] {
   let isOff = (pt: Pt, clear: number) => [pt.x, pt.y, clear].every(Number.isFinite)
     && (!isInsideCrossings(pt.x, polylineCrossingsAtY(edge, pt.y)) || distPointToPolyline(pt, edge) < clear);
   let { inner, outer } = calcStemEdgePoints(f.stem);
-  let off: { key: FholePlacementKey; name: string; at: Pt }[] = [];
+  let off: FholePartOffTop[] = [];
   if (isOff(f.UEye, f.UEye.r)) off.push({ key: 'UEye', name: 'upper eye', at: f.UEye });
   if (isOff(inner, 0) || isOff(outer, 0)) off.push({ key: 'stem', name: 'stem', at: f.stem.center });
   if (isOff(f.LEye, f.LEye.r)) off.push({ key: 'LEye', name: 'lower eye', at: f.LEye });
-  return off.length ? [buildMiss(fholeOffBody(off.map(o => o.name)), off.map(o => o.key), off.map(o => o.at))] : [];
+  return off;
 }
 
-// how far a hole is moved: millimetres across and up the page, and degrees counterclockwise about
-// the stem's centre. `scale` sizes it about the same point, 1 where it is left out
+// millimetres across and up the page, degrees counterclockwise about the stem's centre, and a size
+// about the same point
 export interface FholeMove {
   x: number;
   y: number;
@@ -216,10 +207,8 @@ export interface FholeMove {
   scale?: number;
 }
 
-// moves a whole hole, its proportions untouched: the eyes and stem go, the contours' bearings turn
-// with them, and every length takes the scale. `mirror` moves the right as `by` reads and the left as
-// its reflection. A side moved by itself is split from the other first, and the side left behind
-// stays as it was drawn
+// moves a whole hole and keeps its proportions. `mirror` moves the left as the right's reflection, and
+// moving one side alone splits the two first
 export function moveFhole(p: ViolinFamilyParams, side: SideMode, by: FholeMove): void {
   if (!p.fHoles) return;
   if (side !== 'mirror' && isMirrored(p)) {
@@ -276,8 +265,8 @@ function scaleLengths<K extends string>(part: Record<K, number>, keys: K[], scal
   }
 }
 
-// the stem's edges where the perpendicular through its centre meets them: the width is measured
-// square across the stem, as calipers read it, and the notches are set from these points
+// the middle of each of the stem's edges, straight across from its centre. The width is measured square
+// across the stem, as calipers read it
 export const calcStemEdgePoints = (stem: FholeStemParams): { inner: Pt; outer: Pt } => {
   const angle = stem.angle * TURN.degree;
   const across = { x: Math.sin(angle) * stem.width / 2, y: -Math.cos(angle) * stem.width / 2 };
@@ -290,10 +279,8 @@ export const calcStemEdgePoints = (stem: FholeStemParams): { inner: Pt; outer: P
 // how far off upright the stem leans, in radians
 export const calcStemLean = (stem: FholeStemParams): number => stem.angle * TURN.degree - TURN.quarter;
 
-// the box each eye's radius and rise carve out, square to the stem: top-left from the upper eye,
-// bottom-right from the lower one. Held as it stands with the hole turned upright about the stem's
-// centre; ptFromUpright leans it back. Shared with the H to W readout so the ratio always matches
-// what's drawn
+// the box around the hole, from the top of the upper eye's rise to the bottom of the lower's. It is held
+// as it stands with the stem turned upright; ptFromUpright leans it back
 export const calcFholeBounds = (f: FholePlacementParams): Rectangle => {
   const lean = calcStemLean(f.stem);
   const upper = rotatePointAbout(f.UEye, f.stem.center, -lean);
@@ -304,14 +291,10 @@ export const calcFholeBounds = (f: FholePlacementParams): Rectangle => {
   );
 };
 
-// a point of the upright hole where it is drawn: leaned with the stem, on its own side
 const ptFromUpright = (stem: FholeStemParams, x: number, y: number, side: Side): Pt =>
   ptOnSide(rotatePointAbout(new Pt(x, y), stem.center, calcStemLean(stem)), side);
 
-// the top plate as the holes are placed on it: its outline grey, the rib outline a guide inside it
-// in the purfling's place, the channel's inner edge when asked for, and the holes cut to their
-// contours as placed, where those have been drafted. With `purfling` the purfling lines instead
-// of the rib outline, as the contours panel shows them
+// the top plate in grey under the holes, with either its purfling or its ribs
 export const renderFholePlate = (p: ViolinFamilyParams, pc: PlateContourSolve | null, pal: PanelPalette, rib: RibArcs | null, purfling: boolean) => (g: any, ui: any): void => {
   if (pc?.top) renderPath(pc.top, pal.neutral, STROKE_WEIGHT.trace)(g, ui);
   if (purfling) {
@@ -324,15 +307,12 @@ export const renderFholePlate = (p: ViolinFamilyParams, pc: PlateContourSolve | 
   renderFholes(p, pal)(g, ui);
 };
 
-// the channel's inner edge on the top plate, faint, for either f-hole panel's toggle; nothing
-// until the fluting has been drafted
 export const renderFlutingEdgeGuide = (p: ViolinFamilyParams) => (g: any, ui: any): void => {
   let f = p.fluting ? solvedFluting(p) : null;
   if (f) renderFlutingInnerEdge(f)(g, ui);
 };
 
-// the derived box and the stem edges across it: construction, not shape, so they sit behind
-// showFholeBounds. Anything the user can edit is drawn by the contour pass
+// the box around the hole and the stem's edges run through it
 export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
   const stem = f.stem;
   const { Pt1: { x: left, y: top }, Pt2: { x: right, y: bottom } } = calcFholeBounds(f);
@@ -344,7 +324,7 @@ export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: Pane
   const corners = [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => ptFromUpright(stem, x, y, side));
   renderPath(pathFromPolyline(corners, true), pal.neutral, STROKE_WEIGHT.guide, 1, DASH.hidden)(g, ui);
 
-  // a tick across the middle of each side, to read the box's halves against the hole
+  // a tick at the middle of each side
   const midX = (left + right) / 2, midY = (top + bottom) / 2;
   for (const y of [top, bottom]) {
     renderSegment(ptFromUpright(stem, midX, y - BOUNDS_TICK_HALF_LENGTH, side), ptFromUpright(stem, midX, y + BOUNDS_TICK_HALF_LENGTH, side), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
@@ -356,9 +336,7 @@ export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: Pane
 
 const BOUNDS_TICK_HALF_LENGTH = 1.5;
 
-// what the panel always draws of a side's hole: each eye's rise, square to the stem at its bound
-// with a drop to it from the eye, the stem's edges about its centre, the eyes, and the notches while they're on. Grey
-// on the side the panel isn't editing
+// one side's eyes, rises, stem and notches, grey on the side that isn't being edited
 const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, side: Side, pal: PanelPalette, editing: boolean) => (g: any, ui: any): void => {
   const stem = f.stem, c = stem.center;
   const { Pt1: { x: left, y: top }, Pt2: { x: right, y: bottom } } = calcFholeBounds(f);
@@ -388,7 +366,7 @@ const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, side
   if (f.notches) renderFholeNotches(f, lowerTip, side, stemInk)(g, ui);
 };
 
-// values determine the size of the notch
+// as fractions of the stem's width
 const NOTCH_TO_STEM = { depth: 0.14, mouth: 0.4 };
 
 export interface FholeNotch {
@@ -406,10 +384,8 @@ function calcNotchAtMark(mark: Pt, side: -1 | 1, along: { x: number; y: number }
   };
 }
 
-// the treble hole's two notches, the inner edge's apex toward the centreline and the outer's away.
-// The inner is cut square across the stem from its centre, so the pair turns with the hole.
-// The outer waits on the lower wing's tip: null without one, or when the arc from it can't reach
-// the outer edge
+// the inner notch is cut square across from the stem's centre. The outer is struck by an arc about the
+// lower wing's tip through the inner one, so there is none until the wing is drawn
 export const calcFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null): { inner: FholeNotch; outer: FholeNotch | null } => {
   const stem = f.stem;
   const angle = stem.angle * TURN.degree;
@@ -435,9 +411,7 @@ export const renderFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null,
   }
 };
 
-// the construction the seed placed the eyes by, laid over the plate: the lower corner's line and
-// the lower eye's drop, the eye's reach to the rib outline, and the two guide circles that cross
-// at the upper eye
+// the construction the seed placed the eyes by
 export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArcs, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
   let f = p.fHoles!;
   let k = p.corners!;
@@ -455,8 +429,7 @@ export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArc
       break;
     }
   }
-  // the red guide circle: the shortest distance from the eye to the inner edge, not a tangent
-  // construction — the nearest point across every inner arc, sized to just touch the eye
+  // the guide circle spans the shortest gap from the eye to the inner edge
   let nearestEdgePt: Pt | undefined;
   let nearestEdgeDist = Infinity;
   for (const arc of arcs) {
@@ -483,7 +456,6 @@ export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArc
   if (waistMidPt) {
     let distToUpperEyeFromTangent = dist(f.UEye, waistMidPt);
     let upperEyeGuide = new Arc(waistMidPt.x, waistMidPt.y, distToUpperEyeFromTangent, 150 * TURN.degree, 210 * TURN.degree);
-    // draw a fancy arc that spans 135 - 225 degrees
     renderArcFromArcFancy(arcOnSide(upperEyeGuide, side), pal.neutral.faint(3))(g, ui);
   }
 
@@ -511,14 +483,13 @@ export const renderBeardBoxes = (p: ViolinFamilyParams, pal: PanelPalette) => (g
   // for (let arc of [half, flipArcAboutY(half)]) renderArcFromArcFancy(arc, pal.ink(1))(g, ui);
 };
 
-// where the waist meets the centre bout's own arc: the point the upper eye's guides are struck from
+// the narrowest point of the centre bout, where the upper eye's guides are struck from
 export function calcWaist(p: ViolinFamilyParams): Pt | null {
   let C0 = solveCorners(p)?.C0;
   return C0 ? new Pt(C0.x - C0.r, C0.y) : null;
 }
 
-// the placement read back as the fractions it was seeded by; the guide ratios only once the
-// corners and the waist are there to measure against
+// the placement read back as the fractions that seed it
 export function calcFholePlacementRatios(p: ViolinFamilyParams): Partial<FholeRatios> {
   let f = p.fHoles;
   if (!f) return {};

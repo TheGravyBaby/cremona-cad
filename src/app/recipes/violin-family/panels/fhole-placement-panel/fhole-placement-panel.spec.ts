@@ -286,6 +286,10 @@ describe('contours broken by the placement', () => {
     panel.drawCanvas();
     expect(panel.s!.right.failures.length).toBeGreaterThan(0);
     expect(panel.s!.left.failures).toEqual([]);
+    // the box is flagged only while its own side is on show
+    expect(panel.isFailed('fHoles.URise')).toBe(true);
+    panel.pickSide('left');
+    expect(panel.isFailed('fHoles.URise')).toBe(false);
     delete p.fHoleContours;
     panel.drawCanvas();
     expect(panel.s).toBe(null);
@@ -295,7 +299,7 @@ describe('contours broken by the placement', () => {
 describe('a hole against the edge of the top', () => {
   const off = (p: ViolinFamilyParams) => {
     const { right, left } = solveFholePlacement(p)!;
-    return { right: right.flatMap(f => f.unsolved), left: left.flatMap(f => f.unsolved) };
+    return { right: right.map(part => part.key), left: left.map(part => part.key) };
   };
 
   it('has nothing to say of one that is on it, before the contours are drafted or after', () => {

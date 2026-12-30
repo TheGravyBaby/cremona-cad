@@ -113,7 +113,7 @@ function risesAlongStem(f: FholePlacementParams, k: FholeContourParams): { URise
 // how far one end reaches past its eye along the stem, from the shoulder and arms its level rise
 // drew. A rise that drew nothing is kept as typed
 function riseAlongStem(eye: Circle, rise: number, stemAngle: number, up: 1 | -1, r: number, end: number, armR: number, split: { r: number; after: number } | null): number {
-  let shoulder = solveShoulder(eye, r, end * TURN.degree, armR, split, rise, 0, up, up);
+  let shoulder = solveShoulder(eye, rise, up * TURN.quarter, r, end * TURN.degree, armR, split);
   if (!shoulder) return rise;
   let arm = inscribeCircleWithinCircle(shoulder, armR, shoulder.end);
   let chain: Arc[] = [shoulder, { ...arm, start: shoulder.end, end: shoulder.end - (split?.after ?? TURN.half) }];

@@ -14,6 +14,7 @@ import { solvedFluting } from '../src/app/recipes/violin-family/panels/fluting-p
 import { solveLongArching } from '../src/app/recipes/violin-family/panels/long-arching-panel/long-arching-panel';
 import { solvedCrossArching } from '../src/app/recipes/violin-family/panels/cross-arching-panel/cross-arching-panel';
 import { onLeft } from './messages';
+import { fholeOffBody } from '../src/app/docs/messages';
 import { leftSide } from '../src/app/recipes/violin-family/violin-family-sides';
 import { defineFholePaths, solveFholeContours } from '../src/app/recipes/violin-family/panels/fhole-contours-panel/fhole-contours-panel';
 import { solveFholePlacement } from '../src/app/recipes/violin-family/panels/fhole-placement-panel/fhole-placement-panel';
@@ -62,8 +63,10 @@ export const STAGES: [stage: string, key: ParamGroup, solve: (p: ViolinFamilyPar
 function solveBothPlacements(p: ViolinFamilyParams): StageSolve {
   let s = solveFholePlacement(p);
   if (!s) return null;
-  let own = s.left === s.right ? [] : s.left.map(f => ({ ...f, message: onLeft(f.message) }));
-  return { failures: [...s.right, ...own] };
+  let failures = [];
+  if (s.right.length) failures.push({ message: fholeOffBody(s.right.map(part => part.name)), unsolved: s.right.map(part => part.key) });
+  if (s.left !== s.right && s.left.length) failures.push({ message: onLeft(fholeOffBody(s.left.map(part => part.name))), unsolved: s.left.map(part => part.key) });
+  return { failures };
 }
 
 function solveBothFholes(p: ViolinFamilyParams): StageSolve {

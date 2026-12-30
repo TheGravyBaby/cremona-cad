@@ -11,7 +11,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { FholeContoursSolve } from '../../violin-family-solves';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, FHOLE_SEED_RATIOS } from '../../violin-family-seed';
-import { tooLarge, tooSmall } from '../../../../docs/messages';
+import { fillEveryField, needsAboveZero, tooLarge } from '../../../../docs/messages';
 
 // The property tests say what the drawing is: every joint is tangent-continuous, the shoulder
 // touches its own eye and its bound, and the tip is where the cut says it is. Those hold for any
@@ -363,7 +363,7 @@ describe('f-hole contour failures', () => {
 
     expect(s.failures).toHaveLength(1);
     expect(s.failures[0].message).toBe(tooLarge('F-hole Placement', 'upper rise'));
-    expect(s.failures[0].unsolved).toEqual(['U1', 'U2', 'U21', 'S2']);
+    expect(s.failures[0].field).toBe('fHoles.URise');
     expect(s.U1).toBeNull();
     expect(s.path).toBeNull();
     expect(dist(s.L2!, plain.L2!)).toBeCloseTo(0, 9);
@@ -375,9 +375,31 @@ describe('f-hole contour failures', () => {
     p.fHoleContours!.U2R *= 2;
     const s = solveFholeContours(p)!;
     expect(s.failures).toHaveLength(1);
-    expect(s.failures[0].message).toBe(tooLarge('Upper arm', 'U2 radius'));
-    expect(s.failures[0].unsolved).toEqual(['U2', 'S2']);
+    expect(s.failures[0].field).toBe('fHoleContours.U2R');
     expect(s.failures[0].circles[0].r).toBe(p.fHoleContours!.U2R);
+    // the shoulder still stands, but not an arm that never reached the stem
+    expect(s.U1).not.toBeNull();
+    expect(s.U2).toBeNull();
+  });
+
+  // the limit is read out of the message, since that is all the maker is given
+  it.each(['U2R', 'U3R', 'L2R', 'L3R'] as const)('states the largest %s that fits', key => {
+    const p = seeded();
+    p.fHoleContours![key] *= 3;
+    const failure = solveFholeContours(p)!.failures.find(f => f.field === `fHoleContours.${key}`)!;
+    const limit = Number(/under ([\d.]+)/.exec(failure.message)![1]);
+    const failsAt = (r: number) => {
+      p.fHoleContours![key] = r;
+      return solveFholeContours(p)!.failures.some(f => f.field === failure.field);
+    };
+    expect(failsAt(limit - 0.1)).toBe(false);
+    expect(failsAt(limit + 0.1)).toBe(true);
+  });
+
+  it('blames the wing, not its radius, when the tip has gone past the stem', () => {
+    const p = seeded();
+    p.fHoleContours!.UCut.length *= 4;
+    expect(solveFholeContours(p)!.failures.map(f => f.field)).toEqual(['fHoleContours.UCut.length']);
   });
 
   it('says the stem arc cannot bridge when it is too small', () => {
@@ -385,16 +407,50 @@ describe('f-hole contour failures', () => {
     // the lower wing is the flattest arc, so it is the first to need a bigger stem arc than it has
     p.fHoleContours!.stemArcR = 18;
     const s = solveFholeContours(p)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['L3', 'S4']]);
-    expect(s.failures[0].message).toBe(tooSmall('Lower wing', 'stem arc radius'));
+    expect(s.failures.map(f => f.unsolved)).toEqual([['Lower wing']]);
+    expect(s.failures[0].field).toBe('fHoleContours.stemArcR');
   });
 
   it('fails only the section whose field is cleared, and draws no NaN', () => {
     const p = seeded();
     (p.fHoleContours!.LCut as any).slope = null;
     const s = solveFholeContours(p)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['L3', 'S4']]);
+    expect(s.failures.map(f => f.field)).toEqual(['fHoleContours.LCut.slope']);
     expect(s.LTip).toBeNull();
     for (const key of ['U1', 'U2', 'U3', 'L1', 'L2', 'S1', 'S2', 'S3'] as const) expect(s[key]).not.toBeNull();
+  });
+
+  it('names a cleared eye or stem box rather than reading it as 0', () => {
+    for (const [part, key] of [['UEye', 'x'], ['UEye', 'r'], ['LEye', 'y'], ['stem', 'width'], ['stem', 'angle']] as const) {
+      const p = seeded();
+      (p.fHoles![part] as any)[key] = null;
+      const s = solveFholeContours(p)!;
+      expect(new Set(s.failures.map(f => f.field)), `${part}.${key}`).toEqual(new Set([`fHoles.${part}.${key}`]));
+      expect(s.failures[0].message).toBe(fillEveryField('F-hole Placement'));
+    }
+  });
+
+  it('blames the shoulder, not the rise, when it is smaller than its own eye', () => {
+    const p = seeded();
+    p.fHoleContours!.U1R = p.fHoles!.UEye.r / 2;
+    p.fHoleContours!.L1R = p.fHoles!.LEye.r;
+    expect(solveFholeContours(p)!.failures.map(f => f.field)).toEqual(['fHoleContours.U1R', 'fHoleContours.L1R']);
+  });
+
+  // the shoulder then leaves the eye right at the top, where rounding could put it just past
+  it('takes a rise of 0 however the stem leans', () => {
+    const p = seeded();
+    p.fHoles!.URise = 0;
+    for (let angle = 80; angle <= 100; angle++) {
+      p.fHoles!.stem.angle = angle;
+      p.fHoleContours!.U1End = angle - 30;
+      expect(solveFholeContours(p)!.failures.map(f => f.field), `stem at ${angle}`).not.toContain('fHoles.URise');
+    }
+  });
+
+  it('refuses a wing of no length, which the outline can\'t be closed around', () => {
+    const p = seeded();
+    p.fHoleContours!.UCut.length = 0;
+    expect(solveFholeContours(p)!.failures.map(f => f.message)).toEqual([needsAboveZero('Upper wing', 'wing')]);
   });
 });

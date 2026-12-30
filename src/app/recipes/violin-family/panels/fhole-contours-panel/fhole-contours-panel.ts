@@ -2,8 +2,8 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections, inscribeCircleWithinCircle, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
 import {
-  angleFromCenter, arcOnSide, circleOnSide, dist, lineCircleIntersectionWithTolerance, lineFromPointAndAngle, stepAlong,
-  normalizeRadians, placeCircleOnPointAtAngle, pointOnCircle, ptOnSide, signedArcSweep, signedRadianDelta, solveSineSum, lineNormal, TURN, vecAtAngle,
+  angleFromCenter, arcOnSide, calcHalfSweep, circleOnSide, closestPointOnLine, dist, lineCircleIntersectionWithTolerance, lineDirection, lineFromPointAndAngle, lineNormal,
+  normalizeRadians, placeCircleOnPointAtAngle, pointOnCircle, ptOnSide, roundToHundredth, roundToQuarter, signedDistanceFromPtToLine, signedRadianDelta, stepAlong, TURN, vecAtAngle,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromArc, pathFromArcLongWay, pathFromLine, pathFromPolyline, transformPath } from '../../../../helpers/math/pathMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
@@ -11,33 +11,30 @@ import {
   AngleMarkSize, renderAngle, renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderPath, renderPointHalo, renderSegment,
   renderSideSolveFailures,
 } from '../../../../helpers/renderFuncs';
-import { buildBlankMiss, reportFailures, solveSection } from '../../../../helpers/validators';
-import { tooLarge, tooSmall } from '../../../../docs/messages';
-import { Arc, Circle, Line, Pt, Side } from '../../../../models/types';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
+import { needsAboveZero, tipPastStem, tooLarge, tooSmall } from '../../../../docs/messages';
+import { Arc, arcFromCircle, Circle, Line, Pt, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { SidePicker } from '../../../../shared/side-picker';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
-import { FholeContourParams, FholeCutParams, FholePlacementParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
+import { FholeContourParams, FholeCutParams, FholePlacementParams, FholeStemParams, RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
 import { isMirrored, leftSide, setMirrored } from '../../violin-family-sides';
 import { SidedPanelBase } from '../panel-component-base';
 import { solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { FholeArcKey, FholeContoursSolve, FholeFailure } from '../../violin-family-solves';
+import { FholeArcKey, FholeContoursSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
-import { FholeNotch, calcFholeNotches, renderFholeBounds, roundToQuarter, renderFholeNotches, renderFholePlate, renderFlutingEdgeGuide, calcStemEdgePoints, calcStemLean } from '../fhole-placement-panel/fhole-placement-panel';
+import { FholeNotch, calcFholeNotches, renderFholeBounds, renderFholeNotches, renderFholePlate, renderFlutingEdgeGuide, calcStemEdgePoints } from '../fhole-placement-panel/fhole-placement-panel';
 
-// The f-hole contours: what bends between the eyes and the stem. From each eye a shoulder (U1/L1)
-// springs tangent and turns up to the hole's bound, an arm (U2/L2, or a compound pair) carries on
-// round, and a stem arc (S2/S3) lands it on the stem's edge; from each eye's cut a wing (U3/L3)
-// reaches the tip and another stem arc (S1/S4) lands that on the other edge. Eyes and stem are the
-// placement panel's; this one only bends what runs between. Panel and render, then solve.
+// The f-hole's curves, drawn between the eyes and the stem the placement panel sets:
+//   U1, L1  the shoulders, from each eye round to the end of the hole
+//   U2, L2  the arms, from the shoulders toward the stem (U21 and L21 when an arm is split in two)
+//   U3, L3  the wings, back from each tip toward the stem
+//   S1–S4   the four arcs that round the arms and wings onto the stem
 
-// UCut/LCut take a point halo; the rest take an arc halo
 export type FholeHighlightKey = FholeArcKey | 'UCut' | 'LCut';
 
-function calcHalfSweep(arm: Arc | null): number {
-  return arm ? Math.round(Math.abs(signedArcSweep(arm)) / 2 / TURN.degree * 100) / 100 : 0;
-}
+const FHOLE_ANGLE_MARK: AngleMarkSize = { strokeWidth: 1, arrowLen: 1, arrowHalfWidth: 0.35, overshoot: 0.5, textGap: 1.5, fontSize: 2 };
 
 @Component({
   selector: 'app-vf-f-hole-contours-panel',
@@ -50,9 +47,7 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly stage = 'fHoleContours';
 
-  // the Stradivari-pattern hole in FHOLE_SEED_RATIOS: every radius a fraction of the eye span,
-  // each cut a fraction of its eye, and the takeoff angles as drawn. A compound arm is seeded split halfway along the sweep the plain arm draws, so turning
-  // it on changes nothing until a radius does
+  // a split arm is seeded halfway along the plain one with the same radius, so turning it on moves nothing
   static seed(p: ViolinFamilyParams): void {
     if (p.fHoleContours || !p.fHoles) return;
     let f = p.fHoles;
@@ -80,14 +75,13 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
       stemArcR: Math.round(span * r.StoEyeSpan),
     };
     let s = solveFholeContours(p)!;
-    p.fHoleContours.U2Sweep = calcHalfSweep(s.U2);
-    p.fHoleContours.L2Sweep = calcHalfSweep(s.L2);
-    // sides split before the contours were drafted: the left takes its own now
+    if (s.U2) p.fHoleContours.U2Sweep = roundToHundredth(calcHalfSweep(s.U2) / TURN.degree);
+    if (s.L2) p.fHoleContours.L2Sweep = roundToHundredth(calcHalfSweep(s.L2) / TURN.degree);
+    // sides already split on the placement panel: the left takes its own contours now
     if (!isMirrored(p)) setMirrored(p, false);
   }
 
-  // what the last draw solved, one solve for both sides while nothing is split; reportSolveFailures()
-  // reads it rather than solving again
+  // what the last draw solved, one solve for both sides while they are mirrored
   s!: Record<Side, FholeContoursSolve>;
 
   reportSolveFailures(): void {
@@ -98,14 +92,13 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
     let p = this.params;
     let left = leftSide(p);
     let right = solveFholeContours(p)!;
+    let shown: Side = this.sideMode === 'left' ? 'left' : 'right';
     this.s = { right, left: left === p ? right : solveFholeContours(left)! };
+    this.shownFailures = this.s[shown].failures;
     this.ratios = calcFholeContoursRatios(this.sideParams);
     let layers: RenderLayer[] = [renderFholePlate(p, solvedPlateContour(p), this.pal, null, true)];
     if (this.flags.showFlutingEdge) layers.push(renderFlutingEdgeGuide(p));
-    if (this.flags.showModuleGuides) {
-      let side: Side = this.sideMode === 'left' ? 'left' : 'right';
-      layers.push(renderFholeAngleGuides(this.sideParams.fHoles!, this.sideFields, this.s[side], side, this.pal));
-    }
+    if (this.flags.showModuleGuides) layers.push(renderFholeAngleGuides(this.sideParams.fHoles!, this.sideFields, this.s[shown], shown, this.pal));
     for (let [side, q] of [['right', p], ['left', left]] as const) {
       let s = this.s[side];
       let editing = this.isEditing(side);
@@ -120,57 +113,275 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
   }
 }
 
-// either hole can fail alone once the sides are split. The placement panel reports these too
-export function reportFholeFailures(s: Record<Side, FholeContoursSolve>): void {
-  if (s.left === s.right) return reportFailures(s.right.failures, 'F-hole Contours');
-  reportFailures(s.left.failures, 'F-hole Contours, Left');
-  reportFailures(s.right.failures, 'F-hole Contours, Right');
+// one hole's curves. Each end is tried alone, so a bad one leaves the other three drawn
+export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | null {
+  if (!p.fHoles || !p.fHoleContours) return null;
+  let s: FholeContoursSolve = {
+    U1: null, U2: null, U21: null, U3: null, L1: null, L2: null, L21: null, L3: null, S1: null, S2: null, S3: null, S4: null,
+    UTip: null, LTip: null, path: null, failures: [],
+  };
+
+  try { solveUpperArm(p, s); } catch (e) { s.failures.push(readFailure(e, 'Upper arm')); }
+  try { solveUpperWing(p, s); } catch (e) { s.failures.push(readFailure(e, 'Upper wing')); }
+  try { solveLowerArm(p, s); } catch (e) { s.failures.push(readFailure(e, 'Lower arm')); }
+  try { solveLowerWing(p, s); } catch (e) { s.failures.push(readFailure(e, 'Lower wing')); }
+
+  // a half-solved hole won't close
+  if (!s.failures.length) s.path = defineFholePath(p, s, false);
+  return s;
 }
 
-const FHOLE_ANGLE_MARK: AngleMarkSize = { strokeWidth: 1, arrowLen: 1, arrowHalfWidth: 0.35, overshoot: 0.5, textGap: 1.5, fontSize: 2 };
+// from the upper eye, over the top and down onto the stem's outer edge: U1, U2, S2
+function solveUpperArm(p: ViolinFamilyParams, s: FholeContoursSolve): void {
+  let { UEye, URise, stem } = p.fHoles!;
+  let { U1R, U1End, U2R, U21DoubleArc, U21R, U2Sweep, stemArcR } = p.fHoleContours!;
+  needFields('F-hole Placement', 'fHoles.UEye', UEye);
+  needFields('F-hole Placement', 'fHoles', { URise });
+  needFields('Upper arm', 'fHoleContours', { U1R, U1End, U2R, stemArcR });
+  if (U21DoubleArc) needFields('Upper arm', 'fHoleContours', { U21R, U2Sweep });
+  if (!(UEye.r > 0)) throw new DraftError(needsAboveZero('F-hole Placement', 'upper eye radius'), 'fHoles.UEye.r');
+  if (U1R <= UEye.r) throw new DraftError(tooSmall('Upper arm', 'U1 radius'), 'fHoleContours.U1R');
+  let { outer, inward } = solveStemEdges(stem);
 
-const renderHoleAngleGuides = (eye: Circle, cut: FholeCutParams, tip: Pt | null, wing: Arc | null, turn: 1 | -1, wingInk: string, pal: PanelPalette) => (g: any, ui: any): void => {
-  let cutStart = pointOnCircle(eye, cut.angleOnEye * TURN.degree);
-  renderAngle(eye, new Pt(eye.x + eye.r, eye.y), cutStart, eye.r * 1.6, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
-  if (!tip) return;
-  // the slope reads clockwise below level, so the sweep runs from the cut up to level there
-  let level = new Pt(cutStart.x + cut.length, cutStart.y);
-  if (cut.slope >= 0) renderAngle(cutStart, level, tip, cut.length * 0.5, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
-  else renderAngle(cutStart, tip, level, cut.length * 0.5, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
-  if (!wing) return;
-  // the wing's tangent at the tip, heading back along the wing toward the stem
-  let heading = wing.end + turn * TURN.quarter;
-  let along = new Pt(tip.x + Math.cos(heading) * cut.length, tip.y + Math.sin(heading) * cut.length);
-  if (turn > 0) renderAngle(tip, along, cutStart, cut.length * 0.6, wingInk, FHOLE_ANGLE_MARK)(g, ui);
-  else renderAngle(tip, cutStart, along, cut.length * 0.6, wingInk, FHOLE_ANGLE_MARK)(g, ui);
-};
+  // U1 leaves the eye and ends where it's told to, with the hole's top as far up the stem as the rise
+  let top = stem.angle * TURN.degree;
+  let split = U21DoubleArc ? { r: U21R, after: U2Sweep * TURN.degree } : null;
+  let U1 = solveShoulder(UEye, URise, top, U1R, U1End * TURN.degree, U2R, split);
+  if (!U1) throw buildRiseMiss('upper rise', 'fHoles.URise', UEye, URise, top, U1R);
+  s.U1 = U1;
 
-// how the angle fields read, marked on the hole being edited as the toolbox's angle tool would mark
-// them: at each eye the cut's seat from the eye's level ray and its slope from level at the
-// cut's start, and at each tip the wing against the cut. Sized in mm so they zoom with the hole.
-// `k` is the side's own values as typed, so on either side a bearing is marked from the same level
-export const renderFholeAngleGuides = (f: FholePlacementParams, k: FholeContourParams, s: FholeContoursSolve, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
-  let up: 1 | -1 = side === 'left' ? -1 : 1;
-  let down: 1 | -1 = side === 'left' ? 1 : -1;
-  renderHoleAngleGuides(circleOnSide(f.UEye, side), k.UCut, s.UTip && ptOnSide(s.UTip, side), s.U3 && arcOnSide(s.U3, side), up, pal.ink(1).faint(-3), pal)(g, ui);
-  renderHoleAngleGuides(circleOnSide(f.LEye, side), k.LCut, s.LTip && ptOnSide(s.LTip, side), s.L3 && arcOnSide(s.L3, side), down, pal.ink(0).faint(-3), pal)(g, ui);
-};
-
-// the eye as the arc that is left of it, a whole circle until its shoulder has solved
-const renderFholeEye = (circle: Circle, shoulder: Arc | null, angleOnEye: number, side: Side, color: string) => (g: any, ui: any): void => {
-  if (!shoulder) {
-    renderCircle(circleOnSide(circle, side), color)(g, ui);
-    return;
+  // U2 sits inside U1, touching it where U1 ends
+  let U2 = arcFromCircle(inscribeCircleWithinCircle(U1, U2R, U1.end), U1.end);
+  let U21: Arc | null = null;
+  if (U21DoubleArc) {
+    // U2 turns through its sweep, then U21 sits inside it the same way
+    U2.end = U2.start - U2Sweep * TURN.degree;
+    U21 = arcFromCircle(inscribeCircleWithinCircle(U2, U21R, U2.end), U2.end);
+    s.U2 = U2;
   }
-  let joinPt = circleCircleIntersections(circle, shoulder)[0];
-  let eyeArc = new Arc(circle.x, circle.y, circle.r, angleFromCenter(circle, joinPt), angleOnEye * TURN.degree);
-  renderArcFromArc(arcOnSide(eyeArc, side), color, STROKE_WEIGHT.trace, true)(g, ui);
-};
 
-// one side's hole, its arcs in their own inks while the panel edits that side, each eye drawn as the arc that is left of it
-// between its shoulder and its cut, the two straight runs along the stem between the stem arcs,
-// and the cuts out to their tips; grey while it edits the other. An arc whose section failed
-// isn't drawn, and its eye stays a whole circle
+  // S2 touches the last of those arcs and the stem's outer edge
+  let last = U21 ?? U2;
+  let S2 = solveTangentCircleAndLine(outer, last, stemArcR, true, inward, stem.center);
+  if (!S2 || S2.r < last.r) throw buildStemMiss(p, 'Upper arm', U21 ? 'U21' : 'U2', last, pointOnCircle(last, last.start), outer, inward);
+
+  // we are just kissing the line, sometimes we miss due to floating points
+  let landing = lineCircleIntersectionWithTolerance(outer, S2)[0];
+  last.end = angleFromCenter(S2, last);
+  s.U2 = U2;
+  s.U21 = U21;
+  s.S2 = arcFromCircle(S2, last.end, angleFromCenter(S2, landing));
+}
+
+// from the upper eye, out along the cut to the tip, and back onto the stem's inner edge: U3, S1
+function solveUpperWing(p: ViolinFamilyParams, s: FholeContoursSolve): void {
+  let { UEye, stem } = p.fHoles!;
+  let { U3R, U3Angle, UCut, stemArcR } = p.fHoleContours!;
+  needFields('F-hole Placement', 'fHoles.UEye', UEye);
+  needFields('Upper wing', 'fHoleContours', { U3R, U3Angle, stemArcR });
+  needFields('Upper wing', 'fHoleContours.UCut', UCut);
+  if (!(UCut.length > 0)) throw new DraftError(needsAboveZero('Upper wing', 'wing'), 'fHoleContours.UCut.length');
+  let { inner, inward } = solveStemEdges(stem);
+
+  // the cut is a straight line from the eye
+  let cutStart = pointOnCircle(UEye, UCut.angleOnEye * TURN.degree);
+  let tip = stepAlong(cutStart, vecAtAngle(UCut.slope * TURN.degree), UCut.length);
+  if (inward * signedDistanceFromPtToLine(tip, inner) <= 0) throw new DraftError(tipPastStem('Upper wing', 'upper eye'), 'fHoleContours.UCut.length', [], [[cutStart, tip]]);
+  s.UTip = tip;
+
+  // U3 ends at the tip, with its tangent there standing at the wing angle off the cut
+  let U3End = (UCut.slope + 90 - U3Angle) * TURN.degree;
+  let U3 = placeCircleOnPointAtAngle(U3R, tip, U3End);
+
+  // S1 touches U3 and the stem's inner edge
+  let S1 = solveTangentCircleAndLine(inner, U3, stemArcR, true, inward, stem.center);
+  if (!S1 || S1.r < U3.r) throw buildStemMiss(p, 'Upper wing', 'U3', U3, tip, inner, inward);
+
+  let join = circleCircleIntersections(S1, U3)[0];
+  let landing = lineCircleIntersectionWithTolerance(inner, S1)[0];
+  s.U3 = arcFromCircle(U3, angleFromCenter(U3, join), U3End);
+  s.S1 = arcFromCircle(S1, angleFromCenter(S1, landing), angleFromCenter(S1, join));
+}
+
+// the upper arm turned upside down, landing on the stem's inner edge: L1, L2, S3
+function solveLowerArm(p: ViolinFamilyParams, s: FholeContoursSolve): void {
+  let { LEye, LRise, stem } = p.fHoles!;
+  let { L1R, L1End, L2R, L21DoubleArc, L21R, L2Sweep, stemArcR } = p.fHoleContours!;
+  needFields('F-hole Placement', 'fHoles.LEye', LEye);
+  needFields('F-hole Placement', 'fHoles', { LRise });
+  needFields('Lower arm', 'fHoleContours', { L1R, L1End, L2R, stemArcR });
+  if (L21DoubleArc) needFields('Lower arm', 'fHoleContours', { L21R, L2Sweep });
+  if (!(LEye.r > 0)) throw new DraftError(needsAboveZero('F-hole Placement', 'lower eye radius'), 'fHoles.LEye.r');
+  if (L1R <= LEye.r) throw new DraftError(tooSmall('Lower arm', 'L1 radius'), 'fHoleContours.L1R');
+  let { inner, outward } = solveStemEdges(stem);
+
+  let top = (stem.angle + 180) * TURN.degree;
+  let split = L21DoubleArc ? { r: L21R, after: L2Sweep * TURN.degree } : null;
+  let L1 = solveShoulder(LEye, LRise, top, L1R, L1End * TURN.degree, L2R, split);
+  if (!L1) throw buildRiseMiss('lower rise', 'fHoles.LRise', LEye, LRise, top, L1R);
+  s.L1 = L1;
+
+  let L2 = arcFromCircle(inscribeCircleWithinCircle(L1, L2R, L1.end), L1.end);
+  let L21: Arc | null = null;
+  if (L21DoubleArc) {
+    L2.end = L2.start - L2Sweep * TURN.degree;
+    L21 = arcFromCircle(inscribeCircleWithinCircle(L2, L21R, L2.end), L2.end);
+    s.L2 = L2;
+  }
+
+  let last = L21 ?? L2;
+  let S3 = solveTangentCircleAndLine(inner, last, stemArcR, true, outward, stem.center);
+  if (!S3 || S3.r < last.r) throw buildStemMiss(p, 'Lower arm', L21 ? 'L21' : 'L2', last, pointOnCircle(last, last.start), inner, outward);
+
+  let landing = lineCircleIntersectionWithTolerance(inner, S3)[0];
+  last.end = angleFromCenter(S3, last);
+  s.L2 = L2;
+  s.L21 = L21;
+  s.S3 = arcFromCircle(S3, last.end, angleFromCenter(S3, landing));
+}
+
+// the upper wing turned upside down, landing on the stem's outer edge: L3, S4
+function solveLowerWing(p: ViolinFamilyParams, s: FholeContoursSolve): void {
+  let { LEye, stem } = p.fHoles!;
+  let { L3R, L3Angle, LCut, stemArcR } = p.fHoleContours!;
+  needFields('F-hole Placement', 'fHoles.LEye', LEye);
+  needFields('Lower wing', 'fHoleContours', { L3R, L3Angle, stemArcR });
+  needFields('Lower wing', 'fHoleContours.LCut', LCut);
+  if (!(LCut.length > 0)) throw new DraftError(needsAboveZero('Lower wing', 'wing'), 'fHoleContours.LCut.length');
+  let { outer, outward } = solveStemEdges(stem);
+
+  let cutStart = pointOnCircle(LEye, LCut.angleOnEye * TURN.degree);
+  let tip = stepAlong(cutStart, vecAtAngle(LCut.slope * TURN.degree), LCut.length);
+  if (outward * signedDistanceFromPtToLine(tip, outer) <= 0) throw new DraftError(tipPastStem('Lower wing', 'lower eye'), 'fHoleContours.LCut.length', [], [[cutStart, tip]]);
+  s.LTip = tip;
+
+  let L3End = (LCut.slope - 90 + L3Angle) * TURN.degree;
+  let L3 = placeCircleOnPointAtAngle(L3R, tip, L3End);
+
+  let S4 = solveTangentCircleAndLine(outer, L3, stemArcR, true, outward, stem.center);
+  if (!S4 || S4.r < L3.r) throw buildStemMiss(p, 'Lower wing', 'L3', L3, tip, outer, outward);
+
+  let join = circleCircleIntersections(S4, L3)[0];
+  let landing = lineCircleIntersectionWithTolerance(outer, S4)[0];
+  s.L3 = arcFromCircle(L3, angleFromCenter(L3, join), L3End);
+  s.S4 = arcFromCircle(S4, angleFromCenter(S4, landing), angleFromCenter(S4, join));
+}
+
+// the arc from the eye round to where the shoulder ends. `top` is the direction the rise is measured
+// in, up the stem for U1 and down it for L1
+export function solveShoulder(eye: Circle, rise: number, top: number, r: number, end: number, armR: number, split: { r: number; after: number } | null): Arc | null {
+  // work along the stem and across it, so its lean doesn't matter
+  let up = vecAtAngle(top);
+  let across = vecAtAngle(top - TURN.quarter);
+
+  // how far the shoulder, and then the arm, stops short of the top. Below zero it has gone over
+  let shoulderShort = signedRadianDelta(end - top);
+  let armShort = split ? shoulderShort - split.after : 0;
+
+  // how high the arm's centre stands above the shoulder's, and the split arm's above the arm's
+  let armUp = (r - armR) * Math.cos(shoulderShort);
+  let splitUp = split ? (armR - split.r) * Math.cos(armShort) : 0;
+
+  // the arc that goes over the top touches the rise, which sets the height of the shoulder's centre
+  let height = eye.r + rise;
+  let centerUp: number;
+  if (shoulderShort <= 0) centerUp = height - r;
+  else if (armShort <= 0) centerUp = height - armR - armUp;
+  else centerUp = height - split!.r - splitUp - armUp;
+
+  // the eye touches the shoulder from inside, so their centres are r - eye.r apart. That is the long
+  // side of a right triangle, with centerUp and centerAcross the other two
+  let apart = r - eye.r;
+  if (apart <= 0 || Math.abs(centerUp) > apart) return null;
+  let centerAcross = Math.sqrt(apart * apart - centerUp * centerUp);
+  let center = stepAlong(stepAlong(eye, up, centerUp), across, centerAcross);
+
+  // an arc is drawn the short way round, so it can't turn past a half circle
+  let start = angleFromCenter(center, eye);
+  if (normalizeRadians(start - end) > TURN.half) return null;
+  return new Arc(center.x, center.y, r, start, signedRadianDelta(end));
+}
+
+// the stem's two edges as lines, and which side of them faces the centre of the instrument. A line's
+// normal swaps sides as the stem passes upright, so that is read off it
+function solveStemEdges(stem: FholeStemParams): { inner: Line; outer: Line; inward: 1 | -1; outward: 1 | -1 } {
+  needFields('F-hole Placement', 'fHoles.stem.center', stem.center);
+  needFields('F-hole Placement', 'fHoles.stem', { width: stem.width, angle: stem.angle });
+  let edges = calcStemEdgePoints(stem);
+  let inner = lineFromPointAndAngle(edges.inner, stem.angle * TURN.degree);
+  let outer = lineFromPointAndAngle(edges.outer, stem.angle * TURN.degree);
+  let facesCenter = lineNormal(outer).x < 0;
+  return { inner, outer, inward: facesCenter ? 1 : -1, outward: facesCenter ? -1 : 1 };
+}
+
+// both holes' outlines, null where one doesn't close
+export function defineFholePaths(p: ViolinFamilyParams): Record<Side, string | null> {
+  let left = leftSide(p);
+  let s = solveFholeContours(p);
+  let leftS = left === p ? s : solveFholeContours(left);
+  return { right: s?.path ?? null, left: leftS?.path ? defineFholePath(left, leftS, true) : null };
+}
+
+// the solved arcs joined into one closed outline, or null while any is missing. `flip` mirrors it
+export function defineFholePath(p: ViolinFamilyParams, s: FholeContoursSolve, flip: boolean, renderEyes = true): string | null {
+  const f = p.fHoles!;
+  const k = p.fHoleContours!;
+  const needed = [s.U1, s.U2, s.U3, s.L1, s.L2, s.L3, s.S1, s.S2, s.S3, s.S4, ...(k.U21DoubleArc ? [s.U21] : []), ...(k.L21DoubleArc ? [s.L21] : [])];
+  if (needed.some(arc => !arc) || !s.UTip || !s.LTip) return null;
+  const upperCutAngle = k.UCut.angleOnEye * TURN.degree;
+  const lowerCutAngle = k.LCut.angleOnEye * TURN.degree;
+
+  const upperEyeJoin = circleCircleIntersections(f.UEye, s.U1!)[0];
+  const upperEyeArc = new Arc(f.UEye.x, f.UEye.y, f.UEye.r, angleFromCenter(f.UEye, upperEyeJoin), upperCutAngle);
+  const upperCutPt = pointOnCircle(f.UEye, upperCutAngle);
+
+  const lowerEyeJoin = circleCircleIntersections(f.LEye, s.L1!)[0];
+  const lowerEyeArc = new Arc(f.LEye.x, f.LEye.y, f.LEye.r, angleFromCenter(f.LEye, lowerEyeJoin), lowerCutAngle);
+  const lowerCutPt = pointOnCircle(f.LEye, lowerCutAngle);
+
+  const outerStemTop = pointOnCircle(s.S2!, s.S2!.end);
+  const outerStemBottom = pointOnCircle(s.S4!, s.S4!.start);
+  const innerStemTop = pointOnCircle(s.S1!, s.S1!.start);
+  const innerStemBottom = pointOnCircle(s.S3!, s.S3!.end);
+  const notches = f.notches ? calcFholeNotches(f, s.LTip) : null;
+
+  const paths = [
+    renderEyes ? pathFromArcLongWay(upperEyeArc) : pathFromArc(upperEyeArc),
+    pathFromArc(s.U1!),
+    pathFromArc(s.U2!),
+    ...(k.U21DoubleArc ? [pathFromArc(s.U21!)] : []),
+    pathFromArc(s.S2!),
+    pathFromPolyline([outerStemTop, ...(notches?.outer ? calcNotchOnRun(notches.outer, outerStemTop, outerStemBottom) : []), outerStemBottom]),
+    pathFromArc(s.S4!),
+    pathFromArc(s.L3!),
+    pathFromLine(s.LTip, lowerCutPt),
+    renderEyes ? pathFromArcLongWay(lowerEyeArc) : pathFromArc(lowerEyeArc),
+    pathFromArc(s.L1!),
+    pathFromArc(s.L2!),
+    ...(k.L21DoubleArc ? [pathFromArc(s.L21!)] : []),
+    pathFromArc(s.S3!),
+    pathFromPolyline([innerStemBottom, ...(notches ? calcNotchOnRun(notches.inner, innerStemBottom, innerStemTop) : []), innerStemTop]),
+    pathFromArc(s.S1!),
+    pathFromArc(s.U3!),
+    pathFromLine(s.UTip, upperCutPt),
+  ];
+
+  const path = unifyConnectedSvgPaths(paths);
+  return flip ? transformPath(path, [-1, 0, 0, 1, 0, 0]) : path;
+}
+
+// a notch's three points, in the order the run passes them. One too wide for the run shrinks to fit,
+// and one centred off the run isn't cut
+function calcNotchOnRun(n: FholeNotch, from: Pt, to: Pt): Pt[] {
+  const lo = Math.min(from.y, to.y), hi = Math.max(from.y, to.y);
+  if (n.apex.y < lo || n.apex.y > hi) return [];
+  const k = Math.min(1, (hi - n.apex.y) / (n.top.y - n.apex.y), (n.apex.y - lo) / (n.apex.y - n.bottom.y));
+  const m = new Pt((n.top.x + n.bottom.x) / 2, (n.top.y + n.bottom.y) / 2);
+  const v = [n.top, n.apex, n.bottom].map(pt => new Pt(m.x + (pt.x - m.x) * k, m.y + (pt.y - m.y) * k));
+  return from.y > to.y ? v : v.reverse();
+}
+
+// one side's hole, in the panel's inks on the side being edited and grey on the other
 export const renderFholeContours = (
   p: ViolinFamilyParams,
   s: FholeContoursSolve,
@@ -225,7 +436,6 @@ export const renderFholeContours = (
   let lowerWingTrace = currentModule ? lowerWing : pal.neutral;
   let stemTrace = currentModule ? stem : pal.neutral;
   let cutTrace = currentModule ? pal.ink(3) : pal.neutral;
-  // the straight runs between the stem arcs, fainter than the arcs they join
   let runTrace = currentModule ? pal.ink(2).faint(3) : pal.neutral;
 
   if (s.U1) renderArcFromArc(arcOnSide(s.U1, side), upperFaintTrace, STROKE_WEIGHT.trace)(g, ui);
@@ -251,343 +461,49 @@ export const renderFholeContours = (
   renderFholeEye(f.LEye, s.L1, k.LCut.angleOnEye, side, lowerTrace)(g, ui);
 };
 
-// both holes cut into the top plate, grey, for the panels that draw the plate under or after
-// this one; a hole whose contours don't close isn't drawn
+// the eye from its shoulder round to its cut, or a whole circle while the shoulder isn't drawn
+const renderFholeEye = (circle: Circle, shoulder: Arc | null, angleOnEye: number, side: Side, color: string) => (g: any, ui: any): void => {
+  if (!shoulder) {
+    renderCircle(circleOnSide(circle, side), color)(g, ui);
+    return;
+  }
+  let joinPt = circleCircleIntersections(circle, shoulder)[0];
+  let eyeArc = new Arc(circle.x, circle.y, circle.r, angleFromCenter(circle, joinPt), angleOnEye * TURN.degree);
+  renderArcFromArc(arcOnSide(eyeArc, side), color, STROKE_WEIGHT.trace, true)(g, ui);
+};
+
+// the angle fields marked on the hole: the cut's place on its eye, its slope from level, and the
+// wing against the cut. `k` holds the side's own values as typed
+export const renderFholeAngleGuides = (f: FholePlacementParams, k: FholeContourParams, s: FholeContoursSolve, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
+  let up: 1 | -1 = side === 'left' ? -1 : 1;
+  let down: 1 | -1 = side === 'left' ? 1 : -1;
+  renderHoleAngleGuides(circleOnSide(f.UEye, side), k.UCut, s.UTip && ptOnSide(s.UTip, side), s.U3 && arcOnSide(s.U3, side), up, pal.ink(1).faint(-3), pal)(g, ui);
+  renderHoleAngleGuides(circleOnSide(f.LEye, side), k.LCut, s.LTip && ptOnSide(s.LTip, side), s.L3 && arcOnSide(s.L3, side), down, pal.ink(0).faint(-3), pal)(g, ui);
+};
+
+const renderHoleAngleGuides = (eye: Circle, cut: FholeCutParams, tip: Pt | null, wing: Arc | null, turn: 1 | -1, wingInk: string, pal: PanelPalette) => (g: any, ui: any): void => {
+  let cutStart = pointOnCircle(eye, cut.angleOnEye * TURN.degree);
+  renderAngle(eye, new Pt(eye.x + eye.r, eye.y), cutStart, eye.r * 1.6, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
+  if (!tip) return;
+  let level = new Pt(cutStart.x + cut.length, cutStart.y);
+  if (cut.slope >= 0) renderAngle(cutStart, level, tip, cut.length * 0.5, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
+  else renderAngle(cutStart, tip, level, cut.length * 0.5, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
+  if (!wing) return;
+  // the wing's tangent at the tip
+  let heading = wing.end + turn * TURN.quarter;
+  let along = new Pt(tip.x + Math.cos(heading) * cut.length, tip.y + Math.sin(heading) * cut.length);
+  if (turn > 0) renderAngle(tip, along, cutStart, cut.length * 0.6, wingInk, FHOLE_ANGLE_MARK)(g, ui);
+  else renderAngle(tip, cutStart, along, cut.length * 0.6, wingInk, FHOLE_ANGLE_MARK)(g, ui);
+};
+
+// both holes in grey, for the other panels that draw the top. A hole that doesn't close isn't drawn
 export const renderFholes = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {
   let { right, left } = defineFholePaths(p);
   if (right) renderPath(right, pal.neutral, STROKE_WEIGHT.trace)(g, ui);
   if (left) renderPath(left, pal.neutral, STROKE_WEIGHT.trace)(g, ui);
 };
 
-// where a shoulder sits: tangent inside its eye, so its centre rides a circle about the eye, and
-// turning clockwise from there to the bearing it ends on, where the arm takes over. Whichever arc
-// passes the apex, the shoulder, the arm, or the second arm once the first is split off before it,
-// has to touch the bound there. The end is fixed, so each arm's centre sits a fixed offset from the
-// shoulder's and only the shoulder's height moves with the angle round the eye: each case is a sine
-// to solve, checked after against which arc its answer puts at the apex. The bound stands `rise`
-// past the eye, square to the stem, so all of it is worked with the stem's `lean` turned out. `up`
-// is where the bound lies, `side` which side of the eye the centre sits
-export function solveShoulder(
-  eye: Circle,
-  r: number,
-  end: number,
-  armR: number,
-  split: { r: number; after: number } | null,
-  rise: number,
-  lean: number,
-  up: 1 | -1,
-  side: 1 | -1,
-): Arc | null {
-  let rho = Math.abs(r - eye.r);
-  // the shoulder leaves its eye looking back through it when it is the larger circle
-  let out = r >= eye.r ? TURN.half : 0;
-  let apex = up * TURN.quarter;
-  end = signedRadianDelta(end - lean);
-  let armLift = (r - armR) * Math.sin(end);
-  let cases = [
-    { top: r, lift: 0 },
-    { top: armR, lift: armLift },
-    ...(split ? [{ top: split.r, lift: armLift + (armR - split.r) * Math.sin(end - split.after) }] : []),
-  ];
-  for (let [owner, { top, lift }] of cases.entries()) {
-    for (let phi of solveSineSum([{ a: rho, c: 0 }], up * (eye.r + rise - top) - lift)) {
-      if (side * Math.cos(phi) < 0) continue;
-      let C = pointOnCircle({ ...eye, r: rho }, phi + lean);
-      let start = (out ? angleFromCenter(C, eye) : angleFromCenter(eye, C)) - lean;
-      let sweep = normalizeRadians(start - end);
-      // the outline draws the shoulder the short way round
-      if (sweep > TURN.half) continue;
-      let shoulderOwns = normalizeRadians(start - apex) <= sweep + 1e-9;
-      let armOwns = !shoulderOwns && (!split || normalizeRadians(end - apex) <= split.after + 1e-9);
-      if ((shoulderOwns ? 0 : armOwns ? 1 : 2) !== owner) continue;
-      return new Arc(C.x, C.y, r, signedRadianDelta(start + lean), signedRadianDelta(end + lean));
-    }
-  }
-  return null;
-}
-
-// a notch cut into the straight run from `from` to `to`, as the points the run passes through in
-// its own direction. The run is the stem's edge, so the mouth lies on it; a notch wider than the
-// run has left for it shrinks about its mouth to fit, and one whose centre is off the run isn't cut
-function calcNotchOnRun(n: FholeNotch, from: Pt, to: Pt): Pt[] {
-  const lo = Math.min(from.y, to.y), hi = Math.max(from.y, to.y);
-  if (n.apex.y < lo || n.apex.y > hi) return [];
-  const k = Math.min(1, (hi - n.apex.y) / (n.top.y - n.apex.y), (n.apex.y - lo) / (n.apex.y - n.bottom.y));
-  const m = new Pt((n.top.x + n.bottom.x) / 2, (n.top.y + n.bottom.y) / 2);
-  const v = [n.top, n.apex, n.bottom].map(pt => new Pt(m.x + (pt.x - m.x) * k, m.y + (pt.y - m.y) * k));
-  return from.y > to.y ? v : v.reverse();
-}
-
-// one f-hole's solved arcs stitched into a single closed outline, the way the render draws them
-// but as one path; `flip` mirrors it to the bass side. The eye arcs aren't on the solve: they are
-// cheap to re-derive from what is. The notches are cut into the stem's runs while the placement
-// has them on. Null while any arc of the outline is missing
-export function defineFholePath(p: ViolinFamilyParams, s: FholeContoursSolve, flip: boolean, renderEyes = true): string | null {
-  const f = p.fHoles!;
-  const k = p.fHoleContours!;
-  const needed = [s.U1, s.U2, s.U3, s.L1, s.L2, s.L3, s.S1, s.S2, s.S3, s.S4, ...(k.U21DoubleArc ? [s.U21] : []), ...(k.L21DoubleArc ? [s.L21] : [])];
-  if (needed.some(arc => !arc) || !s.UTip || !s.LTip) return null;
-  const upperCutAngle = k.UCut.angleOnEye * TURN.degree;
-  const lowerCutAngle = k.LCut.angleOnEye * TURN.degree;
-
-  const upperEyeJoin = circleCircleIntersections(f.UEye, s.U1!)[0];
-  const upperEyeArc = new Arc(f.UEye.x, f.UEye.y, f.UEye.r, angleFromCenter(f.UEye, upperEyeJoin), upperCutAngle);
-  const upperCutPt = pointOnCircle(f.UEye, upperCutAngle);
-
-  const lowerEyeJoin = circleCircleIntersections(f.LEye, s.L1!)[0];
-  const lowerEyeArc = new Arc(f.LEye.x, f.LEye.y, f.LEye.r, angleFromCenter(f.LEye, lowerEyeJoin), lowerCutAngle);
-  const lowerCutPt = pointOnCircle(f.LEye, lowerCutAngle);
-
-  const outerStemTop = pointOnCircle(s.S2!, s.S2!.end);
-  const outerStemBottom = pointOnCircle(s.S4!, s.S4!.start);
-  const innerStemTop = pointOnCircle(s.S1!, s.S1!.start);
-  const innerStemBottom = pointOnCircle(s.S3!, s.S3!.end);
-  const notches = f.notches ? calcFholeNotches(f, s.LTip) : null;
-
-  const paths = [
-    renderEyes ? pathFromArcLongWay(upperEyeArc) : pathFromArc(upperEyeArc),
-    pathFromArc(s.U1!),
-    pathFromArc(s.U2!),
-    ...(k.U21DoubleArc ? [pathFromArc(s.U21!)] : []),
-    pathFromArc(s.S2!),
-    pathFromPolyline([outerStemTop, ...(notches?.outer ? calcNotchOnRun(notches.outer, outerStemTop, outerStemBottom) : []), outerStemBottom]),
-    pathFromArc(s.S4!),
-    pathFromArc(s.L3!),
-    pathFromLine(s.LTip, lowerCutPt),
-    renderEyes ? pathFromArcLongWay(lowerEyeArc) : pathFromArc(lowerEyeArc),
-    pathFromArc(s.L1!),
-    pathFromArc(s.L2!),
-    ...(k.L21DoubleArc ? [pathFromArc(s.L21!)] : []),
-    pathFromArc(s.S3!),
-    pathFromPolyline([innerStemBottom, ...(notches ? calcNotchOnRun(notches.inner, innerStemBottom, innerStemTop) : []), innerStemTop]),
-    pathFromArc(s.S1!),
-    pathFromArc(s.U3!),
-    pathFromLine(s.UTip, upperCutPt),
-  ];
-
-  const path = unifyConnectedSvgPaths(paths);
-  return flip ? transformPath(path, [-1, 0, 0, 1, 0, 0]) : path;
-}
-
-// both holes as they are cut into the top, each its own outline, null where one doesn't close
-export function defineFholePaths(p: ViolinFamilyParams): Record<Side, string | null> {
-  let left = leftSide(p);
-  let s = solveFholeContours(p);
-  let leftS = left === p ? s : solveFholeContours(left);
-  return { right: s?.path ?? null, left: leftS?.path ? defineFholePath(left, leftS, true) : null };
-}
-
-// where a wing ends on its own circle, from the angle it meets the cut at: its tangent at the
-// tip stands (90° − angle) round from the cut's own direction, the upper wing turning one way
-// round the tip and the lower the other
-function calcWingEnd(cut: FholeCutParams, angle: number, up: 1 | -1): number {
-  return (cut.slope + up * (90 - angle)) * TURN.degree;
-}
-
-function calcStemEdgeSegment(pt: Pt, stemAngle: number, stemHalf: number): [Pt, Pt] {
-  return [
-    new Pt(pt.x - Math.cos(stemAngle) * stemHalf, pt.y - Math.sin(stemAngle) * stemHalf),
-    new Pt(pt.x + Math.cos(stemAngle) * stemHalf, pt.y + Math.sin(stemAngle) * stemHalf),
-  ];
-}
-
-function buildShoulderMiss(
-  riseName: string,
-  shoulderR: number,
-  eye: Circle,
-  rise: number,
-  lean: number,
-  up: 1 | -1,
-  unsolved: FholeArcKey[],
-): FholeFailure {
-  let pastEye = vecAtAngle(lean + up * TURN.quarter);
-  let square = vecAtAngle(lean);
-  let mark = stepAlong(eye, pastEye, eye.r + rise);
-  return {
-    message: eye.r + rise > shoulderR ? tooLarge('F-hole Placement', riseName) : tooSmall('F-hole Placement', riseName),
-    unsolved,
-    circles: [new Circle(eye.x + pastEye.x * Math.abs(shoulderR - eye.r), eye.y + pastEye.y * Math.abs(shoulderR - eye.r), shoulderR)],
-    segments: [[stepAlong(mark, square, -shoulderR), stepAlong(mark, square, shoulderR)]],
-  };
-}
-
-// the stem arc wraps `reach` from `side` of the edge, so it can only fail two ways: `reach`
-// already pokes across the edge, or it sits clear and the stem arc is too small to span the gap
-function buildStemMiss(
-  section: string,
-  reachKey: FholeArcKey,
-  reach: Circle,
-  stemKey: 'S1' | 'S2' | 'S3' | 'S4',
-  edge: Line,
-  edgeSegment: [Pt, Pt],
-  side: 1 | -1,
-): FholeFailure {
-  let normal = lineNormal(edge);
-  let clearance = side * (reach.x * normal.x + (reach.y - edge.y) * normal.y) - reach.r;
-  return {
-    message: clearance < 0 ? tooLarge(section, `${reachKey} radius`) : tooSmall(section, 'stem arc radius'),
-    unsolved: [reachKey, stemKey],
-    circles: [reach],
-    segments: [edgeSegment],
-  };
-}
-
-// a later panel reads the holes by calling this; it returns and never writes to the params. Four
-// sections, each one end's arm or wing with the stem arc that lands it, so a failure at one end
-// leaves the other three drawn
-export function solveFholeContours(p: ViolinFamilyParams): FholeContoursSolve | null {
-  if (!p.fHoles || !p.fHoleContours) return null;
-  let f = p.fHoles;
-  let k = p.fHoleContours;
-  let deg = TURN.degree;
-  let s: FholeContoursSolve = {
-    U1: null, U2: null, U21: null, U3: null, L1: null, L2: null, L21: null, L3: null, S1: null, S2: null, S3: null, S4: null,
-    UTip: null, LTip: null, path: null, failures: [],
-  };
-
-  let stemAngle = f.stem.angle * deg;
-  let lean = calcStemLean(f.stem);
-  // the edges stand half the width either side of the centre, square across the stem
-  let { inner: innerStemPt, outer: outerStemPt } = calcStemEdgePoints(f.stem);
-  let outerStemLine = lineFromPointAndAngle(outerStemPt, stemAngle);
-  let innerStemLine = lineFromPointAndAngle(innerStemPt, stemAngle);
-  // a line's normal swaps sides as the stem passes upright, so which sign is inward is read off it
-  let inward: 1 | -1 = lineNormal(outerStemLine).x < 0 ? 1 : -1;
-  let outward: 1 | -1 = inward === 1 ? -1 : 1;
-
-  let stemHalf = dist(f.UEye, f.LEye) / 2;
-  let outerStemSegment = calcStemEdgeSegment(outerStemPt, stemAngle, stemHalf);
-  let innerStemSegment = calcStemEdgeSegment(innerStemPt, stemAngle, stemHalf);
-
-  // first the upper curve that connects to the eye
-  solveSection(s.failures, 'Upper arm', ['U1', 'U2', 'U21', 'S2'], () => {
-    let missing = buildBlankMiss('Upper arm', ['U1', 'U2', 'U21', 'S2'], [k.U1R, k.U1End, k.U2R, k.stemArcR, f.URise, ...(k.U21DoubleArc ? [k.U21R, k.U2Sweep] : [])]);
-    if (missing) return missing;
-    let upperSplit = k.U21DoubleArc ? { r: k.U21R, after: k.U2Sweep * deg } : null;
-
-    let upperShoulder = solveShoulder(f.UEye, k.U1R, k.U1End * deg, k.U2R, upperSplit, f.URise, lean, 1, 1);
-    if (!upperShoulder)
-      return buildShoulderMiss('upper rise', k.U1R, f.UEye, f.URise, lean, 1, ['U1', 'U2', 'U21', 'S2']);
-    s.U1 = upperShoulder;
-
-    // now continue from the shoulder, we will call this the arm
-    let upperArm = inscribeCircleWithinCircle(upperShoulder, k.U2R, upperShoulder.end);
-    s.U2 = new Arc(upperArm.x, upperArm.y, upperArm.r, upperShoulder.end, 0);
-
-    // the arc the stem arc has to reach: the arm, or its second half once split
-    let upperStemReach = s.U2;
-    if (upperSplit) {
-      s.U2.end = upperShoulder.end - upperSplit.after;
-      let secondArm = inscribeCircleWithinCircle(s.U2, upperSplit.r, s.U2.end);
-      s.U21 = new Arc(secondArm.x, secondArm.y, secondArm.r, s.U2.end, 0);
-      upperStemReach = s.U21;
-    }
-
-    let S2 = solveTangentCircleAndLine(outerStemLine, upperStemReach, k.stemArcR, true, inward, f.stem.center);
-    if (!S2)
-      return upperSplit
-        ? buildStemMiss('Upper arm', 'U21', upperStemReach, 'S2', outerStemLine, outerStemSegment, inward)
-        : buildStemMiss('Upper arm', 'U2', upperStemReach, 'S2', outerStemLine, outerStemSegment, inward);
-
-    let S2StemIntersect = lineCircleIntersectionWithTolerance(outerStemLine, S2); // we are just kissing the line, sometimes we miss due to floating points
-    let S2StemEndAngle = angleFromCenter(S2, S2StemIntersect[0]);
-
-    // tangent by construction, so the join sits on the line of centres: one angle serves both circles
-    upperStemReach.end = angleFromCenter(S2, upperStemReach);
-    s.S2 = new Arc(S2.x, S2.y, S2.r, upperStemReach.end, S2StemEndAngle);
-    return null;
-  });
-
-  // now we do the upper wing
-  solveSection(s.failures, 'Upper wing', ['U3', 'S1'], () => {
-    let missing = buildBlankMiss('Upper wing', ['U3', 'S1'], [k.U3R, k.U3Angle, k.UCut.angleOnEye, k.UCut.slope, k.UCut.length, k.stemArcR]);
-    if (missing) return missing;
-    let cutStart = pointOnCircle(f.UEye, k.UCut.angleOnEye * deg);
-    let cutDirection = vecAtAngle(k.UCut.slope * deg);
-    let cutEnd = stepAlong(cutStart, cutDirection, k.UCut.length);
-    s.UTip = cutEnd;
-    let U3End = calcWingEnd(k.UCut, k.U3Angle, 1);
-    let cutCircle = placeCircleOnPointAtAngle(k.U3R, cutEnd, U3End);
-
-    let S1 = solveTangentCircleAndLine(innerStemLine, cutCircle, k.stemArcR, true, inward, f.stem.center);
-    if (!S1)
-      return buildStemMiss('Upper wing', 'U3', cutCircle, 'S1', innerStemLine, innerStemSegment, inward);
-
-    let S1U3Pt = circleCircleIntersections(S1, cutCircle);
-    let S1StemIntersect = lineCircleIntersectionWithTolerance(innerStemLine, S1);
-    let S1StemEndAngle = angleFromCenter(S1, S1StemIntersect[0]);
-
-    s.U3 = new Arc(cutCircle.x, cutCircle.y, cutCircle.r, angleFromCenter(cutCircle, S1U3Pt[0]), U3End);
-    s.S1 = new Arc(S1.x, S1.y, S1.r, S1StemEndAngle, angleFromCenter(S1, S1U3Pt[0]));
-    return null;
-  });
-
-  // now the lower arm, upside down: bound drops below the eye, and the arm meets the inner stem
-  solveSection(s.failures, 'Lower arm', ['L1', 'L2', 'L21', 'S3'], () => {
-    let missing = buildBlankMiss('Lower arm', ['L1', 'L2', 'L21', 'S3'], [k.L1R, k.L1End, k.L2R, k.stemArcR, f.LRise, ...(k.L21DoubleArc ? [k.L21R, k.L2Sweep] : [])]);
-    if (missing) return missing;
-    let lowerSplit = k.L21DoubleArc ? { r: k.L21R, after: k.L2Sweep * deg } : null;
-
-    let lowerShoulder = solveShoulder(f.LEye, k.L1R, k.L1End * deg, k.L2R, lowerSplit, f.LRise, lean, -1, -1);
-    if (!lowerShoulder)
-      return buildShoulderMiss('lower rise', k.L1R, f.LEye, f.LRise, lean, -1, ['L1', 'L2', 'L21', 'S3']);
-    s.L1 = lowerShoulder;
-
-    let lowerArm = inscribeCircleWithinCircle(lowerShoulder, k.L2R, lowerShoulder.end);
-    s.L2 = new Arc(lowerArm.x, lowerArm.y, lowerArm.r, lowerShoulder.end, 0);
-
-    let lowerStemReach = s.L2;
-    if (lowerSplit) {
-      s.L2.end = lowerShoulder.end - lowerSplit.after;
-      let secondArm = inscribeCircleWithinCircle(s.L2, lowerSplit.r, s.L2.end);
-      s.L21 = new Arc(secondArm.x, secondArm.y, secondArm.r, s.L2.end, 0);
-      lowerStemReach = s.L21;
-    }
-
-    let S3 = solveTangentCircleAndLine(innerStemLine, lowerStemReach, k.stemArcR, true, outward, f.stem.center);
-    if (!S3)
-      return lowerSplit
-        ? buildStemMiss('Lower arm', 'L21', lowerStemReach, 'S3', innerStemLine, innerStemSegment, outward)
-        : buildStemMiss('Lower arm', 'L2', lowerStemReach, 'S3', innerStemLine, innerStemSegment, outward);
-
-    let S3StemIntersect = lineCircleIntersectionWithTolerance(innerStemLine, S3);
-    let S3StemEndAngle = angleFromCenter(S3, S3StemIntersect[0]);
-
-    lowerStemReach.end = angleFromCenter(S3, lowerStemReach);
-    s.S3 = new Arc(S3.x, S3.y, S3.r, lowerStemReach.end, S3StemEndAngle);
-    return null;
-  });
-
-  // now the lower wing, which connects to the outer stem
-  solveSection(s.failures, 'Lower wing', ['L3', 'S4'], () => {
-    let missing = buildBlankMiss('Lower wing', ['L3', 'S4'], [k.L3R, k.L3Angle, k.LCut.angleOnEye, k.LCut.slope, k.LCut.length, k.stemArcR]);
-    if (missing) return missing;
-    let cutStart = pointOnCircle(f.LEye, k.LCut.angleOnEye * deg);
-    let cutDirection = vecAtAngle(k.LCut.slope * deg);
-    let cutEnd = stepAlong(cutStart, cutDirection, k.LCut.length);
-    s.LTip = cutEnd;
-    let L3End = calcWingEnd(k.LCut, k.L3Angle, -1);
-    let cutCircle = placeCircleOnPointAtAngle(k.L3R, cutEnd, L3End);
-
-    let S4 = solveTangentCircleAndLine(outerStemLine, cutCircle, k.stemArcR, true, outward, f.stem.center);
-    if (!S4)
-      return buildStemMiss('Lower wing', 'L3', cutCircle, 'S4', outerStemLine, outerStemSegment, outward);
-
-    let S4L3Pt = circleCircleIntersections(S4, cutCircle);
-    let S4StemIntersect = lineCircleIntersectionWithTolerance(outerStemLine, S4);
-    let S4StemEndAngle = angleFromCenter(S4, S4StemIntersect[0]);
-
-    s.L3 = new Arc(cutCircle.x, cutCircle.y, cutCircle.r, angleFromCenter(cutCircle, S4L3Pt[0]), L3End);
-    s.S4 = new Arc(S4.x, S4.y, S4.r, S4StemEndAngle, angleFromCenter(S4, S4L3Pt[0]));
-    return null;
-  });
-
-  // a half-solved hole won't close
-  if (!s.failures.length) s.path = defineFholePath(p, s, false);
-  return s;
-}
-
-// the contours read back as the seed drew them: every radius against the eye span
+// every radius read back against the eye span, as the seed drew them
 export function calcFholeContoursRatios(p: ViolinFamilyParams): Partial<FholeRatios> {
   let f = p.fHoles;
   let k = p.fHoleContours;
@@ -604,4 +520,43 @@ export function calcFholeContoursRatios(p: ViolinFamilyParams): Partial<FholeRat
     L2toEyeSpan: k.L2R / span,
     L3toEyeSpan: k.L3R / span,
   };
+}
+
+// the placement panel reports these too
+export function reportFholeFailures(s: Record<Side, FholeContoursSolve>): void {
+  if (s.left === s.right) return reportFailures(s.right.failures, 'F-hole Contours');
+  reportFailures(s.left.failures, 'F-hole Contours, Left');
+  reportFailures(s.right.failures, 'F-hole Contours, Right');
+}
+
+// a shoulder that can't reach the rise
+function buildRiseMiss(name: string, field: string, eye: Circle, rise: number, top: number, shoulderR: number): DraftError {
+  let up = vecAtAngle(top);
+  let across = vecAtAngle(top - TURN.quarter);
+  let center = stepAlong(eye, up, shoulderR - eye.r);
+  let bound = stepAlong(eye, up, eye.r + rise);
+  return new DraftError(
+    eye.r + rise > shoulderR ? tooLarge('F-hole Placement', name) : tooSmall('F-hole Placement', name),
+    field,
+    [new Circle(center.x, center.y, shoulderR)],
+    [[stepAlong(bound, across, -shoulderR), stepAlong(bound, across, shoulderR)]],
+  );
+}
+
+// a stem arc has to go round `arc` to reach the stem. Either `arc` already crosses the stem's edge, or
+// it stands clear and the stem arc is too small to span the gap. `from` is the point `arc` springs from
+function buildStemMiss(p: ViolinFamilyParams, section: string, key: FholeArcKey, arc: Circle, from: Pt, edge: Line, side: 1 | -1): DraftError {
+  let { UEye, LEye, stem } = p.fHoles!;
+  let middle = closestPointOnLine(stem.center, edge).point;
+  let half = dist(UEye, LEye) / 2;
+  let edgeSegment: [Pt, Pt] = [stepAlong(middle, lineDirection(edge), -half), stepAlong(middle, lineDirection(edge), half)];
+
+  let gap = side * signedDistanceFromPtToLine(arc, edge) - arc.r;
+  if (gap >= 0) return new DraftError(tooSmall(section, 'stem arc radius', arc.r + gap / 2), 'fHoleContours.stemArcR', [arc], [edgeSegment]);
+
+  // the gap closes evenly as the radius grows, starting from the gap at `from`, so where it reaches
+  // zero is the largest radius that fits
+  let room = side * signedDistanceFromPtToLine(from, edge);
+  let largest = room > 0 ? arc.r * room / (room - gap) : undefined;
+  return new DraftError(tooLarge(section, `${key} radius`, largest), `fHoleContours.${key}R`, [arc], [edgeSegment]);
 }
