@@ -149,7 +149,7 @@ export const FIELD_HELP = {
   crossArchCurveType: {
     title: "Cross Arching",
     text:
-      "The cross arch model supports catenaries and splines much like the long arch, but also allows for cycloid curves. A cycloid is a curve drawn by tracking a point within a circle as it rotates along a plane. Cycloid factor indicates how far along the radius the draw point is selected. Percentage will scale a 'window' of the cycloid over the cross sectional distance." ,
+      "The cross arch model supports catenaries and splines much like the long arch, but also allows for cycloid curves. A cycloid is a curve drawn by tracking a point within a circle as it rotates along a plane. Cycloid factor indicates how far along the radius the draw point is selected. Roll will scale a 'window' of the cycloid over the cross sectional distance." ,
   },
   volute: {
     title: "Volute Style",

@@ -99,7 +99,7 @@
                 [disabled]="!editable" [style.borderColor]="ink" />
         </label>
         <label class="field-cell">
-            <span class="field-title">Percent <span class="unit-label">%</span></span>
+            <span class="field-title">Roll <span class="unit-label">%</span></span>
             <input type="number" class="basic-input" step="1" min="5" [max]="pctMax(plate)" [(ngModel)]="shape.pct" (input)="recordEditAndRedraw()"
                 [attr.aria-invalid]="isFailed(path + '.pct')"
                 [disabled]="!editable" />

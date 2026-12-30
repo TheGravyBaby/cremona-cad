@@ -33,7 +33,7 @@ const CROSS_POINT = {
 
 const CROSS_SHAPE = {
   d: ['%', 'How far a cycloid crown is from a plain cosine hump, `0`, to a full cycloid, `100`. Read when the type is `cycloid`.'],
-  pct: ['%', 'How much of the full cycloid spans the plate. Read when the type is `cycloid`.'],
+  pct: ['%', 'The roll: how much of the full cycloid spans the plate. Read when the type is `cycloid`.'],
   peak: ['%', 'Where the crown is highest across the plate, with the joint at `50`. Read when the type is `spline`.'],
   peakRow: [null, 'The peak\'s row in the app\'s table of points. It doesn\'t change the shape.'],
   points: { each: CROSS_POINT },

@@ -166,8 +166,9 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
     let stationLine = renderDashedLine(new Pt(dx - p.body.width / 2 - STATION_LINE_OVERRUN_MM, y), new Pt(sideReach, y), this.pal.neutral, DASH.guide, STROKE_WEIGHT.section, 0.7);
     let side = renderBodySideProfile(p, a, pc, this.pal, false, { ground: true, fluting: true });
     let shown = { top: this.shown('top'), back: this.shown('back') };
+    let runs = { top: s.top ? calcSectionRuns(s.top, y) : [], back: s.back ? calcSectionRuns(s.back, y) : [] };
     let section = renderCrossSection(p, s, a, this.ribOutline.poly, y, this.pal, {
-      highlight: this.highlightedPart?.key ?? null, showGuides: this.flags.showModuleGuides, shown, sections: this.section,
+      highlight: this.highlightedPart?.key ?? null, showGuides: this.flags.showModuleGuides, shown, sections: this.section, runs,
     });
 
     let layers = [
@@ -176,6 +177,8 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
       renderFholes(p, this.pal),
       renderTranslatedLayers([side], sideX),
       stationLine,
+      renderPlanArch(runs.top, 'top', 0, y, this.pal),
+      renderPlanArch(runs.back, 'back', dx, y, this.pal),
       section,
     ];
     for (let plate of this.plates) {
@@ -435,7 +438,7 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate, s: PlateArchingS
     for (let [j, { x, z }] of points.entries()) needFields(label, `${path}.points[${j}]`, { x, z });
     if (cross.type === 'cycloid') {
       if (!(d >= 0 && d <= 100)) throw new DraftError(outOfRange(label, 'curtate', 0, 100, '%'), `${path}.d`);
-      if (!(pct >= 5 && pct <= pctMax)) throw new DraftError(outOfRange(label, 'percent', 5, pctMax, '%'), `${path}.pct`);
+      if (!(pct >= 5 && pct <= pctMax)) throw new DraftError(outOfRange(label, 'roll', 5, pctMax, '%'), `${path}.pct`);
     }
     if (cross.type === 'spline') {
       if (!(peak >= 30 && peak <= 70)) throw new DraftError(outOfRange(label, 'peak', 30, 70, '%'), `${path}.peak`);
@@ -911,6 +914,7 @@ export function surfaceZAt(surface: PlateSurface, x: number, y: number, row = ro
 }
 
 export type SurfacePart = 'arch' | 'channel' | 'land';
+export interface SectionRun { part: SurfacePart; pts: Pt[] }
 
 // what carved the surface at x on a station row
 function sectionPartAt(surface: PlateSurface, row: SurfaceRow, x: number, y: number): SurfacePart {
@@ -927,7 +931,7 @@ const SECTION_SCAN_MM = 1;
 
 // the surface at a station edge to edge, split into runs by what carved each: the same height
 // field the overlays slice, so the section can't disagree with them at the corners
-export function calcSectionRuns(surface: PlateSurface, y: number, tolMm = SECTION_TOLERANCE_MM): { part: SurfacePart; pts: Pt[] }[] {
+export function calcSectionRuns(surface: PlateSurface, y: number, tolMm = SECTION_TOLERANCE_MM): SectionRun[] {
   let row = rowAt(surface, y);
   let half = row.outerHalf;
   if (half === null) return [];
@@ -1037,7 +1041,20 @@ export interface CrossSectionOpts {
   showGuides: boolean;
   shown: Record<Plate, CrossShapeParams>;
   sections: Record<Plate, CrossArchSection | null>;
+  runs: Record<Plate, SectionRun[]>;
 }
+
+// the station's arch laid flat on the plate's own plan, the station line standing for the plate's
+// outer surface. The back falls below it, as it does in the section
+export const renderPlanArch = (runs: SectionRun[], plate: Plate, xOffset: number, y: number, pal: PanelPalette) => (g: any, ui: any): void => {
+  let sign = plate === 'top' ? 1 : -1;
+  let color = pal.ink(plate === 'top' ? TOP_ARCH_INK : BACK_ARCH_INK);
+  for (let run of runs) {
+    if (run.part !== 'arch') continue;
+    let d = run.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x + xOffset} ${y + sign * pt.y}`).join(' ');
+    renderPath(d, color, STROKE_WEIGHT.section)(g, ui);
+  }
+};
 
 // the transverse section at the cursor, both plates on the one rib box, drawn under the top
 // plate. Widths come off each plate's whole edge, its corners' flats and the back's button with
@@ -1073,7 +1090,7 @@ export const renderCrossSection = (
     parts.push(renderSegment(new Pt(-half, innerZ), new Pt(half, innerZ), pal.neutral, STROKE_WEIGHT.guide));
     for (let side of [1, -1]) parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * half, zBase), pal.neutral, STROKE_WEIGHT.guide));
 
-    for (let run of calcSectionRuns(surface, y)) {
+    for (let run of opts.runs[plate]) {
       let d = run.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${zBase + sign * pt.y}`).join(' ');
       if (run.part === 'land') parts.push(renderPath(d, pal.neutral, STROKE_WEIGHT.guide));
       else if (run.part === 'channel') parts.push(renderPath(d, pal.ink(CHANNEL_INK), STROKE_WEIGHT.section));
