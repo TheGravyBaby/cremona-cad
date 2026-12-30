@@ -131,8 +131,6 @@ export interface CornersSolve {
   failures: SolveFailure[];
 }
 
-export type PlateContourKey = 'top' | 'back' | 'purfling';
-export type PlateContourFailure = SolveFailure<PlateContourKey>;
 export type OuterCornerKey = 'U3' | 'U31' | 'C2' | 'C21' | 'C1' | 'C11' | 'L3' | 'L31';
 
 // the plates' outlines as closed SVG paths, the corner arcs at the plate edge with their cutoffs
@@ -147,7 +145,7 @@ export interface PlateContourSolve {
   outerPurfling: string | null;
   corners: Partial<Record<OuterCornerKey, Arc>>;
   button: { path: string; cap: Arc } | null;
-  failures: PlateContourFailure[];
+  failures: SolveFailure[];
 }
 
 export type FlutingKey = 'top' | 'back';

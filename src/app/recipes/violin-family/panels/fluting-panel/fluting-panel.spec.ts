@@ -240,6 +240,8 @@ describe('the channel past a short corner', () => {
       const p = seeded();
       p.corners!.UCr.y += 24;
       p.corners!.C2R *= 5;
+      // run on past the tip, an arc this long would draw the plate's corner out until it crossed itself
+      p.plateContour!.C2Cutoff = 0;
       p.fluting!.takeoff.upperBout = upperBout;
       const s = solveFluting(p)!;
       expect(s.failures).toEqual([]);

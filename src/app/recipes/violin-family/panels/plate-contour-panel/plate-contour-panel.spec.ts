@@ -196,6 +196,28 @@ describe('the plates', () => {
     expect(compound.failures).toEqual([]);
     for (const key of ['U31', 'C21', 'C11', 'L31'] as const) expect(compound.corners[key]).toBeDefined();
     for (const d of [compound.top!, compound.back!, compound.purfling!]) expect(subpaths(d)).toBe(1);
+    // the corner's short second arcs are used up before the purfling is far in, and the line has to turn before them
+    const plate = points(compound.top!);
+    for (const d of [compound.purfling!, compound.outerPurfling!]) {
+      for (const q of points(d)) expect(pointInPolygon(q, plate)).toBe(true);
+    }
+  });
+
+  it('keep a viol corner on its own tip as C0 tightens and the C arcs wrap round it', () => {
+    let drawn = 0;
+    for (const fraction of [1, 0.7, 0.5, 0.45, 0.4]) {
+      const q = seeded();
+      q.corners!.useViolCornerUC = true;
+      q.corners!.useViolCornerLC = true;
+      q.bouts!.C0R *= fraction;
+      const viol = solvePlateContour(q)!;
+      if (!viol.top) continue;
+      drawn++;
+      const idx = buildPolylineIndex(points(viol.top));
+      const reach = 2 * (q.body.overhang + q.body.rib);
+      for (const tip of [q.corners!.UCr, q.corners!.LCr]) expect(distPointToPolylineIndexed(tip, idx), `C0 at ${fraction}`).toBeLessThan(reach);
+    }
+    expect(drawn).toBeGreaterThan(1);
   });
 });
 
@@ -268,8 +290,7 @@ describe('the purfling', () => {
     expect(outside(q), 'no C0 this seed takes puts the lower corner outside it').toBe(true);
     q.plateContour!.purflingOffset = q.corners!.C2R + q.body.overhang + q.body.rib + 1;
     const far = solvePlateContour(q)!;
-    expect(far.failures.map(f => f.unsolved)).toEqual([['purfling']]);
-    expect(far.failures[0].message).toContain('Purfling');
+    expect(far.failures.map(f => f.field)).toEqual(['plateContour.purflingOffset']);
     expect(far.purfling).toBeNull();
     expect(far.top).not.toBeNull();
   });
@@ -328,7 +349,7 @@ describe('the purfling across a viol neck', () => {
       const q = violSeeded();
       q.plateContour!.neckPurflingRadius = r;
       const s = solvePlateContour(q)!;
-      expect(s.failures.map(f => f.unsolved)).toEqual([['purfling']]);
+      expect(s.failures.map(f => f.field)).toEqual(['plateContour.neckPurflingRadius']);
       expect(s.purfling).toBeNull();
       expect(s.top).not.toBeNull();
     }
@@ -369,11 +390,40 @@ describe('a viol neck\'s button', () => {
 });
 
 describe('what cannot be drawn', () => {
+  const fieldOf = (p: ViolinFamilyParams, path: string): [any, string] => {
+    const keys = path.split('.');
+    const last = keys.pop()!;
+    return [keys.reduce((at: any, key) => at[key], p), last];
+  };
+
+  it('blames the field at fault, and draws the rest', () => {
+    for (const [field, value, drawn] of [
+      ['plateContour.button.width', 0, ['top', 'purfling']],
+      ['plateContour.button.height', -1, ['top', 'purfling']],
+      ['plateContour.U3Cutoff', -170, ['purfling']],
+      ['plateContour.C1Cutoff', -170, ['purfling']],
+      ['plateContour.U3Cutoff', 90, ['purfling']],
+      ['plateContour.L3Cutoff', 90, ['purfling']],
+      ['plateContour.button.width', 1000, ['top', 'purfling']],
+      ['plateContour.purflingOffset', 0.5, ['top', 'back']],
+      ['plateContour.purflingChannelDepth', 20, ['top', 'back']],
+      ['plateContour.purflingOffset', 0, ['top', 'back']],
+      ['plateContour.purflingChannelDepth', 0, ['top', 'back']],
+    ] as const) {
+      const p = seeded();
+      const [at, key] = fieldOf(p, field);
+      at[key] = value;
+      const s = solvePlateContour(p)!;
+      expect(s.failures.map(f => f.field)).toEqual([field]);
+      for (const part of drawn) expect(s[part], `${part} with ${field} at ${value}`).not.toBeNull();
+    }
+  });
+
   it('fails the plates while a cutoff is cleared, keeps the purfling, and draws no NaN', () => {
     const p = seeded();
     (p.plateContour as any).C2Cutoff = null;
     const s = solvePlateContour(p)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['top', 'back']]);
+    expect(s.failures.map(f => f.field)).toEqual(['plateContour.C2Cutoff']);
     expect(s.top).toBeNull();
     expect(s.purfling).not.toBeNull();
     expect(s.purfling).not.toMatch(/NaN/);
@@ -384,7 +434,7 @@ describe('what cannot be drawn', () => {
     (p.plateContour as any).U31Cutoff = null;
     expect(solvePlateContour(p)!.failures).toEqual([]);
     p.corners!.U31DoubleArc = true;
-    expect(solvePlateContour(p)!.failures.map(f => f.unsolved)).toEqual([['top', 'back']]);
+    expect(solvePlateContour(p)!.failures.map(f => f.field)).toEqual(['plateContour.U31Cutoff']);
   });
 
   it('fails everything, once, while an arc of the rib outline has not solved', () => {
