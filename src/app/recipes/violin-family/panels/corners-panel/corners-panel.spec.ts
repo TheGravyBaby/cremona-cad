@@ -234,9 +234,14 @@ describe('a viol corner', () => {
     expect(dist(c.L4!, c.L1!)).toBeCloseTo(Math.abs(c.L4!.r - c.L1!.r), 6);
   });
 
-  it('keeps the Cremonese corner solved underneath, so turning the viol corner off puts it back', () => {
-    expect(c.U3).not.toBeNull();
-    expect(c.L3).not.toBeNull();
+  it('stands in place of the Cremonese corner, which comes back as it was when it is turned off', () => {
+    expect([c.U2, c.U3, c.L2, c.L3]).toEqual([null, null, null, null]);
+    const q = seeded();
+    const before = solveCorners(q)!;
+    q.corners!.useViolCornerUC = q.corners!.useViolCornerLC = true;
+    solveCorners(q);
+    q.corners!.useViolCornerUC = q.corners!.useViolCornerLC = false;
+    expect(solveCorners(q)).toEqual(before);
   });
 
   it('is not failed by the switched-off fields of the corner beneath', () => {

@@ -6,12 +6,12 @@
         <label class="field-cell">
             <span class="field-title">Height</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1)"
-                [(ngModel)]="mo.neckBlock.height" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.neckBlock.height" [attr.aria-invalid]="isFailed('mould.neckBlock.height')" (input)="recordEditAndRedraw()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Width</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1)"
-                [(ngModel)]="mo.neckBlock.width" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.neckBlock.width" [attr.aria-invalid]="isFailed('mould.neckBlock.width')" (input)="recordEditAndRedraw()" />
         </label>
     </div>
 </section>
@@ -22,12 +22,12 @@
         <label class="field-cell">
             <span class="field-title">Height</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(4)"
-                [(ngModel)]="mo.upperCornerBlock.height" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.upperCornerBlock.height" [attr.aria-invalid]="isFailed('mould.upperCornerBlock.height')" (input)="recordEditAndRedraw()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Width</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(4)"
-                [(ngModel)]="mo.upperCornerBlock.width" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.upperCornerBlock.width" [attr.aria-invalid]="isFailed('mould.upperCornerBlock.width')" (input)="recordEditAndRedraw()" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
@@ -39,9 +39,9 @@
             <div class="xy-field" data-xy-point role="group" aria-label="Upper corner block pad"
                 [style.borderColor]="pal.ink(4).faint(5)" title="Arrow keys move the block from either box">
                 <input type="number" class="basic-input" step="0.5" data-xy="x" aria-label="Upper corner block pad X"
-                    [(ngModel)]="mo.upperCornerBlock.pad.x" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="mo.upperCornerBlock.pad.x" [attr.aria-invalid]="isFailed('mould.upperCornerBlock.pad.x')" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="0.5" data-xy="y" aria-label="Upper corner block pad Y"
-                    [(ngModel)]="mo.upperCornerBlock.pad.y" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="mo.upperCornerBlock.pad.y" [attr.aria-invalid]="isFailed('mould.upperCornerBlock.pad.y')" (input)="recordEditAndRedraw()" />
             </div>
         </div>
     </div>
@@ -53,12 +53,12 @@
         <label class="field-cell">
             <span class="field-title">Height</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(2)"
-                [(ngModel)]="mo.lowerCornerBlock.height" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.lowerCornerBlock.height" [attr.aria-invalid]="isFailed('mould.lowerCornerBlock.height')" (input)="recordEditAndRedraw()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Width</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(2)"
-                [(ngModel)]="mo.lowerCornerBlock.width" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.lowerCornerBlock.width" [attr.aria-invalid]="isFailed('mould.lowerCornerBlock.width')" (input)="recordEditAndRedraw()" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
@@ -70,9 +70,9 @@
             <div class="xy-field" data-xy-point role="group" aria-label="Lower corner block pad"
                 [style.borderColor]="pal.ink(2).faint(5)" title="Arrow keys move the block from either box">
                 <input type="number" class="basic-input" step="0.5" data-xy="x" aria-label="Lower corner block pad X"
-                    [(ngModel)]="mo.lowerCornerBlock.pad.x" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="mo.lowerCornerBlock.pad.x" [attr.aria-invalid]="isFailed('mould.lowerCornerBlock.pad.x')" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="0.5" data-xy="y" aria-label="Lower corner block pad Y"
-                    [(ngModel)]="mo.lowerCornerBlock.pad.y" (input)="recordEditAndRedraw()" />
+                    [(ngModel)]="mo.lowerCornerBlock.pad.y" [attr.aria-invalid]="isFailed('mould.lowerCornerBlock.pad.y')" (input)="recordEditAndRedraw()" />
             </div>
         </div>
     </div>
@@ -84,19 +84,19 @@
         <label class="field-cell">
             <span class="field-title">Height</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(0)"
-                [(ngModel)]="mo.endBlock.height" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.endBlock.height" [attr.aria-invalid]="isFailed('mould.endBlock.height')" (input)="recordEditAndRedraw()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Width</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(0)"
-                [(ngModel)]="mo.endBlock.width" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.endBlock.width" [attr.aria-invalid]="isFailed('mould.endBlock.width')" (input)="recordEditAndRedraw()" />
         </label>
     </div>
 </section>
 
 <section class="ui-group">
     <div class="input-group basic-row field-row" role="group">
-        <app-mm-inch label="Bit Diameter" [step]="0.05" [min]="0" [value]="mo.bitDiameter"
+        <app-mm-inch label="Bit Diameter" [step]="0.05" [min]="0" [value]="mo.bitDiameter" [invalid]="isFailed('mould.bitDiameter')"
             (valueChange)="mo.bitDiameter = $event; recordEditAndRedraw()"></app-mm-inch>
         <button type="button" class="ghost-button" (click)="showFieldHelp('bitDiameter')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
@@ -120,7 +120,7 @@
         <label class="field-cell">
             <span class="field-title">Window Inset</span>
             <input type="number" class="basic-input" step="0.5" min="0"
-                [(ngModel)]="mo.windowInset" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="mo.windowInset" [attr.aria-invalid]="isFailed('mould.windowInset')" (input)="recordEditAndRedraw()" />
         </label>
     </div>
     }

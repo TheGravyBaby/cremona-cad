@@ -116,8 +116,13 @@ export function stationsOverlap(section: string, y: number): string {
   return `${section}: two stations sit at ${mm(y)}. Move one of them.`;
 }
 
-export function leftOut(section: string, part: string, plural = false): string {
-  return `${section}: there's no room for the ${part}, so ${plural ? 'they are' : 'it is'} left out.`;
+// `shrink` is the field that makes the room
+export function leftOut(section: string, part: string, plural = false, shrink?: string): string {
+  return `${section}: there's no room for the ${part}, so ${plural ? 'they are' : 'it is'} left out.` + (shrink ? ` Make the ${shrink} smaller.` : '');
+}
+
+export function mouldInPieces(): string {
+  return 'Mould: the blocks cut the mould into separate pieces. Bring the corner blocks back over the tips, or make the blocks smaller.';
 }
 
 export function fourPointRadii(): string {

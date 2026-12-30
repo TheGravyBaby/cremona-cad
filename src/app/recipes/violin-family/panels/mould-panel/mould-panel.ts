@@ -1,32 +1,45 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  angleFromCenter, angleOnDrawnArc, flipRectAboutY, lineCircleIntersection, lineFromPointAndSlope, offsetArcRadius, pointInPolygon, pointOnCircle, lineNormal, stepAlong,
+  angleFromCenter, angleOnDrawnArc, flipCircleAboutY, flipPointAboutY, flipRectAboutY, lineCircleIntersection, lineFromPointAndSlope, lineNormal, offsetArcRadius, pointInPolygon, pointOnCircle, signedArcSweep, stepAlong, TURN,
 } from '../../../../helpers/math/simpleGeometry';
-import { circleCircleIntersections, filletBetween, filletRightAngleCorner, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
+import { circleCircleIntersections, filletRightAngleCorner, solveTangentCircleAndLine } from '../../../../helpers/math/draftMath';
 import { combinePathStrings, pathFromCircle, pathFromRect, pathFromSlot, pathsBounds, samplePathToPolyline, translatePath } from '../../../../helpers/math/pathMath';
-import { buildPolylineIndex, distPointToPolylineIndexed, PolylineIndex, rayPolylineIntersection } from '../../../../helpers/math/vibeMath';
+import { buildPolylineIndex, distPointToPolylineIndexed, rayPolylineIntersection } from '../../../../helpers/math/vibeMath';
 import { differenceFromManyPaths, intersectionFromTwoPaths, mirroredLoop } from '../../../../helpers/math/pathVibes';
 import { renderPath, renderRect, renderSolveFailures } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
-import { Arc, arcFromCircleAndPoints, Circle, Line, Pt, Rectangle } from '../../../../models/types';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
+import { Arc, arcFromCircle, arcFromCircleAndPoints, Circle, Line, Pt, Rectangle } from '../../../../models/types';
 import { MmInchField } from '../../../../shared/mm-inch-field';
+import { warn } from '../../../../shared/message-emitter';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
-import { MouldKey, MouldSolve } from '../../violin-family-solves';
+import { MouldSolve } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
-import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
+import { RibArcs, solvedRibArcs } from '../corners-panel/corners-panel';
 import { defineChannelPath } from '../fluting-panel/fluting-panel';
 import { definePurflingPath } from '../plate-contour-panel/plate-contour-panel';
-import { drawFirst, fillEveryField, leftOut, needsAboveZero, needsZeroOrMore, tooLarge } from '../../../../docs/messages';
+import { drawFirst, leftOut, mouldInPieces, needsAboveZero, needsZeroOrMore, tooLarge, tooSmall } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
 
 // The inside mould the ribs are bent round: the rib outline with the blocks cut out of it, and the
-// clamp box's windows behind them. Panel and render, then the solve and the blocks' cutting layout.
+// clamp box's windows or holes behind them. Panel, then the solve, the blocks' cutting layout and
+// the render.
+
+// used to be a user-facing param; in practice one depth suited every instrument, so it's fixed
+const MOULD_CHANNEL_DEPTH = 4;
+const MOULD_WALL = 1.1;
+// the export samples the outline ten times finer than the panel's preview
+export const MOULD_EXPORT_STEP = 0.1;
+// a notch's relief is cut this much over the bit's radius, and set in from the corner by as much
+const RELIEF_EASE = 0.5;
+
+type MouldBlocks = NonNullable<MouldSolve['blocks']>;
+type WindowPiece = Arc | [Pt, Pt];
 
 @Component({
   selector: 'app-vf-mould-panel',
@@ -67,11 +80,13 @@ export class MouldPanel extends PanelComponentBase {
 
   reportSolveFailures(): void {
     reportFailures(this.s.failures, 'Mould');
+    if (this.s.inPieces) warn(mouldInPieces(), 'Mould');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
     let s = this.s = solveMould(p)!;
+    this.shownFailures = s.failures;
     // the fluting channel's corner joins struck on the rib line: the wood the blocks have to fill
     let rib = this.flags.showRibJoin ? solvedRibArcs(p) : null;
     let join = rib ? defineChannelPath(p, rib, p.body.overhang + p.body.rib, p.body.overhang + p.body.rib).path : null;
@@ -83,373 +98,454 @@ export class MouldPanel extends PanelComponentBase {
   }
 }
 
-// used to be a user-facing param; in practice one depth suited every instrument, so it's fixed
-const MOULD_CHANNEL_DEPTH = 4;
-const MOULD_WALL = 1.1;
-// the export samples the outline ten times finer than the panel's preview
-export const MOULD_EXPORT_STEP = 0.1;
+// a later panel reads the mould by calling this; it returns and never writes to the params. `step`
+// is how finely the outline is sampled where the blocks cut it
+export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
+  if (!p.mould || !p.corners || !p.bouts) return null;
+  let s: MouldSolve = { blocks: null, ribOutline: null, outline: null, notchOutline: null, inPieces: false, reliefs: [], clampBox: [], alignmentHoles: [], failures: [] };
+  let { clampBox, windowInset, alignmentHoles } = p.mould;
 
-const BLOCK_KEYS: MouldKey[] = ['neckBlock', 'upperCornerBlock', 'lowerCornerBlock', 'endBlock'];
-
-// the mould and its clamp box in grey, the blocks each in their own ink, the rib outline under it all
-// when asked for
-export const renderMould = (s: MouldSolve, pal: PanelPalette, flags: ViolinFamilyViewFlags) => (g: any, ui: any): void => {
-  if (flags.showRibOutline && s.ribOutline) renderPath(s.ribOutline, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
-  if (s.outline) renderPath(combinePathStrings([...s.clampBox, ...s.alignmentHoles.map(pathFromCircle), s.outline]), pal.neutral)(g, ui);
-  if (flags.showBlocks && s.blocks) {
-    let b = s.blocks;
-    renderRect(b.neck, pal.ink(1))(g, ui);
-    renderRect(b.upperCorner, pal.ink(4))(g, ui);
-    renderRect(flipRectAboutY(b.upperCorner), pal.ink(4))(g, ui);
-    renderRect(b.lowerCorner, pal.ink(2))(g, ui);
-    renderRect(flipRectAboutY(b.lowerCorner), pal.ink(2))(g, ui);
-    renderRect(b.end, pal.ink(0))(g, ui);
+  let rib = solvedRibArcs(p);
+  if (!rib) {
+    s.failures.push(readFailure(new DraftError(drawFirst('Mould', 'bouts and corners'), 'corners'), 'Mould'));
+    return s;
   }
-};
+  s.ribOutline = definePurflingPath(p, rib, 0)!;
 
-function calcRectMinX(r: Rectangle): number {
-  return Math.min(r.Pt1.x, r.Pt2.x);
+  let neck: Rectangle | null = null;
+  let upperCorner: Rectangle | null = null;
+  let lowerCorner: Rectangle | null = null;
+  let end: Rectangle | null = null;
+  try { neck = solveNeckBlock(p, rib); } catch (e) { s.failures.push(readFailure(e, 'Neck block')); }
+  try { upperCorner = solveUpperCornerBlock(p); } catch (e) { s.failures.push(readFailure(e, 'Upper corner blocks')); }
+  try { lowerCorner = solveLowerCornerBlock(p); } catch (e) { s.failures.push(readFailure(e, 'Lower corner blocks')); }
+  try { end = solveEndBlock(p); } catch (e) { s.failures.push(readFailure(e, 'End block')); }
+  if (!neck || !upperCorner || !lowerCorner || !end) return s;
+  let b = s.blocks = { neck, upperCorner, lowerCorner, end };
+
+  try { solveOutline(p, b, s, step); } catch (e) { s.failures.push(readFailure(e, 'Mould')); }
+  if (!s.outline) return s;
+
+  if (clampBox === 'windows' && !(windowInset > 0)) {
+    s.failures.push(readFailure(new DraftError(needsAboveZero('Clamp box', 'window inset'), 'mould.windowInset'), 'Clamp box'));
+  }
+  else if (clampBox === 'windows') {
+    let solveUpper = p.bouts.useViolNeck ? solveUpperViolWindow : solveUpperWindow;
+    try { s.clampBox.push(solveUpper(p, rib, b)); } catch (e) { s.failures.push(readFailure(e, 'Upper window')); }
+    try { s.clampBox.push(solveCenterWindow(p, rib, b)); } catch (e) { s.failures.push(readFailure(e, 'Center window')); }
+    try { s.clampBox.push(solveLowerWindow(p, rib, b)); } catch (e) { s.failures.push(readFailure(e, 'Lower window')); }
+  }
+  if (clampBox === 'holes') {
+    try { s.clampBox.push(solveNeckSlot(p, b, s)); } catch (e) { s.failures.push(readFailure(e, 'Neck slot')); }
+    try { s.clampBox.push(...solveUpperCornerHoles(b, s)); } catch (e) { s.failures.push(readFailure(e, 'Upper corner holes')); }
+    try { s.clampBox.push(...solveLowerCornerHoles(b, s)); } catch (e) { s.failures.push(readFailure(e, 'Lower corner holes')); }
+    try { s.clampBox.push(solveEndSlot(p, b, s)); } catch (e) { s.failures.push(readFailure(e, 'End slot')); }
+  }
+  if (alignmentHoles) try { s.alignmentHoles = solveAlignmentHoles(p, b, s); } catch (e) { s.failures.push(readFailure(e, 'Alignment holes')); }
+  return s;
 }
 
-function calcRectMinY(r: Rectangle): number {
-  return Math.min(r.Pt1.y, r.Pt2.y);
+// the blocks stand inside the ribs. The neck and end blocks run bottom left to top right; a corner
+// block runs from its outer corner, out past the tip, in to the notch's inner corner
+function solveNeckBlock(p: ViolinFamilyParams, rib: RibArcs): Rectangle {
+  let { width, height } = p.mould!.neckBlock;
+  needFields('Neck block', 'mould.neckBlock', { width, height });
+  if (!(width > 0)) throw new DraftError(needsAboveZero('Neck block', 'width'), 'mould.neckBlock.width');
+  if (!(height > 0)) throw new DraftError(needsAboveZero('Neck block', 'height'), 'mould.neckBlock.height');
+
+  // a viol neck's block hangs from the neck's join rather than the outline's end
+  let top = p.bouts!.useViolNeck ? pointOnCircle(rib.V0!, rib.V0!.start).y : p.body.height - p.body.overhang - p.body.rib;
+  return new Rectangle(new Pt(-width / 2, top - height), new Pt(width / 2, top));
 }
 
-function calcRectMaxY(r: Rectangle): number {
-  return Math.max(r.Pt1.y, r.Pt2.y);
+function solveUpperCornerBlock(p: ViolinFamilyParams): Rectangle {
+  let { width, height, pad } = p.mould!.upperCornerBlock;
+  let { UCr } = p.corners!;
+  needFields('Upper corner blocks', 'mould.upperCornerBlock', { width, height });
+  needFields('Upper corner blocks', 'mould.upperCornerBlock.pad', { x: pad.x, y: pad.y });
+  if (!(width > 0)) throw new DraftError(needsAboveZero('Upper corner blocks', 'width'), 'mould.upperCornerBlock.width');
+  if (!(height > 0)) throw new DraftError(needsAboveZero('Upper corner blocks', 'height'), 'mould.upperCornerBlock.height');
+
+  let outer = new Pt(UCr.x + pad.x, UCr.y + pad.y);
+  return new Rectangle(outer, new Pt(outer.x - width, outer.y + height));
 }
 
-// wraps solveTangentCircleAndLine with the extra points this mould construction needs —
-// where the fillet touches the wall and where it touches Q — that a bare circle doesn't carry
-function calcClampFillet(t: Line, Q: Circle, Pr: number, diff: boolean, side: 1 | -1, near: Pt) {
-  const center = solveTangentCircleAndLine(t, Q, Pr, diff, side, near);
-  if (!center) return null;
-  const normal = lineNormal(t);
-  const lineTangent = stepAlong(center, normal, -side * Pr);
-  const circleAngle = angleFromCenter(Q, center);
-  return { center, lineTangent, circleTangent: pointOnCircle(Q, circleAngle), circleAngle };
+function solveLowerCornerBlock(p: ViolinFamilyParams): Rectangle {
+  let { width, height, pad } = p.mould!.lowerCornerBlock;
+  let { LCr } = p.corners!;
+  needFields('Lower corner blocks', 'mould.lowerCornerBlock', { width, height });
+  needFields('Lower corner blocks', 'mould.lowerCornerBlock.pad', { x: pad.x, y: pad.y });
+  if (!(width > 0)) throw new DraftError(needsAboveZero('Lower corner blocks', 'width'), 'mould.lowerCornerBlock.width');
+  if (!(height > 0)) throw new DraftError(needsAboveZero('Lower corner blocks', 'height'), 'mould.lowerCornerBlock.height');
+
+  let outer = new Pt(LCr.x + pad.x, LCr.y + pad.y);
+  return new Rectangle(outer, new Pt(outer.x - width, outer.y - height));
+}
+
+function solveEndBlock(p: ViolinFamilyParams): Rectangle {
+  let { width, height } = p.mould!.endBlock;
+  needFields('End block', 'mould.endBlock', { width, height });
+  if (!(width > 0)) throw new DraftError(needsAboveZero('End block', 'width'), 'mould.endBlock.width');
+  if (!(height > 0)) throw new DraftError(needsAboveZero('End block', 'height'), 'mould.endBlock.height');
+
+  let bottom = p.body.overhang + p.body.rib;
+  return new Rectangle(new Pt(-width / 2, bottom), new Pt(width / 2, bottom + height));
+}
+
+// the rib outline with the six blocks cut out of it, and each notch's inner corners eased for the bit
+function solveOutline(p: ViolinFamilyParams, b: MouldBlocks, s: MouldSolve, step: number): void {
+  let { bitDiameter } = p.mould!;
+  needFields('Mould', 'mould', { bitDiameter });
+  if (bitDiameter < 0) throw new DraftError(needsZeroOrMore('Mould', 'bit diameter'), 'mould.bitDiameter');
+
+  let upperLeft = flipRectAboutY(b.upperCorner);
+  let lowerLeft = flipRectAboutY(b.lowerCorner);
+  let notches = [b.neck, b.upperCorner, upperLeft, b.lowerCorner, lowerLeft, b.end].map(pathFromRect);
+  s.notchOutline = differenceFromManyPaths(s.ribOutline!, notches, step);
+
+  // a round bit can't cut a square inside corner, so a circle its size, a little over, is set back
+  // along the corner's diagonal and reaches just past it
+  if (bitDiameter > 0) {
+    let d = Math.SQRT1_2;
+    let reach = RELIEF_EASE * Math.SQRT2;
+    s.reliefs = [
+      { corner: b.neck.Pt1, inward: new Pt(d, d), reach },
+      { corner: new Pt(b.neck.Pt2.x, b.neck.Pt1.y), inward: new Pt(-d, d), reach },
+      { corner: b.upperCorner.Pt2, inward: new Pt(d, -d), reach },
+      { corner: upperLeft.Pt2, inward: new Pt(-d, -d), reach },
+      { corner: b.lowerCorner.Pt2, inward: new Pt(d, d), reach },
+      { corner: lowerLeft.Pt2, inward: new Pt(-d, d), reach },
+      { corner: new Pt(b.end.Pt1.x, b.end.Pt2.y), inward: new Pt(d, -d), reach },
+      { corner: b.end.Pt2, inward: new Pt(-d, -d), reach },
+    ];
+    let r = bitDiameter / 2 + RELIEF_EASE;
+    let circles = s.reliefs.map(({ corner, inward }) => pathFromCircle({ ...stepAlong(corner, inward, r - reach), r }));
+    s.outline = differenceFromManyPaths(s.ribOutline!, [...notches, ...circles], step);
+  }
+  else s.outline = s.notchOutline;
+
+  s.inPieces = (s.outline.match(/M/g) ?? []).length > 1;
+}
+
+// The clamp box is three closed windows rather than free chords: flanks ride the inset bout arcs,
+// and the horizontal faces sit a fixed web back from every block face, so blocks always keep solid
+// material behind them and the beams between windows contain the corner blocks. The web is half the
+// window inset, and is also the radius every corner is rounded to, comfortably above any sane bit.
+
+// the upper window's bottom: a face a web over the corner blocks, or up where the inset flank itself
+// stops, and the round and flank that carry it up to U1
+function calcUpperWindowFoot(p: ViolinFamilyParams, rib: RibArcs, b: MouldBlocks) {
+  let { windowInset } = p.mould!;
+  let web = windowInset / 2;
+  // blocks that reach each other leave nothing between them, whatever the inset
+  if (b.neck.Pt1.y <= b.upperCorner.Pt2.y) {
+    if (b.neck.height! > b.upperCorner.height!) throw new DraftError(leftOut('Clamp box', 'upper window', false, 'neck block height'), 'mould.neckBlock.height');
+    throw new DraftError(leftOut('Clamp box', 'upper window', false, 'upper corner block height'), 'mould.upperCornerBlock.height');
+  }
+  // the window's top rounds into U1, so it needs the block to stop short of U1's end
+  if (b.neck.Pt1.y <= pointOnCircle(rib.U1, rib.U1.end).y) throw new DraftError(leftOut('Clamp box', 'upper window', false, 'neck block height'), 'mould.neckBlock.height');
+
+  // below U1 the flank is U2, or a viol corner's U4, which curves out from the body when its tip flares
+  let outer = p.corners!.useViolCornerUC ? rib.U4! : rib.U2!;
+  let flares = signedArcSweep(outer) > 0;
+  if (rib.U1.r <= windowInset || (!flares && outer.r <= windowInset)) throw new DraftError(tooLarge('Clamp box', 'window inset'), 'mould.windowInset');
+  let U1 = offsetArcRadius(rib.U1, -windowInset);
+  let flank = offsetArcRadius(outer, flares ? windowInset : -windowInset);
+
+  let y = Math.max(b.upperCorner.Pt2.y + web, pointOnCircle(flank, flank.end).y);
+  let face = lineFromPointAndSlope(new Pt(0, y), 0);
+  let round = calcWindowRound(face, flank, web, !flares, -1, pointOnCircle(flank, flank.end));
+  if (round && angleOnDrawnArc(flank, round.angle)) return { y, flat: round.flat, U1, pieces: [arcFromCircle(flank, flank.start, round.angle), round.arc] };
+
+  // a viol neck drops the bout's widest point, so the face's round can land above the flank, on U1
+  round = calcWindowRound(face, U1, web, true, -1, pointOnCircle(U1, U1.end));
+  if (!round || !angleOnDrawnArc(U1, round.angle)) throw new DraftError(leftOut('Clamp box', 'upper window', false, 'window inset'), 'mould.windowInset');
+  return { y, flat: round.flat, U1: arcFromCircle(U1, U1.start, round.angle), pieces: [round.arc] };
+}
+
+function solveUpperWindow(p: ViolinFamilyParams, rib: RibArcs, b: MouldBlocks): string {
+  let { windowInset, neckBlock } = p.mould!;
+  let foot = calcUpperWindowFoot(p, rib, b);
+  let web = windowInset / 2;
+  let U1 = foot.U1;
+
+  let topY = Math.min(b.neck.Pt1.y - web, pointOnCircle(U1, U1.start).y);
+  let top = calcWindowRound(lineFromPointAndSlope(new Pt(0, topY), 0), U1, web, true, 1, pointOnCircle(U1, U1.start));
+  // a round that leaves its face too close to the centerline would cross its own mirror image, and
+  // one that meets the flank past U1's end would double back
+  if (!top || top.flat.x <= web || foot.flat.x <= web || topY - foot.y < 2 * web || top.touch.y <= pointOnCircle(U1, U1.end).y)
+    throw new DraftError(leftOut('Clamp box', 'upper window', false, 'window inset'), 'mould.windowInset');
+
+  // the web alone leaves the frame skinny behind the block, right where the clamp bears, so a
+  // bump stands into the window there: the full inset of wood across the block's width, each
+  // end falling away in an S. Left out where it would close the window or has nowhere to land
+  let bumpY = b.neck.Pt1.y - windowInset;
+  let bump = new Pt(neckBlock.width / 2, bumpY);
+  let shoulder = bumpY < topY && bumpY - foot.y >= 2 * web ? solveBumpShoulder(bump, 1, topY, top, U1, web) : null;
+  if (shoulder) return mirroredLoop([...shoulder, ...foot.pieces], [[new Pt(-bump.x, bumpY), bump], [flipPointAboutY(foot.flat), foot.flat]]);
+
+  return mirroredLoop([top.arc, arcFromCircle(U1, top.angle, U1.end), ...foot.pieces], [[flipPointAboutY(top.flat), top.flat], [flipPointAboutY(foot.flat), foot.flat]]);
+}
+
+// a viol's window runs on up the inset of U0 and V0 to a face the full inset behind the neck
+// block, or lower where the two sides' V0 insets close in first, so its rounds just meet
+function solveUpperViolWindow(p: ViolinFamilyParams, rib: RibArcs, b: MouldBlocks): string {
+  let { windowInset } = p.mould!;
+  let foot = calcUpperWindowFoot(p, rib, b);
+  let web = windowInset / 2;
+  if (rib.U0.r <= windowInset) throw new DraftError(tooLarge('Clamp box', 'window inset'), 'mould.windowInset');
+  let V0 = offsetArcRadius(rib.V0!, windowInset);
+  let U0 = offsetArcRadius(rib.U0, -windowInset);
+  let U1 = foot.U1;
+
+  let closeY = V0.x < V0.r + web ? V0.y - Math.sqrt((V0.r + web) ** 2 - V0.x ** 2) + web : Infinity;
+  let faceY = Math.min(b.neck.Pt1.y - windowInset, closeY);
+  let face = lineFromPointAndSlope(new Pt(0, faceY), 0);
+
+  // the round's centre is a web under the face; the arc it lands on is the one running at that height
+  let roundY = faceY - web;
+  let V0Foot = V0.y + (V0.r + web) * Math.sin(V0.end);
+  let U0Foot = U0.y + (U0.r - web) * Math.sin(U0.end);
+  let round: WindowRound | null;
+  let flank: Arc[];
+  if (roundY >= V0Foot) {
+    round = calcWindowRound(face, V0, web, false, 1, pointOnCircle(V0, V0.end));
+    flank = round ? [arcFromCircle(V0, round.angle, V0.end), U0, U1] : [];
+  }
+  else if (roundY >= U0Foot) {
+    round = calcWindowRound(face, U0, web, true, 1, pointOnCircle(U0, U0.end));
+    flank = round ? [arcFromCircle(U0, round.angle, U0.end), U1] : [];
+  }
+  else {
+    round = calcWindowRound(face, U1, web, true, 1, pointOnCircle(U1, U1.start));
+    flank = round ? [arcFromCircle(U1, round.angle, U1.end)] : [];
+  }
+  if (!round || round.flat.x < -1e-9 || foot.flat.x <= web || faceY - foot.y < 2 * web || round.touch.y <= pointOnCircle(U1, U1.end).y)
+    throw new DraftError(leftOut('Clamp box', 'upper window', false, 'window inset'), 'mould.windowInset');
+
+  let faces: [Pt, Pt][] = [[flipPointAboutY(foot.flat), foot.flat]];
+  // where the rounds just meet there is no face between them
+  if (round.flat.x > 1e-3) faces.push([flipPointAboutY(round.flat), round.flat]);
+  return mirroredLoop([round.arc, ...flank, ...foot.pieces], faces);
+}
+
+// center window: a flat face flush with each corner block's inner end, walled off from the
+// C0 waist arc by a vertical run at the block's own x. That flat face is what a caul clamps
+// against to press the corner block home, so its position and span aren't touched; only the
+// two sharp corners on each side (arc-into-wall, wall-into-face) are eased, and only as far
+// as their own leg lengths allow.
+function solveCenterWindow(p: ViolinFamilyParams, rib: RibArcs, b: MouldBlocks): string {
+  let { windowInset } = p.mould!;
+  let web = windowInset / 2;
+  let waist = rib.C0.x - rib.C0.r;
+  if (waist <= windowInset) throw new DraftError(tooLarge('Clamp box', 'window inset', waist), 'mould.windowInset');
+  let C0 = offsetArcRadius(rib.C0, windowInset);
+
+  // each wall stands where C0's inset passes the corner block's outer edge
+  let upper = lineCircleIntersection(lineFromPointAndSlope(b.upperCorner.Pt1, 0), C0).sort((a, c) => a.x - c.x)[0];
+  let lower = lineCircleIntersection(lineFromPointAndSlope(b.lowerCorner.Pt1, 0), C0).sort((a, c) => a.x - c.x)[0];
+  if (!upper || !lower) throw new DraftError(leftOut('Clamp box', 'center window'), 'mould.windowInset');
+  if (upper.x >= b.upperCorner.Pt2.x) throw new DraftError(leftOut('Clamp box', 'center window', false, 'upper corner block width'), 'mould.upperCornerBlock.width');
+  if (lower.x >= b.lowerCorner.Pt2.x) throw new DraftError(leftOut('Clamp box', 'center window', false, 'lower corner block width'), 'mould.lowerCornerBlock.width');
+
+  let topY = b.upperCorner.Pt2.y;
+  let bottomY = b.lowerCorner.Pt2.y;
+  if (topY >= b.neck.Pt1.y) throw new DraftError(leftOut('Clamp box', 'center window', false, 'neck block height'), 'mould.neckBlock.height');
+  if (bottomY <= b.end.Pt2.y) throw new DraftError(leftOut('Clamp box', 'center window', false, 'end block height'), 'mould.endBlock.height');
+
+  let topR = Math.min(web, b.upperCorner.height! / 3, upper.x / 3);
+  let bottomR = Math.min(web, b.lowerCorner.height! / 3, lower.x / 3);
+  // C0's waist curves opposite U1/U2/L1/L2 (concave toward the centerline, not away from it),
+  // so its rounds touch it from outside
+  let topRound = calcWindowRound({ m: Infinity, y: NaN, x: upper.x }, C0, topR, false, -1, upper);
+  let bottomRound = calcWindowRound({ m: Infinity, y: NaN, x: lower.x }, C0, bottomR, false, -1, lower);
+  let topCorner = filletRightAngleCorner(new Pt(upper.x, topY), new Pt(-1, -1), topR);
+  let bottomCorner = filletRightAngleCorner(new Pt(lower.x, bottomY), new Pt(-1, 1), bottomR);
+  if (!topRound || !bottomRound || !topCorner || !bottomCorner) throw new DraftError(leftOut('Clamp box', 'center window', false, 'window inset'), 'mould.windowInset');
+
+  return mirroredLoop([
+    bottomCorner,
+    [new Pt(lower.x, bottomCorner.y), bottomRound.flat],
+    bottomRound.arc,
+    arcFromCircle(C0, bottomRound.angle, topRound.angle),
+    topRound.arc,
+    [topRound.flat, new Pt(upper.x, topCorner.y)],
+    topCorner,
+  ], [
+    [new Pt(topCorner.x, topY), new Pt(-topCorner.x, topY)],
+    [new Pt(bottomCorner.x, bottomY), new Pt(-bottomCorner.x, bottomY)],
+  ]);
+}
+
+// the upper window turned over: a web under the corner blocks, and a web over the end block
+function solveLowerWindow(p: ViolinFamilyParams, rib: RibArcs, b: MouldBlocks): string {
+  let { windowInset, endBlock } = p.mould!;
+  let web = windowInset / 2;
+  if (b.end.Pt2.y >= b.lowerCorner.Pt2.y) {
+    if (b.end.height! > b.lowerCorner.height!) throw new DraftError(leftOut('Clamp box', 'lower window', false, 'end block height'), 'mould.endBlock.height');
+    throw new DraftError(leftOut('Clamp box', 'lower window', false, 'lower corner block height'), 'mould.lowerCornerBlock.height');
+  }
+  // the window's bottom rounds into L1, so it needs the block to stop short of L1's end
+  if (b.end.Pt2.y >= pointOnCircle(rib.L1, rib.L1.end).y) throw new DraftError(leftOut('Clamp box', 'lower window', false, 'end block height'), 'mould.endBlock.height');
+
+  // above L1 the flank is L2, or a viol corner's L4, which curves out from the body when its tip flares
+  let outer = p.corners!.useViolCornerLC ? rib.L4! : rib.L2!;
+  let flares = signedArcSweep(outer) < 0;
+  if (rib.L1.r <= windowInset || (!flares && outer.r <= windowInset)) throw new DraftError(tooLarge('Clamp box', 'window inset'), 'mould.windowInset');
+  let L1 = offsetArcRadius(rib.L1, -windowInset);
+  let flank = offsetArcRadius(outer, flares ? windowInset : -windowInset);
+
+  let topY = Math.min(b.lowerCorner.Pt2.y - web, pointOnCircle(flank, flank.end).y);
+  let topFace = lineFromPointAndSlope(new Pt(0, topY), 0);
+  let top = calcWindowRound(topFace, flank, web, !flares, 1, pointOnCircle(flank, flank.end));
+  let pieces: WindowPiece[];
+  if (top && angleOnDrawnArc(flank, top.angle)) pieces = [top.arc, arcFromCircle(flank, flank.start, top.angle)];
+  else {
+    // tall corner blocks bring the face down past the flank, and its round lands on L1
+    top = calcWindowRound(topFace, L1, web, true, 1, pointOnCircle(L1, L1.end));
+    if (!top) throw new DraftError(leftOut('Clamp box', 'lower window', false, 'window inset'), 'mould.windowInset');
+    L1 = arcFromCircle(L1, L1.start, top.angle);
+    pieces = [top.arc];
+  }
+
+  let bottomY = Math.max(b.end.Pt2.y + web, pointOnCircle(L1, L1.start).y);
+  let bottom = calcWindowRound(lineFromPointAndSlope(new Pt(0, bottomY), 0), L1, web, true, -1, pointOnCircle(L1, L1.start));
+  if (!bottom || bottom.flat.x <= web || top.flat.x <= web || topY - bottomY < 2 * web || bottom.touch.y >= pointOnCircle(L1, L1.end).y)
+    throw new DraftError(leftOut('Clamp box', 'lower window', false, 'window inset'), 'mould.windowInset');
+
+  // the end block's bump, as the neck block's
+  let bumpY = b.end.Pt2.y + windowInset;
+  let bump = new Pt(endBlock.width / 2, bumpY);
+  let shoulder = bumpY > bottomY && topY - bumpY >= 2 * web ? solveBumpShoulder(bump, -1, bottomY, bottom, L1, web) : null;
+  if (shoulder) return mirroredLoop([...pieces, ...shoulder], [[flipPointAboutY(top.flat), top.flat], [new Pt(-bump.x, bumpY), bump]]);
+
+  return mirroredLoop([...pieces, arcFromCircle(L1, bottom.angle, L1.end), bottom.arc], [[flipPointAboutY(top.flat), top.flat], [flipPointAboutY(bottom.flat), bottom.flat]]);
+}
+
+// The hole pattern, each cutout sized from its own block. A corner hole spans the block's inside
+// face, from the block's end in the mould to where the rib line cuts the face off, so it never
+// reaches past the block along the body; it stands its own diameter in from that face, and twin
+// holes keep a diameter of wood between them across the centre line. Behind the neck and end blocks
+// a slot the block's height, its straight the block's width, that same height off the block. The
+// slots stop their own height short of the corner blocks, so a beam is left across the mould
+
+function solveNeckSlot(p: ViolinFamilyParams, b: MouldBlocks, s: MouldSolve): string {
+  let r = p.mould!.neckBlock.height / 2;
+  let end = new Pt(p.mould!.neckBlock.width / 2, b.neck.Pt1.y - 3 * r);
+  if (end.y - r < b.upperCorner.Pt2.y + 2 * r) throw new DraftError(leftOut('Clamp box', 'neck slot', false, 'neck block height'), 'mould.neckBlock.height');
+  if (!isClampHoleClear(end, r, s)) throw new DraftError(leftOut('Clamp box', 'neck slot', false, 'neck block width'), 'mould.neckBlock.width');
+  return pathFromSlot(flipPointAboutY(end), end, r);
+}
+
+function solveUpperCornerHoles(b: MouldBlocks, s: MouldSolve): string[] {
+  let { Pt1: outer, Pt2: inner } = b.upperCorner;
+  let cut = rayPolylineIntersection(inner, -TURN.quarter, samplePathToPolyline(s.ribOutline!, 1, true));
+  let bottom = cut ? Math.max(cut.point.y, outer.y) : outer.y;
+  let r = (inner.y - bottom) / 2;
+  let hole = new Circle(inner.x - 3 * r, bottom + r, r);
+  // the inside face is off the mould altogether
+  if (r <= 0) throw new DraftError(tooSmall('Clamp box', 'upper corner block height'), 'mould.upperCornerBlock.height');
+  if (hole.x < 2 * r) throw new DraftError(leftOut('Clamp box', 'upper corner holes', true, 'upper corner block height'), 'mould.upperCornerBlock.height');
+  // a wider block stands the hole further in from the ribs
+  if (!isClampHoleClear(hole, r, s)) throw new DraftError(tooSmall('Clamp box', 'upper corner block width'), 'mould.upperCornerBlock.width');
+  return [pathFromCircle(hole), pathFromCircle(flipCircleAboutY(hole))];
+}
+
+function solveLowerCornerHoles(b: MouldBlocks, s: MouldSolve): string[] {
+  let { Pt1: outer, Pt2: inner } = b.lowerCorner;
+  let cut = rayPolylineIntersection(inner, TURN.quarter, samplePathToPolyline(s.ribOutline!, 1, true));
+  let top = cut ? Math.min(cut.point.y, outer.y) : outer.y;
+  let r = (top - inner.y) / 2;
+  let hole = new Circle(inner.x - 3 * r, inner.y + r, r);
+  // the inside face is off the mould altogether
+  if (r <= 0) throw new DraftError(tooSmall('Clamp box', 'lower corner block height'), 'mould.lowerCornerBlock.height');
+  if (hole.x < 2 * r) throw new DraftError(leftOut('Clamp box', 'lower corner holes', true, 'lower corner block height'), 'mould.lowerCornerBlock.height');
+  // a wider block stands the hole further in from the ribs
+  if (!isClampHoleClear(hole, r, s)) throw new DraftError(tooSmall('Clamp box', 'lower corner block width'), 'mould.lowerCornerBlock.width');
+  return [pathFromCircle(hole), pathFromCircle(flipCircleAboutY(hole))];
+}
+
+function solveEndSlot(p: ViolinFamilyParams, b: MouldBlocks, s: MouldSolve): string {
+  let r = p.mould!.endBlock.height / 2;
+  let end = new Pt(p.mould!.endBlock.width / 2, b.end.Pt2.y + 3 * r);
+  if (end.y + r > b.lowerCorner.Pt2.y - 2 * r) throw new DraftError(leftOut('Clamp box', 'end slot', false, 'end block height'), 'mould.endBlock.height');
+  if (!isClampHoleClear(end, r, s)) throw new DraftError(leftOut('Clamp box', 'end slot', false, 'end block width'), 'mould.endBlock.width');
+  return pathFromSlot(flipPointAboutY(end), end, r);
+}
+
+// each hole half its block's height behind the neck or the end block: midway through the wall the
+// hole pattern's slot leaves there, and well inside the window's bump, so it stays put whichever is
+// cut. It keeps half a bit of wood round it
+function solveAlignmentHoles(p: ViolinFamilyParams, b: MouldBlocks, s: MouldSolve): Circle[] {
+  let { bitDiameter, neckBlock, endBlock, clampBox } = p.mould!;
+  if (!(bitDiameter > 0)) throw new DraftError(needsAboveZero('Alignment holes', 'bit diameter'), 'mould.bitDiameter');
+  let room = Math.min(neckBlock.height, endBlock.height) / 2;
+  if (bitDiameter > room) throw new DraftError(tooLarge('Alignment holes', 'bit diameter', room), 'mould.bitDiameter');
+
+  let neckHole = new Circle(0, b.neck.Pt1.y - neckBlock.height / 2, bitDiameter / 2);
+  let endHole = new Circle(0, b.end.Pt2.y + endBlock.height / 2, bitDiameter / 2);
+  if (!isAlignmentHoleClear(neckHole, s) || !isAlignmentHoleClear(endHole, s)) {
+    if (clampBox === 'windows') throw new DraftError(tooSmall('Alignment holes', 'window inset'), 'mould.windowInset');
+    throw new DraftError(leftOut('Alignment holes', 'alignment holes', true, 'neck block height'), 'mould.neckBlock.height');
+  }
+  return [neckHole, endHole];
+}
+
+type WindowRound = { arc: Arc; flat: Pt; touch: Pt; angle: number };
+
+// the round of radius r between a window's straight edge and one of its flank arcs, tangent to both:
+// `flat` where it leaves the edge, `touch` where it meets the arc, `angle` the same point on the arc.
+// It sits inside the arc's circle on a flank that bulges out, outside it on one that curves in
+function calcWindowRound(edge: Line, flank: Arc, r: number, inside: boolean, side: 1 | -1, near: Pt): WindowRound | null {
+  if (inside && flank.r <= r) return null;
+  let round = solveTangentCircleAndLine(edge, flank, r, inside, side, near);
+  if (!round) return null;
+  let flat = stepAlong(round, lineNormal(edge), -side * r);
+  let angle = angleFromCenter(flank, round);
+  let touch = pointOnCircle(flank, angle);
+  return { arc: arcFromCircleAndPoints(round, flat, touch), flat, touch, angle };
 }
 
 // a bump's shoulder, from the end of its flat `top` to the bout's inset arc Q: an S of two arcs of
 // radius r, the first centred `away` (+1 up, -1 down) from the top. While the window's face is
 // still flat where the S comes down it lands level on the face, and the face runs on into its
-// fillet; past that it lands tangent on Q itself. Null when neither landing is there to take
-function solveBumpShoulder(top: Pt, away: 1 | -1, faceY: number, fillet: NonNullable<ReturnType<typeof calcClampFillet>>, Q: Arc, r: number): (Arc | [Pt, Pt])[] | null {
+// round; past that it lands tangent on Q itself. Null when neither landing is there to take
+function solveBumpShoulder(top: Pt, away: 1 | -1, faceY: number, round: WindowRound, Q: Arc, r: number): WindowPiece[] | null {
   let c1 = new Circle(top.x, top.y + away * r, r);
   let rise = Math.abs(top.y - faceY);
   let footX = top.x + 2 * r * Math.sqrt(1 - (1 - rise / (2 * r)) ** 2);
-  if (rise <= 2 * r && footX <= fillet.lineTangent.x) {
+  if (rise <= 2 * r && footX <= round.flat.x) {
     let c2 = new Circle(footX, faceY - away * r, r);
     let join = new Pt((c1.x + c2.x) / 2, (c1.y + c2.y) / 2);
     let foot = new Pt(footX, faceY);
-    return [arcFromCircleAndPoints(c1, top, join), arcFromCircleAndPoints(c2, join, foot), [foot, fillet.lineTangent],
-      arcFromCircleAndPoints({ ...fillet.center, r }, fillet.lineTangent, fillet.circleTangent), new Arc(Q.x, Q.y, Q.r, fillet.circleAngle, Q.end)];
+    // the path joiner loses a straight too short to tell its ends apart
+    let face: WindowPiece[] = round.flat.x - footX > 1e-3 ? [[foot, round.flat]] : [];
+    return [arcFromCircleAndPoints(c1, top, join), arcFromCircleAndPoints(c2, join, foot), ...face, round.arc, arcFromCircle(Q, round.angle, Q.end)];
   }
+
   if (Q.r <= r) return null;
-  let centre = circleCircleIntersections(new Circle(c1.x, c1.y, 2 * r), new Circle(Q.x, Q.y, Q.r - r)).sort((a, b) => b.x - a.x)[0];
-  if (!centre || centre.x <= top.x) return null;
-  let join = new Pt((c1.x + centre.x) / 2, (c1.y + centre.y) / 2);
-  let landing = angleFromCenter(Q, centre);
+  let c2 = circleCircleIntersections(new Circle(c1.x, c1.y, 2 * r), new Circle(Q.x, Q.y, Q.r - r)).sort((a, b) => b.x - a.x)[0];
+  if (!c2 || c2.x <= top.x) return null;
+  let join = new Pt((c1.x + c2.x) / 2, (c1.y + c2.y) / 2);
+  let landing = angleFromCenter(Q, c2);
   let foot = pointOnCircle(Q, landing);
   let end = pointOnCircle(Q, Q.end);
-  if (foot.x < fillet.circleTangent.x - 1e-6 || (foot.y - fillet.circleTangent.y) * (end.y - foot.y) < 0) return null;
-  return [arcFromCircleAndPoints(c1, top, join), arcFromCircleAndPoints(new Circle(centre.x, centre.y, r), join, foot), new Arc(Q.x, Q.y, Q.r, landing, Q.end)];
+  if (foot.x < round.touch.x - 1e-6 || (foot.y - round.touch.y) * (end.y - foot.y) < 0) return null;
+  return [arcFromCircleAndPoints(c1, top, join), arcFromCircleAndPoints({ ...c2, r }, join, foot), arcFromCircle(Q, landing, Q.end)];
 }
 
 // a clamp hole of radius r at `centre` is in the mould with half its radius of wood to the cut edge
-function isClampHoleClear(centre: Pt, r: number, edge: Pt[], edgeIndex: PolylineIndex): boolean {
-  return pointInPolygon(centre, edge) && distPointToPolylineIndexed(centre, edgeIndex) >= 1.5 * r;
+function isClampHoleClear(centre: Pt, r: number, s: MouldSolve): boolean {
+  let edge = samplePathToPolyline(s.notchOutline!, 1, true);
+  return pointInPolygon(centre, edge) && distPointToPolylineIndexed(centre, buildPolylineIndex(edge)) >= 1.5 * r;
 }
 
-// a later panel reads the mould by calling this; it returns and never writes to the params. `step`
-// is how finely the outline is sampled where the blocks cut it
-export function solveMould(p: ViolinFamilyParams, step = 1): MouldSolve | null {
-  if (!p.mould || !p.corners || !p.bouts) return null;
-  let s: MouldSolve = { blocks: null, ribOutline: null, outline: null, notchOutline: null, reliefs: [], clampBox: [], alignmentHoles: [], failures: [] };
-  let rib = solvedRibArcs(p);
-  if (!rib) {
-    s.failures.push(buildMiss(drawFirst('Mould', 'bouts and corners'), [...BLOCK_KEYS, 'clampBox']));
-    return s;
-  }
-  let ribOutline = s.ribOutline = definePurflingPath(p, rib, 0)!;
-  let mo = p.mould;
-  let k = p.corners;
-  let inset = p.body.overhang + p.body.rib;
-
-  solveSection(s.failures, 'Mould', BLOCK_KEYS, () => {
-    let typed: [MouldKey, string, number[]][] = [
-      ['neckBlock', 'Neck block', [mo.neckBlock.width, mo.neckBlock.height]],
-      ['upperCornerBlock', 'Upper corner blocks', [mo.upperCornerBlock.width, mo.upperCornerBlock.height, mo.upperCornerBlock.pad.x, mo.upperCornerBlock.pad.y]],
-      ['lowerCornerBlock', 'Lower corner blocks', [mo.lowerCornerBlock.width, mo.lowerCornerBlock.height, mo.lowerCornerBlock.pad.x, mo.lowerCornerBlock.pad.y]],
-      ['endBlock', 'End block', [mo.endBlock.width, mo.endBlock.height]],
-    ];
-    for (let [key, section, values] of typed) {
-      if (!values.every(Number.isFinite)) return buildMiss(fillEveryField(section), [key]);
-      if (!(values[0] > 0)) return buildMiss(needsAboveZero(section, 'width'), [key]);
-      if (!(values[1] > 0)) return buildMiss(needsAboveZero(section, 'height'), [key]);
-    }
-    if (!(mo.bitDiameter >= 0)) return buildMiss(needsZeroOrMore('Mould', 'bit diameter'), BLOCK_KEYS);
-
-    // a viol neck's block hangs from the neck's join rather than the outline's end
-    let top = p.bouts!.useViolNeck ? pointOnCircle(rib.V0!, rib.V0!.start).y : p.body.height - inset;
-    let uc = mo.upperCornerBlock;
-    let lc = mo.lowerCornerBlock;
-    let b = s.blocks = {
-      neck: new Rectangle(new Pt(-mo.neckBlock.width / 2, top - mo.neckBlock.height), new Pt(mo.neckBlock.width / 2, top)),
-      upperCorner: new Rectangle(new Pt(k.UCr.x + uc.pad.x, k.UCr.y + uc.pad.y), new Pt(k.UCr.x + uc.pad.x - uc.width, k.UCr.y + uc.pad.y + uc.height)),
-      lowerCorner: new Rectangle(new Pt(k.LCr.x + lc.pad.x, k.LCr.y + lc.pad.y), new Pt(k.LCr.x + lc.pad.x - lc.width, k.LCr.y + lc.pad.y - lc.height)),
-      end: new Rectangle(new Pt(-mo.endBlock.width / 2, inset), new Pt(mo.endBlock.width / 2, inset + mo.endBlock.height)),
-    };
-
-    let blocks: Rectangle[] = [b.neck, b.upperCorner, flipRectAboutY(b.upperCorner), b.lowerCorner, flipRectAboutY(b.lowerCorner), b.end];
-    const tolerance = 0.5;
-    const bitRadius = mo.bitDiameter / 2 + tolerance;
-    const bitOffset = (bitRadius * Math.SQRT1_2) - tolerance;
-    // each notch's two inner corners, with the way into the notch along the corner's diagonal; a
-    // circle set a little in from each keeps the bit from having to make an internal right angle
-    let corners: [Pt, number, number][] = [
-      [new Pt(blocks[0].Pt1.x, blocks[0].Pt1.y), 1, 1], [new Pt(blocks[0].Pt2.x, blocks[0].Pt1.y), -1, 1],
-      [new Pt(blocks[1].Pt2.x, blocks[1].Pt2.y), 1, -1], [new Pt(blocks[2].Pt2.x, blocks[2].Pt2.y), -1, -1],
-      [new Pt(blocks[3].Pt2.x, blocks[3].Pt2.y), 1, 1], [new Pt(blocks[4].Pt2.x, blocks[4].Pt2.y), -1, 1],
-      [new Pt(blocks[5].Pt1.x, blocks[5].Pt2.y), 1, -1], [new Pt(blocks[5].Pt2.x, blocks[5].Pt2.y), -1, -1],
-    ];
-    let circleCutouts: string[] = [];
-    if (mo.bitDiameter > 0) {
-      s.reliefs = corners.map(([corner, sx, sy]) => ({ corner, inward: new Pt(sx * Math.SQRT1_2, sy * Math.SQRT1_2), reach: bitRadius - bitOffset * Math.SQRT2 }));
-      circleCutouts = corners.map(([corner, sx, sy]) => pathFromCircle({ x: corner.x + sx * bitOffset, y: corner.y + sy * bitOffset, r: bitRadius }));
-    }
-    let notches = blocks.map(block => pathFromRect(block));
-    s.notchOutline = differenceFromManyPaths(ribOutline, notches, step);
-    s.outline = circleCutouts.length ? differenceFromManyPaths(ribOutline, [...notches, ...circleCutouts], step) : s.notchOutline;
-    return null;
-  });
-
-  // where the cutout behind the neck block and the one behind the end block begin; NaN until cut
-  let neckWallY = NaN;
-  let endWallY = NaN;
-
-  // the hole pattern, each cutout sized from its own block. A corner hole spans the block's inside
-  // face, from the block's end in the mould to where the rib line cuts the face off, so it never
-  // reaches past the block along the body; it stands its own diameter in from that face. Behind the
-  // neck and end blocks a slot the block's height, its straight the block's width, that
-  // same height off the block
-  if (mo.clampBox === 'holes' && s.blocks && s.notchOutline) solveSection(s.failures, 'Clamp box', ['clampBox'], () => {
-    let b = s.blocks!;
-    let edge = samplePathToPolyline(s.notchOutline!, 1, true);
-    let edgeIndex = buildPolylineIndex(edge);
-    let ribs = samplePathToPolyline(ribOutline, 1, true);
-    let uncut: string[] = [];
-
-    // the slots stop their own height short of the corner blocks, so a beam is left across the mould
-    let neckR = mo.neckBlock.height / 2;
-    let neckY = calcRectMinY(b.neck) - 3 * neckR;
-    let neckEnd = new Pt(mo.neckBlock.width / 2, neckY);
-    if (neckY - neckR >= calcRectMaxY(b.upperCorner) + 2 * neckR && isClampHoleClear(neckEnd, neckR, edge, edgeIndex)) {
-      s.clampBox.push(pathFromSlot(new Pt(-neckEnd.x, neckY), neckEnd, neckR));
-      neckWallY = neckY + neckR;
-    }
-    else uncut.push('neck slot');
-
-    // twin holes keep a diameter of wood between them across the centre line
-    let upperX = calcRectMinX(b.upperCorner);
-    let upperTop = calcRectMaxY(b.upperCorner);
-    let upperCut = rayPolylineIntersection(new Pt(upperX, upperTop), -Math.PI / 2, ribs);
-    let upperBottom = Math.max(upperCut ? upperCut.point.y : -Infinity, calcRectMinY(b.upperCorner));
-    let upperR = (upperTop - upperBottom) / 2;
-    let upper = new Circle(upperX - 3 * upperR, upperBottom + upperR, upperR);
-    if (upperR > 0 && upper.x >= 2 * upperR && isClampHoleClear(upper, upperR, edge, edgeIndex)) s.clampBox.push(pathFromCircle(upper), pathFromCircle(new Circle(-upper.x, upper.y, upperR)));
-    else uncut.push('upper corner holes');
-
-    let lowerX = calcRectMinX(b.lowerCorner);
-    let lowerBottom = calcRectMinY(b.lowerCorner);
-    let lowerCut = rayPolylineIntersection(new Pt(lowerX, lowerBottom), Math.PI / 2, ribs);
-    let lowerTop = Math.min(lowerCut ? lowerCut.point.y : Infinity, calcRectMaxY(b.lowerCorner));
-    let lowerR = (lowerTop - lowerBottom) / 2;
-    let lower = new Circle(lowerX - 3 * lowerR, lowerBottom + lowerR, lowerR);
-    if (lowerR > 0 && lower.x >= 2 * lowerR && isClampHoleClear(lower, lowerR, edge, edgeIndex)) s.clampBox.push(pathFromCircle(lower), pathFromCircle(new Circle(-lower.x, lower.y, lowerR)));
-    else uncut.push('lower corner holes');
-
-    let endR = mo.endBlock.height / 2;
-    let endY = calcRectMaxY(b.end) + 3 * endR;
-    let endEnd = new Pt(mo.endBlock.width / 2, endY);
-    if (endY + endR <= calcRectMinY(b.lowerCorner) - 2 * endR && isClampHoleClear(endEnd, endR, edge, edgeIndex)) {
-      s.clampBox.push(pathFromSlot(new Pt(-endEnd.x, endY), endEnd, endR));
-      endWallY = endY - endR;
-    }
-    else uncut.push('end slot');
-
-    if (!uncut.length) return null;
-    return buildMiss(leftOut('Clamp box', uncut.join(' or the '), uncut.length > 1 || uncut[0].endsWith('holes')), []);
-  });
-
-  if (mo.clampBox === 'windows' && s.blocks) solveSection(s.failures, 'Clamp box', ['clampBox'], () => {
-    let b = s.blocks!;
-    if (!rib.U2 || !rib.L2) return buildMiss(drawFirst('Clamp box', 'upper and lower corners'), ['clampBox']);
-    let clampOffset = mo.windowInset;
-    if (!(clampOffset > 0)) return buildMiss(needsAboveZero('Clamp box', 'window inset'), ['clampBox']);
-    if ([rib.U1, rib.U2, rib.L1, rib.L2].some(arc => arc.r <= clampOffset))
-      return buildMiss(tooLarge('Clamp box', 'window inset'), []);
-
-    // three closed windows rather than free chords: flanks ride the inset bout arcs, and
-    // the horizontal faces sit a fixed web back from every block face, so blocks always
-    // keep solid material behind them and the beams between windows contain the corner
-    // blocks. every line-arc junction is filleted, so the frame has no sharp corners.
-    const web = clampOffset / 2;
-    const rf = web; // fillet radius — comfortably above any sane bit radius
-
-    let uncut: string[] = [];
-
-    // upper window: faces held web under the top block and web over the corner blocks,
-    // clamped to where the inset flank arcs themselves stop
-    const U1c = offsetArcRadius(rib.U1, -clampOffset);
-    const U2c = offsetArcRadius(rib.U2, -clampOffset);
-    const uBotY = Math.max(calcRectMaxY(b.upperCorner) + web, pointOnCircle(U2c, U2c.end).y);
-    let uBot = calcClampFillet({ m: 0, y: uBotY, x: 0 }, U2c, rf, true, -1, pointOnCircle(U2c, U2c.end));
-    // a viol neck drops the bout's widest point, so the face's round can land above U2's run, on U1
-    const uBotOnU1 = !!uBot && !angleOnDrawnArc(U2c, uBot.circleAngle);
-    if (uBotOnU1) uBot = calcClampFillet({ m: 0, y: uBotY, x: 0 }, U1c, rf, true, -1, pointOnCircle(U1c, U1c.end));
-    const U1f = new Arc(U1c.x, U1c.y, U1c.r, U1c.start, uBotOnU1 && uBot ? uBot.circleAngle : U1c.end);
-    const upperBottom: (Arc | [Pt, Pt])[] = uBot ? [
-      ...(uBotOnU1 ? [] : [new Arc(U2c.x, U2c.y, U2c.r, U2c.start, uBot.circleAngle)]),
-      arcFromCircleAndPoints({ ...uBot.center, r: rf }, uBot.lineTangent, uBot.circleTangent)] : [];
-    const uTopY = Math.min(calcRectMinY(b.neck) - web, pointOnCircle(U1c, U1c.start).y);
-    const uTop = calcClampFillet({ m: 0, y: uTopY, x: 0 }, U1c, rf, true, 1, pointOnCircle(U1c, U1c.start));
-    if (p.bouts!.useViolNeck && rib.V0) {
-      // a viol's window runs on up the inset of U0 and V0 to a face the full inset behind the neck
-      // block, or lower where the two sides' V0 insets close in first, so its rounds just meet
-      const V0c = offsetArcRadius(rib.V0, clampOffset);
-      const U0c = offsetArcRadius(rib.U0, -clampOffset);
-      const closeY = V0c.y - Math.sqrt((V0c.r + rf) ** 2 - V0c.x ** 2) + rf;
-      const faceY = Math.min(calcRectMinY(b.neck) - clampOffset, closeY);
-      const flank = [V0c, U0c, U1f];
-      const face: [Pt, Pt] = [new Pt(0, faceY), new Pt(1, faceY)];
-      const rounds = flank.map(arc => filletBetween({ line: face }, { circle: arc }, rf, face[0], pointOnCircle(arc, arc.end)));
-      const at = rounds.findIndex((f, i) => f && f.atA.x > -1e-9 && angleOnDrawnArc(flank[i], angleFromCenter(flank[i], f.atB)));
-      const round = rounds[at];
-      if (round && uBot && uBot.lineTangent.x > rf && faceY - uBotY >= 2 * rf) {
-        const landed = flank[at];
-        const half = round.atA.x > 1e-6 ? [[new Pt(-round.atA.x, faceY), new Pt(round.atA.x, faceY)] as [Pt, Pt]] : [];
-        neckWallY = faceY;
-        s.clampBox.push(mirroredLoop(
-          [arcFromCircleAndPoints({ ...round.center, r: rf }, round.atA, round.atB),
-           new Arc(landed.x, landed.y, landed.r, angleFromCenter(landed, round.atB), landed.end),
-           ...flank.slice(at + 1),
-           ...upperBottom],
-          [...half, [new Pt(-uBot.lineTangent.x, uBotY), new Pt(uBot.lineTangent.x, uBotY)]]));
-      }
-      else uncut.push('upper');
-    }
-    // the >rf checks mirror the old collision guard: a fillet whose tangent lands too close
-    // to the centerline would cross its own mirror image
-    else if (uTop && uBot && uTop.lineTangent.x > rf && uBot.lineTangent.x > rf && uTopY - uBotY >= 2 * rf) {
-      // the web alone leaves the frame skinny behind the block, right where the clamp bears, so a
-      // bump stands into the window there: the full inset of wood across the block's width, each
-      // end falling away in an S. Left out where it would close the window or has nowhere to land
-      let neckBumpY = calcRectMinY(b.neck) - clampOffset;
-      let neckHalf = mo.neckBlock.width / 2;
-      let neckShoulder = neckBumpY < uTopY && neckBumpY - uBotY >= 2 * rf ? solveBumpShoulder(new Pt(neckHalf, neckBumpY), 1, uTopY, uTop, U1f, rf) : null;
-      let upperTop: (Arc | [Pt, Pt])[] = [arcFromCircleAndPoints({ ...uTop.center, r: rf }, uTop.lineTangent, uTop.circleTangent), new Arc(U1f.x, U1f.y, U1f.r, uTop.circleAngle, U1f.end)];
-      let upperFace: [Pt, Pt] = [new Pt(-uTop.lineTangent.x, uTopY), new Pt(uTop.lineTangent.x, uTopY)];
-      neckWallY = uTopY;
-      if (neckShoulder) {
-        upperTop = neckShoulder;
-        upperFace = [new Pt(-neckHalf, neckBumpY), new Pt(neckHalf, neckBumpY)];
-        neckWallY = neckBumpY;
-      }
-      s.clampBox.push(mirroredLoop(
-        [...upperTop, ...upperBottom],
-        [upperFace, [new Pt(-uBot.lineTangent.x, uBotY), new Pt(uBot.lineTangent.x, uBotY)]]));
-    }
-    else uncut.push('upper');
-
-    // center window: a flat face flush with each corner block's outer edge, walled off from the
-    // C0 waist arc by a vertical run at the block's own x. That flat face is what a caul clamps
-    // against to press the corner block home, so its position and span aren't touched; only the
-    // two sharp corners on each side (arc-into-wall, wall-into-face) are eased, and only as far
-    // as their own leg lengths allow.
-    const C0Clamp = offsetArcRadius(rib.C0, clampOffset);
-    const C0UpPt = lineCircleIntersection(lineFromPointAndSlope(b.upperCorner.Pt1, 0), C0Clamp).sort((a, c) => a.x - c.x)[0];
-    const C0LowPt = lineCircleIntersection(lineFromPointAndSlope(b.lowerCorner.Pt1, 0), C0Clamp).sort((a, c) => a.x - c.x)[0];
-    if (C0UpPt && C0LowPt) {
-      const cTopY = C0UpPt.y + mo.upperCornerBlock.height;
-      const cBotY = C0LowPt.y - mo.lowerCornerBlock.height;
-      const cTopR = Math.min(rf, mo.upperCornerBlock.height / 3, C0UpPt.x / 3);
-      const cBotR = Math.min(rf, mo.lowerCornerBlock.height / 3, C0LowPt.x / 3);
-
-      // C0's waist curves opposite U1/U2/L1/L2 (concave toward the centerline, not away from
-      // it), so this wall-to-arc fillet grows past C0Clamp's radius rather than nesting inside
-      // it — same call as the flank windows above, with internal tangency flipped off.
-      const cTopArc = calcClampFillet({ m: Infinity, y: NaN, x: C0UpPt.x }, C0Clamp, cTopR, false, -1, C0UpPt);
-      const cBotArc = calcClampFillet({ m: Infinity, y: NaN, x: C0LowPt.x }, C0Clamp, cBotR, false, -1, C0LowPt);
-      const cTopFace = filletRightAngleCorner(new Pt(C0UpPt.x, cTopY), new Pt(-1, -1), cTopR);
-      const cBotFace = filletRightAngleCorner(new Pt(C0LowPt.x, cBotY), new Pt(-1, 1), cBotR);
-      if (cTopArc && cTopFace && cBotArc && cBotFace) {
-        const chain: (Arc | [Pt, Pt])[] = [
-          cBotFace,
-          [new Pt(C0LowPt.x, cBotFace.y), new Pt(C0LowPt.x, cBotArc.lineTangent.y)],
-          arcFromCircleAndPoints({ ...cBotArc.center, r: cBotR }, cBotArc.lineTangent, cBotArc.circleTangent),
-          new Arc(C0Clamp.x, C0Clamp.y, C0Clamp.r, cBotArc.circleAngle, cTopArc.circleAngle),
-          arcFromCircleAndPoints({ ...cTopArc.center, r: cTopR }, cTopArc.lineTangent, cTopArc.circleTangent),
-          [new Pt(C0UpPt.x, cTopArc.lineTangent.y), new Pt(C0UpPt.x, cTopFace.y)],
-          cTopFace,
-        ];
-        s.clampBox.push(mirroredLoop(chain, [
-          [new Pt(cTopFace.x, cTopY), new Pt(-cTopFace.x, cTopY)],
-          [new Pt(cBotFace.x, cBotY), new Pt(-cBotFace.x, cBotY)],
-        ]));
-      }
-      else uncut.push('center');
-    }
-    else uncut.push('center');
-
-    // lower window: mirror of the upper — web over the bottom block, web under the corner blocks
-    const L1c = offsetArcRadius(rib.L1, -clampOffset);
-    const L2c = offsetArcRadius(rib.L2, -clampOffset);
-    const lTopY = Math.min(calcRectMinY(b.lowerCorner) - web, pointOnCircle(L2c, L2c.end).y);
-    const lBotY = Math.max(calcRectMaxY(b.end) + web, pointOnCircle(L1c, L1c.start).y);
-    const lTop = calcClampFillet({ m: 0, y: lTopY, x: 0 }, L2c, rf, true, 1, pointOnCircle(L2c, L2c.end));
-    const lBot = calcClampFillet({ m: 0, y: lBotY, x: 0 }, L1c, rf, true, -1, pointOnCircle(L1c, L1c.start));
-    if (lTop && lBot && lTop.lineTangent.x > rf && lBot.lineTangent.x > rf && lTopY - lBotY >= 2 * rf) {
-      let endBumpY = calcRectMaxY(b.end) + clampOffset;
-      let endHalf = mo.endBlock.width / 2;
-      let endShoulder = endBumpY > lBotY && lTopY - endBumpY >= 2 * rf ? solveBumpShoulder(new Pt(endHalf, endBumpY), -1, lBotY, lBot, L1c, rf) : null;
-      let lowerBottom: (Arc | [Pt, Pt])[] = [new Arc(L1c.x, L1c.y, L1c.r, lBot.circleAngle, L1c.end), arcFromCircleAndPoints({ ...lBot.center, r: rf }, lBot.lineTangent, lBot.circleTangent)];
-      let lowerFace: [Pt, Pt] = [new Pt(-lBot.lineTangent.x, lBotY), new Pt(lBot.lineTangent.x, lBotY)];
-      endWallY = lBotY;
-      if (endShoulder) {
-        lowerBottom = endShoulder;
-        lowerFace = [new Pt(-endHalf, endBumpY), new Pt(endHalf, endBumpY)];
-        endWallY = endBumpY;
-      }
-      s.clampBox.push(mirroredLoop(
-        [arcFromCircleAndPoints({ ...lTop.center, r: rf }, lTop.lineTangent, lTop.circleTangent),
-         new Arc(L2c.x, L2c.y, L2c.r, L2c.start, lTop.circleAngle),
-         ...lowerBottom],
-        [[new Pt(-lTop.lineTangent.x, lTopY), new Pt(lTop.lineTangent.x, lTopY)], lowerFace]));
-    }
-    else uncut.push('lower');
-
-    if (!uncut.length) return null;
-    return buildMiss(leftOut('Clamp box', `${uncut.join(' and ')} ${uncut.length > 1 ? 'windows' : 'window'}`, uncut.length > 1), []);
-  });
-
-  // each hole half its block's height behind the neck or the end block: midway through
-  // the wall the hole pattern's slot leaves there, and well inside the window's bump, so it stays
-  // put whichever is cut. It keeps half a bit of wood to the block and to the cutout behind it
-  if (mo.alignmentHoles && s.blocks) solveSection(s.failures, 'Alignment holes', ['alignmentHoles'], () => {
-    let b = s.blocks!;
-    if (!(mo.bitDiameter > 0)) return buildMiss(needsAboveZero('Alignment holes', 'bit diameter'), ['alignmentHoles']);
-    let neckY = calcRectMinY(b.neck);
-    let endY = calcRectMaxY(b.end);
-    let neckInset = 0.5 * mo.neckBlock.height;
-    let endInset = 0.5 * mo.endBlock.height;
-    if (Math.min(neckInset, endInset, neckY - neckWallY - neckInset, endWallY - endY - endInset) < mo.bitDiameter)
-      return buildMiss(leftOut('Alignment holes', 'alignment holes', true), ['alignmentHoles']);
-    s.alignmentHoles = [new Circle(0, neckY - neckInset, mo.bitDiameter / 2), new Circle(0, endY + endInset, mo.bitDiameter / 2)];
-    return null;
-  });
-
-  return s;
+// in the mould and out of every cutout, with half a bit of wood to the nearest cut
+function isAlignmentHoleClear(hole: Circle, s: MouldSolve): boolean {
+  let edge = samplePathToPolyline(s.outline!, 1, true);
+  let cutouts = s.clampBox.map(cutout => samplePathToPolyline(cutout, 1, true));
+  if (!pointInPolygon(hole, edge) || cutouts.some(cutout => pointInPolygon(hole, cutout))) return false;
+  return [edge, ...cutouts].every(cut => distPointToPolylineIndexed(hole, buildPolylineIndex(cut)) >= 2 * hole.r);
 }
 
 export type LabelledBlock = { path: string; label: 'U' | 'L'; x: number; y: number };
@@ -462,6 +558,14 @@ function expandRectTop(r: Rectangle): Rectangle {
 
 function expandRectBottom(r: Rectangle): Rectangle {
   return new Rectangle(new Pt(r.Pt1.x, Math.min(r.Pt1.y, r.Pt2.y) - 1), new Pt(r.Pt2.x, Math.max(r.Pt1.y, r.Pt2.y)));
+}
+
+function calcRectMinX(r: Rectangle): number {
+  return Math.min(r.Pt1.x, r.Pt2.x);
+}
+
+function calcRectMinY(r: Rectangle): number {
+  return Math.min(r.Pt1.y, r.Pt2.y);
 }
 
 function calcRowWidth(items: Array<{ rect: Rectangle }>, padding: number): number {
@@ -523,3 +627,19 @@ export function buildBlockLayout(s: MouldSolve, padding = 5): LabelledBlock[] {
 
   return [...r0, ...r1, ...r2, ...r3];
 }
+
+// the mould and its clamp box in grey, the blocks each in their own ink, the rib outline under it all
+// when asked for
+export const renderMould = (s: MouldSolve, pal: PanelPalette, flags: ViolinFamilyViewFlags) => (g: any, ui: any): void => {
+  if (flags.showRibOutline && s.ribOutline) renderPath(s.ribOutline, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  if (s.outline) renderPath(combinePathStrings([...s.clampBox, ...s.alignmentHoles.map(pathFromCircle), s.outline]), pal.neutral)(g, ui);
+  if (flags.showBlocks && s.blocks) {
+    let b = s.blocks;
+    renderRect(b.neck, pal.ink(1))(g, ui);
+    renderRect(b.upperCorner, pal.ink(4))(g, ui);
+    renderRect(flipRectAboutY(b.upperCorner), pal.ink(4))(g, ui);
+    renderRect(b.lowerCorner, pal.ink(2))(g, ui);
+    renderRect(flipRectAboutY(b.lowerCorner), pal.ink(2))(g, ui);
+    renderRect(b.end, pal.ink(0))(g, ui);
+  }
+};

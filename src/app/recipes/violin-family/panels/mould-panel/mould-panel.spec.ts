@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, flipPointAboutY, flipRectAboutY, pointInPolygon, pointOnCircle } from '../../../../helpers/math/simpleGeometry';
+import { dist, flipPointAboutY, flipRectAboutY, pointInPolygon, pointOnCircle, signedArcSweep } from '../../../../helpers/math/simpleGeometry';
 import { pathsBounds, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildPolylineIndex, distPointToPolylineIndexed } from '../../../../helpers/math/vibeMath';
 import { Circle, Pt, Rectangle } from '../../../../models/types';
 import { buildBlockLayout, MOULD_EXPORT_STEP, MouldPanel, solveMould } from './mould-panel';
-import { CornersPanel } from '../corners-panel/corners-panel';
+import { CornersPanel, solveCorners } from '../corners-panel/corners-panel';
 import { MainBoutsPanel, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { MouldSolve } from '../../violin-family-solves';
@@ -200,7 +200,7 @@ describe('the mould solve', () => {
     const p = seeded();
     p.mould!.windowInset = null as unknown as number;
     const s = solveMould(p)!;
-    expect(s.failures[0].unsolved).toEqual(['clampBox']);
+    expect(new Set(s.failures.map(f => f.field))).toEqual(new Set(['mould.windowInset']));
     expect(s.clampBox).toEqual([]);
     expect(s.outline).toBeTruthy();
   });
@@ -209,10 +209,75 @@ describe('the mould solve', () => {
     const p = seeded();
     p.mould!.windowInset = 90;
     const s = solveMould(p)!;
-    expect(s.failures.length).toBe(1);
-    expect(s.failures[0].unsolved).toEqual([]);
+    expect(s.failures.length).toBeGreaterThan(0);
+    expect(s.failures.every(f => f.field === 'mould.windowInset')).toBe(true);
     expect(s.clampBox.length).toBeLessThan(3);
     expect(s.outline).toBeTruthy();
+  });
+
+  it('leaves out only the window a block is in the way of, and blames the block', () => {
+    const p = seeded();
+    p.mould!.upperCornerBlock.width = p.corners!.UCr.x;
+    let s = solveMould(p)!;
+    expect(s.failures.map(f => f.field)).toEqual(['mould.upperCornerBlock.width']);
+    expect(s.clampBox.length).toBe(2);
+
+    const q = seeded();
+    const reach = solved(q).blocks!;
+    q.mould!.endBlock.height += reach.lowerCorner.Pt2.y - reach.end.Pt2.y - 1;
+    s = solveMould(q)!;
+    expect(s.failures.map(f => f.field)).toContain('mould.endBlock.height');
+    expect(s.clampBox.length).toBe(2);
+  });
+
+  // each window either runs smooth, clear of the blocks and inside the ribs, or is left out and said so
+  it('never cuts a window that doubles back or runs through a block, however tall the blocks', () => {
+    for (const key of ['neckBlock', 'upperCornerBlock', 'lowerCornerBlock', 'endBlock'] as const) {
+      for (let times = 1; times <= 5; times += 0.5) {
+        const p = seeded();
+        p.mould![key].height *= times;
+        const s = solveMould(p)!;
+        const ribs = points(s.ribOutline!);
+        const at = `${key} x${times}`;
+        expect(s.clampBox.length === 3 || s.failures.length > 0, at).toBe(true);
+        for (const window of s.clampBox) {
+          const q = points(window);
+          expect(q.every(pt => pointInPolygon(pt, ribs)), at).toBe(true);
+          expect(q.some(pt => allBlocks(s).some(rect => inside(pt, rect))), at).toBe(false);
+          expectSmooth(window);
+        }
+      }
+    }
+  });
+
+  it('keeps the window inset of wood down a viol corner, tip out or in', () => {
+    for (const out of [0, 4, -4]) {
+      const p = blank();
+      MainBoutsPanel.seed(p);
+      CornersPanel.seed(p);
+      p.corners!.useViolCornerUC = p.corners!.useViolCornerLC = true;
+      p.corners!.UCr.x += out;
+      p.corners!.LCr.x += out;
+      MouldPanel.seed(p);
+      const s = solved(p, MOULD_EXPORT_STEP);
+      const ribs = points(s.ribOutline!);
+      const corners = solveCorners(p)!;
+      for (const [arc, window] of [[corners.U4!, s.clampBox[0]], [corners.L4!, s.clampBox[2]]] as const) {
+        expect(nearest(points(window), ribs)).toBeCloseTo(p.mould!.windowInset, 1);
+        const alongside = pointOnCircle(arc, arc.start + signedArcSweep(arc) / 4);
+        expect(nearest([alongside], points(window))).toBeCloseTo(p.mould!.windowInset, 1);
+        expectSmooth(window);
+      }
+    }
+  });
+
+  it('says when a corner block stops short of the tip and leaves it as a loose piece', () => {
+    const p = seeded();
+    expect(solved(p).inPieces).toBe(false);
+    p.mould!.upperCornerBlock.pad.x = -1;
+    const s = solved(p);
+    expect(s.inPieces).toBe(true);
+    expect(subpaths(s.outline!)).toBeGreaterThan(1);
   });
 
   it('cuts the hole pattern as a slot behind each end block and a hole beside each corner block, mirrored, in solid wood', () => {
@@ -253,7 +318,7 @@ describe('the mould solve', () => {
     p.mould!.clampBox = 'holes';
     p.mould!.neckBlock.height *= 4;
     const s = solveMould(p)!;
-    expect(s.failures.length).toBe(1);
+    expect(s.failures.map(f => f.field)).toEqual(['mould.neckBlock.height']);
     expect(s.clampBox.length).toBeLessThan(6);
     expect(s.outline).toBeTruthy();
   });
@@ -287,7 +352,7 @@ describe('the mould solve', () => {
     p.mould!.alignmentHoles = true;
     p.mould!.bitDiameter = 0;
     const s = solveMould(p)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['alignmentHoles']]);
+    expect(s.failures.map(f => f.field)).toEqual(['mould.bitDiameter']);
     expect(s.alignmentHoles).toEqual([]);
     expect(s.outline).toBeTruthy();
   });
@@ -296,14 +361,31 @@ describe('the mould solve', () => {
     const p = seeded();
     p.mould!.neckBlock.width = 0;
     let s = solveMould(p)!;
-    expect(s.failures[0].unsolved).toEqual(['neckBlock']);
+    expect(s.failures.map(f => f.field)).toEqual(['mould.neckBlock.width']);
     expect(s.outline).toBeNull();
     expect(s.clampBox).toEqual([]);
 
     const q = seeded();
     q.mould!.lowerCornerBlock.pad.y = null as unknown as number;
     s = solveMould(q)!;
-    expect(s.failures[0].unsolved).toEqual(['lowerCornerBlock']);
+    expect(s.failures.map(f => f.field)).toEqual(['mould.lowerCornerBlock.pad.y']);
+
+    const r = seeded();
+    r.mould!.bitDiameter = NaN;
+    s = solveMould(r)!;
+    expect(s.failures.map(f => f.field)).toEqual(['mould.bitDiameter']);
+    expect(s.outline).toBeNull();
+    expect(s.blocks).toBeTruthy();
+  });
+
+  it('leaves the alignment holes out rather than drill one where there is no wood for it', () => {
+    const p = seeded();
+    p.mould!.alignmentHoles = true;
+    p.mould!.clampBox = 'none';
+    p.mould!.neckBlock.height = p.mould!.bitDiameter;
+    const s = solveMould(p)!;
+    expect(s.failures.map(f => f.field)).toEqual(['mould.bitDiameter']);
+    expect(s.alignmentHoles).toEqual([]);
   });
 });
 

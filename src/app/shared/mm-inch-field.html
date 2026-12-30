@@ -5,10 +5,10 @@
     </div>
     <div class="xy-field" role="group" [attr.aria-label]="label" [style.borderColor]="borderColor ?? null">
         <input type="number" class="basic-input" data-xy="x" [attr.aria-label]="label + ' in millimetres'"
-            [step]="step" [attr.min]="min ?? null" [disabled]="disabled"
+            [step]="step" [attr.min]="min ?? null" [disabled]="disabled" [attr.aria-invalid]="invalid"
             [ngModel]="mm" (ngModelChange)="onMm($event)" />
         <input type="number" class="basic-input" data-xy="y" [attr.aria-label]="label + ' in inches'"
-            step="0.0625" [attr.min]="min ?? null" [disabled]="disabled"
+            step="0.0625" [attr.min]="min ?? null" [disabled]="disabled" [attr.aria-invalid]="invalid"
             [ngModel]="inches" (ngModelChange)="onInches($event)" />
     </div>
 </div>

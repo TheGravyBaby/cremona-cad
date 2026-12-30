@@ -403,8 +403,6 @@ export interface ScrollWidthsSolve {
   failures: ScrollWidthsFailure[];
 }
 
-export type MouldKey = 'neckBlock' | 'upperCornerBlock' | 'lowerCornerBlock' | 'endBlock' | 'clampBox' | 'alignmentHoles';
-export type MouldFailure = SolveFailure<MouldKey>;
 
 // the blocks placed (the corner blocks on the right; renders mirror them), the rib outline they are
 // cut from, the mould that leaves, and the clamp box's cutouts, windows or holes. One that can't be
@@ -415,11 +413,13 @@ export interface MouldSolve {
   outline: string | null;
   // the outline with the notches alone, before the bit's relief is cut into their corners
   notchOutline: string | null;
+  // the notches have left more than one piece of mould
+  inPieces: boolean;
   reliefs: MouldRelief[];
   clampBox: string[];
   // the bit's own size, one behind the neck block and one behind the end block
   alignmentHoles: Circle[];
-  failures: MouldFailure[];
+  failures: SolveFailure[];
 }
 
 // a notch's inner corner relieved for the bit: the way into the notch along the corner's diagonal,

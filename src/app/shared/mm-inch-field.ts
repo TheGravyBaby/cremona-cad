@@ -21,6 +21,7 @@ export class MmInchField {
   @Input() step = 0.1;
   @Input() min?: number;
   @Input() disabled = false;
+  @Input() invalid = false;
   @Input() borderColor?: string;
   @Output() valueChange = new EventEmitter<number>();
 

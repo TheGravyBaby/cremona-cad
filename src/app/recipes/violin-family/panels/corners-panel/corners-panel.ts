@@ -136,12 +136,10 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
   };
   let { useViolCornerUC, useViolCornerLC } = p.corners;
 
-  // a viol corner still has the one it replaces solved beneath it, but its boxes are switched off, so
-  // it can't be failed by them
-  try { solveUpperCorner(p, m, s); } catch (e) { if (!useViolCornerUC) s.failures.push(readFailure(e, 'Upper corner')); }
   if (useViolCornerUC) try { solveUpperViolCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Upper corner')); }
-  try { solveLowerCorner(p, m, s); } catch (e) { if (!useViolCornerLC) s.failures.push(readFailure(e, 'Lower corner')); }
+  else try { solveUpperCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Upper corner')); }
   if (useViolCornerLC) try { solveLowerViolCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Lower corner')); }
+  else try { solveLowerCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Lower corner')); }
 
   // C2 and C1 stand on C0's circle, and C0 then runs from one to the other
   let C0: Circle | null = null;
@@ -206,8 +204,8 @@ function solveUpperCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSo
 // one arc from the bout to the tip, in place of U2, U3 and U31
 function solveUpperViolCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
   let { UCr } = p.corners!;
-  let { U1, U2 } = m;
-  if (!U1 || !U2) throw new DraftError(drawFirst('Upper corner', 'upper bout'), 'bouts');
+  let { U1 } = m;
+  if (!U1) throw new DraftError(drawFirst('Upper corner', 'upper bout'), 'bouts');
   needFields('Upper corner', 'corners.UCr', { x: UCr.x, y: UCr.y });
 
   // one arc leaving U1's end the way U1 was heading, through the tip: its centre is on U1's
@@ -224,8 +222,6 @@ function solveUpperViolCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: Corne
 
   let U4 = new Circle(U1EndPt.x - U4r * Math.cos(U1.end), U1EndPt.y - U4r * Math.sin(U1.end), Math.abs(U4r));
   s.U4 = arcFromCircleAndPoints(U4, U1EndPt, UCr);
-  // the mould's windows need U2, which runs level with the tip when the corner beneath didn't solve
-  s.U2 ??= arcFromCircle(U2, U2.start, angleFromCenter(U2, UCr));
 }
 
 function solveLowerCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
@@ -280,8 +276,8 @@ function solveLowerCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSo
 // one arc from the bout to the tip, in place of L2, L3 and L31
 function solveLowerViolCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
   let { LCr } = p.corners!;
-  let { L1, L2 } = m;
-  if (!L1 || !L2) throw new DraftError(drawFirst('Lower corner', 'lower bout'), 'bouts');
+  let { L1 } = m;
+  if (!L1) throw new DraftError(drawFirst('Lower corner', 'lower bout'), 'bouts');
   needFields('Lower corner', 'corners.LCr', { x: LCr.x, y: LCr.y });
 
   // one arc leaving L1's end the way L1 was heading, through the tip: its centre is on L1's
@@ -298,8 +294,6 @@ function solveLowerViolCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: Corne
 
   let L4 = new Circle(L1EndPt.x - L4r * Math.cos(L1.end), L1EndPt.y - L4r * Math.sin(L1.end), Math.abs(L4r));
   s.L4 = arcFromCircleAndPoints(L4, L1EndPt, LCr);
-  // the mould's windows need L2, which runs level with the tip when the corner beneath didn't solve
-  s.L2 ??= arcFromCircle(L2, L2.start, angleFromCenter(L2, LCr));
 }
 
 // C0's whole circle, which C2 and C1 then stand on
