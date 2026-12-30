@@ -28,7 +28,7 @@ import { leftSide } from '../../violin-family-sides';
 import { renderFholePlate } from '../fhole-placement-panel/fhole-placement-panel';
 import { solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { defineChannelLoop } from '../fluting-panel/fluting-panel';
-import { calcBodyLandmarks, loopHalfChordAtY, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
+import { calcBodyLandmarks, DEFAULT_EDGE_INSET, loopHalfChordAtY, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
 import { MouldPanel, solveMould } from '../mould-panel/mould-panel';
 import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, pickOffBoundary, pickTooClose, tooFarBelowZero, tooLarge } from '../../../../docs/messages';
 
@@ -119,7 +119,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   static seed(p: ViolinFamilyParams): void {
     if (p.graduation || !p.plateContour) return;
     let { lining, liningHeight } = familyStandards(p.body.height);
-    p.graduation = { lining, liningHeight, edgeInset: 2, blockMargin: 0, top: { points: [] }, back: { points: [] } };
+    p.graduation = { lining, liningHeight, edgeInset: DEFAULT_EDGE_INSET, blockMargin: 0, top: { points: [] }, back: { points: [] } };
     // the zones are placed off the boundary, which solves from the stage just written
     for (let plate of GRADUATION_PLATES) p.graduation[plate].points = zonePoints(p, plate);
   }
@@ -908,6 +908,12 @@ export function solvedThicknessField(p: ViolinFamilyParams, plate: GraduationPla
   let held = plate === 'top' ? p.solved!.thicknessFieldTop : p.solved!.thicknessFieldBack;
   if (held.solve === undefined) held.solve = solveThicknessField(p, plate);
   return held.solve;
+}
+
+// whether both plates' fields stand solved on the params, so a section draws without solving
+export function isThicknessFieldHeld(p: ViolinFamilyParams): boolean {
+  updateSolved(p);
+  return p.solved!.thicknessFieldTop.solve !== undefined && p.solved!.thicknessFieldBack.solve !== undefined;
 }
 
 // a plate's thickness field from the params, calculated at every call (~200ms) and never writing

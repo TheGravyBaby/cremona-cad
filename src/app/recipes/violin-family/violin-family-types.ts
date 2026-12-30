@@ -567,6 +567,8 @@ export interface ViolinFamilyViewFlags {
   showRibOutline: boolean;
   // the graduation points themselves, dots and readings; off, the thickness map stands alone
   showGraduationPoints: boolean;
+  // the cross section's plates filled through to their graduated inside; off, only the glue flats
+  showPlateInside: boolean;
 }
 
 export type ViolinFamilyToggleKey = keyof ViolinFamilyViewFlags;
@@ -591,6 +593,7 @@ export const DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS: ViolinFamilyViewFlags = {
   showBlocks: true,
   showRibOutline: false,
   showGraduationPoints: true,
+  showPlateInside: false,
 };
 
 export interface HighlightedArc {

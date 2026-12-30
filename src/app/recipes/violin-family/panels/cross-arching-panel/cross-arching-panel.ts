@@ -2,23 +2,23 @@ import { Component, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { clamp, normalizeDegrees, smoothstep, TURN } from '../../../../helpers/math/simpleGeometry';
 import {
-  buildProjection, calcGraphSamples, calcHalfChord, isInsideCrossings, isOnOrInsideCrossings, makeMonotoneSpline, outlineCrossingsAtY,
+  buildProjection, calcGraphSamples, calcHalfChord, isInsideCrossings, isOnOrInsideCrossings, makeMonotoneSpline, makeNaturalSpline, outlineCrossingsAtY,
   outlineDistanceAt, polylineCrossingsAtY, projectedBounds,
 } from '../../../../helpers/math/vibeMath';
 import {
   buildCrownProfile, calcChannelHalfWidth, calcChordTrust, calcCrownKnotHeight, calcCrownOffsetTrust, catenarySideZAt, channelProfileZAt,
   CrownEnd, CrownFrame, cycloidZAt, solveArchTakeoff,
 } from '../../../../helpers/math/archMath';
-import { projectedPath, samplePathToPolyline } from '../../../../helpers/math/pathMath';
+import { pathFromPolygon, pathFromPolyline, projectedPath, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildContourRings, buildWireframe, buildWireframeStrip, RowSampledField, WireframeGeometry, WireframeStrip } from '../../../../helpers/math/pathVibes';
 import {
-  renderCircle, renderDashedLine, renderDragFrame, renderGuideBaseline, renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo, renderRect,
+  renderCircle, renderDashedLine, renderDragFrame, renderFilledPath, renderGuideBaseline, renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo,
   renderSegment, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { readWorkingState, writeWorkingState } from '../../../../helpers/workingStorage';
 import { TooltipDirective } from '../../../../docs/tooltips';
-import { Circle, Pt, Pt3D, Rectangle } from '../../../../models/types';
+import { Circle, Pt, Pt3D } from '../../../../models/types';
 import { warn } from '../../../../shared/message-emitter';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { applyRowMove, RowMove, RowReorderDirective, rowsWithMarker } from '../../../../shared/row-reorder';
@@ -35,6 +35,7 @@ import {
 } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
+import { familyStandards } from '../../violin-family-seed';
 import {
   ArchTakeoff,
   CrossArchingSolve,
@@ -48,9 +49,11 @@ import {
   PlateSurface,
   SurfaceGouge,
   SurfaceRow,
+  ThicknessField,
 } from '../../violin-family-solves';
 import { calcTakeoffPoint, renderFluting, solvedFluting } from '../fluting-panel/fluting-panel';
 import { definePurflingPath, renderPlateContour, solvedPlateContour, PLATE_LAYOUT_GAP } from '../plate-contour-panel/plate-contour-panel';
+import { innerSurfaceZAt, isThicknessFieldHeld, solvedGraduation, solvedThicknessField } from '../graduation-panel/graduation-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { calcCornerPoints, solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
@@ -88,6 +91,10 @@ interface CrossArchingView {
   rotZ: number;
 }
 
+// a plate's inside at a station, measured from the plate's outer edge level as the outer surface is:
+// where its glue flat ends, and the carved curve between, empty where the flat runs right across
+export interface PlateInside { flatEnd: number; pts: Pt[] }
+interface SlicedInside { surface: PlateSurface; field: ThicknessField; y: number; inside: PlateInside }
 export interface ContourLevel { level: number; rings: Pt3D[][] }
 export interface SurfaceContours { levels: ContourLevel[]; outline: Pt3D[] }
 
@@ -105,7 +112,7 @@ interface Sampled {
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index: number }> implements OnDestroy {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides', 'showPlateInside'];
   protected readonly pal = ThemeService.getPalette('iceAndFire');
   protected readonly plates: readonly Plate[] = ['top', 'back'];
   protected readonly rows = rowsWithMarker;
@@ -117,7 +124,12 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
   view: CrossArchingView = { cursorY: null, overlay: { top: 'none', back: 'none' }, rotX: -30, rotY: -10, rotZ: 0 };
   private sampled: Record<Plate, Sampled | null> = { top: null, back: null };
   // the rib outline the section's box is cut from, sampled once per plate contour solve
-  private ribOutline: { for: PlateContourSolve; poly: Pt[] | null } | null = null;
+  private ribOutline: { for: PlateContourSolve; glueInset: number; poly: Pt[] | null; gluePoly: Pt[] | null } | null = null;
+  // the plates' insides as last sliced. An edit that clears a thickness field is drawn at once with
+  // the glue flats alone, and the fields (about 100ms) solve once the drawing settles
+  private insides: Record<Plate, SlicedInside | null> = { top: null, back: null };
+  private insideTimer: ReturnType<typeof setTimeout> | undefined;
+  private insideDue = true;
   dragging = false;
   private dragLast = { x: 0, y: 0 };
 
@@ -131,6 +143,7 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.insideTimer);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
   }
@@ -156,10 +169,16 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
       if (surface && this.sampled[plate]?.surface !== surface) this.sampled[plate] = { surface, contours: null, wireframe: null };
       if (!surface) this.sampled[plate] = null;
     }
-    if (this.ribOutline?.for !== pc) {
+    let glueInset = calcGlueInset(p);
+    if (this.ribOutline?.for !== pc || this.ribOutline.glueInset !== glueInset) {
       let rib = solvedRibArcs(p);
       let path = rib ? definePurflingPath(p, rib, 0) : null;
-      this.ribOutline = { for: pc, poly: path ? samplePathToPolyline(path) : null };
+      let gluePath = rib ? definePurflingPath(p, rib, -glueInset) : null;
+      this.ribOutline = {
+        for: pc, glueInset,
+        poly: path ? samplePathToPolyline(path) : null,
+        gluePoly: gluePath ? samplePathToPolyline(gluePath) : null,
+      };
     }
     let dx = -p.body.width * PLATE_LAYOUT_GAP;
     let sideReach = sideX + Math.max(a.ribs?.zLower ?? 0, a.ribs?.zUpper ?? 0) + p.arching!.top.thickness + p.arching!.top.long.height + STATION_LINE_OVERRUN_MM;
@@ -167,8 +186,9 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
     let side = renderBodySideProfile(p, a, pc, this.pal, false, { ground: true, fluting: true });
     let shown = { top: this.shown('top'), back: this.shown('back') };
     let runs = { top: s.top ? calcSectionRuns(s.top, y) : [], back: s.back ? calcSectionRuns(s.back, y) : [] };
-    let section = renderCrossSection(p, s, a, this.ribOutline.poly, y, this.pal, {
+    let section = renderCrossSection(p, s, a, this.ribOutline.poly, this.ribOutline.gluePoly, y, this.pal, {
       highlight: this.highlightedPart?.key ?? null, showGuides: this.flags.showModuleGuides, shown, sections: this.section, runs,
+      insides: this.flags.showPlateInside ? this.sliceInsides(s, y) : { top: null, back: null },
     });
 
     let layers = [
@@ -190,6 +210,29 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
     }
     layers.push(renderSolveFailures(s.failures, this.pal.alert));
     return layers;
+  }
+
+  private sliceInsides(s: CrossArchingSolve, y: number): Record<Plate, PlateInside | null> {
+    let p = this.params;
+    clearTimeout(this.insideTimer);
+    if (!this.insideDue && !isThicknessFieldHeld(p)) {
+      this.insideTimer = setTimeout(() => {
+        this.insideDue = true;
+        this.drawCanvas();
+      }, INSIDE_SETTLE_MS);
+      return { top: null, back: null };
+    }
+    this.insideDue = false;
+    for (let plate of this.plates) {
+      let surface = s[plate];
+      let field = solvedThicknessField(p, plate);
+      let held = this.insides[plate];
+      if (!surface || !field) this.insides[plate] = null;
+      else if (held?.surface !== surface || held.field !== field || held.y !== y) {
+        this.insides[plate] = { surface, field, y, inside: calcPlateInside(p, plate, surface, field, y) };
+      }
+    }
+    return { top: this.insides.top?.inside ?? null, back: this.insides.back?.inside ?? null };
   }
 
   // sampled once per surface and kept, which is what makes a rotation drag cheap
@@ -1036,12 +1079,52 @@ export const renderSurfaceOverlay = (
   renderDragFrame(bounds, 4, pal.neutral, dragging, onPointerDown)(g);
 };
 
+// how far past the linings the plate's inside is left flat for gluing, until the maker sets it
+export const DEFAULT_EDGE_INSET = 2;
+
+// how far in from the rib line the plate's inside is left flat to be glued
+function calcGlueInset(p: ViolinFamilyParams): number {
+  if (p.graduation) return p.graduation.lining + p.graduation.edgeInset;
+  return familyStandards(p.body.height).lining + DEFAULT_EDGE_INSET;
+}
+
+// how long the thickness fields wait after the last edit that cleared them
+const INSIDE_SETTLE_MS = 400;
+// readings of the inside across a full body width, each a search of its own; the spline through
+// them is what gets drawn
+const INSIDE_READINGS = 50;
+const INSIDE_POINTS_PER_READING = 4;
+
+export function calcPlateInside(p: ViolinFamilyParams, plate: Plate, surface: PlateSurface, field: ThicknessField, y: number): PlateInside {
+  let ground = solvedGraduation(p)?.ground;
+  let flatEnd = ground ? loopHalfChordAtY(ground.loop, y) : null;
+  if (flatEnd === null) return { flatEnd: 0, pts: [] };
+  let flatZ = -p.arching![plate].thickness;
+  let n = Math.max(4, Math.ceil(2 * flatEnd * INSIDE_READINGS / p.body.width));
+  // it leaves the flat at the flat's own level
+  let xs = [-flatEnd], zs = [flatZ];
+  for (let i = 1; i < n; i++) {
+    let x = -flatEnd + 2 * flatEnd * i / n;
+    let z = innerSurfaceZAt(surface, field, x, y);
+    if (z === null) continue;
+    xs.push(x);
+    zs.push(z);
+  }
+  xs.push(flatEnd);
+  zs.push(flatZ);
+  let zAt = makeNaturalSpline(xs, zs);
+  let steps = n * INSIDE_POINTS_PER_READING;
+  let pts = Array.from({ length: steps + 1 }, (_, i) => -flatEnd + 2 * flatEnd * i / steps).map(x => new Pt(x, zAt(x)));
+  return { flatEnd, pts };
+}
+
 export interface CrossSectionOpts {
   highlight: { plate: Plate; index: number } | null;
   showGuides: boolean;
   shown: Record<Plate, CrossShapeParams>;
   sections: Record<Plate, CrossArchSection | null>;
   runs: Record<Plate, SectionRun[]>;
+  insides: Record<Plate, PlateInside | null>;
 }
 
 // the station's arch laid flat on the plate's own plan, the station line standing for the plate's
@@ -1056,17 +1139,20 @@ export const renderPlanArch = (runs: SectionRun[], plate: Plate, xOffset: number
   }
 };
 
-// the transverse section at the cursor, both plates on the one rib box, drawn under the top
+// the transverse section at the cursor, both plates on the one pair of ribs, drawn under the top
 // plate. Widths come off each plate's whole edge, its corners' flats and the back's button with
 // the arcs. Split by what carved each
 // run: the land neutral, the channel in the channel's ink, the arch in the plate's own. One
-// continuous surface; the pen changes at the contact
+// continuous surface; the pen changes at the contact. Of the inside only the flat glued to the ribs
+// and linings is drawn, unless the plate's graduated inside is given; the flat runs right across
+// past either end of the glue line
 export const renderCrossSection = (
-  p: ViolinFamilyParams, s: CrossArchingSolve, a: LongArchingSolve, ribPoly: Pt[] | null, y: number, pal: PanelPalette, opts: CrossSectionOpts,
+  p: ViolinFamilyParams, s: CrossArchingSolve, a: LongArchingSolve, ribPoly: Pt[] | null, gluePoly: Pt[] | null, y: number, pal: PanelPalette, opts: CrossSectionOpts,
 ) => (g: any, ui: any): void => {
   let arching = p.arching!;
   let ribs = a.ribs;
   let ribHalf = ribPoly ? plateHalfChordAtY(ribPoly, y) : null;
+  let glueHalf = (gluePoly ? plateHalfChordAtY(gluePoly, y) : null) ?? 0;
   let halves = { top: s.top ? calcHalfChord(outlineCrossingsAtY(s.top.outlinePieces, y)) : null, back: s.back ? calcHalfChord(outlineCrossingsAtY(s.back.outlinePieces, y)) : null };
   if (!ribs || (halves.top === null && halves.back === null)) return;
   let ribZ = ribHeightAt(p, y, ribs);
@@ -1075,8 +1161,12 @@ export const renderCrossSection = (
 
   let parts: RenderLayer[] = [];
   if (ribHalf !== null) {
-    parts.push(renderRect(new Rectangle(new Pt(-ribHalf, 0), new Pt(ribHalf, ribZ)), pal.neutral, 'none', STROKE_WEIGHT.guide));
-    for (let sx of [-1, 1]) parts.push(renderSegment(new Pt(sx * (ribHalf - p.body.rib), 0), new Pt(sx * (ribHalf - p.body.rib), ribZ), pal.neutral, STROKE_WEIGHT.guide));
+    // the rib line is the inner face, the wood stands outside it. The walls alone: a closed box
+    // would rule a line across the inside of each plate
+    for (let sx of [-1, 1]) {
+      parts.push(renderSegment(new Pt(sx * ribHalf, 0), new Pt(sx * ribHalf, ribZ), pal.neutral, STROKE_WEIGHT.guide));
+      parts.push(renderSegment(new Pt(sx * (ribHalf + p.body.rib), 0), new Pt(sx * (ribHalf + p.body.rib), ribZ), pal.neutral, STROKE_WEIGHT.guide));
+    }
   }
   for (let plate of ['top', 'back'] as const) {
     let half = halves[plate];
@@ -1087,8 +1177,19 @@ export const renderCrossSection = (
     let innerZ = isTop ? ribZ : 0;
     let zBase = innerZ + sign * arching[plate].thickness;
     let color = pal.ink(isTop ? TOP_ARCH_INK : BACK_ARCH_INK);
-    parts.push(renderSegment(new Pt(-half, innerZ), new Pt(half, innerZ), pal.neutral, STROKE_WEIGHT.guide));
-    for (let side of [1, -1]) parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * half, zBase), pal.neutral, STROKE_WEIGHT.guide));
+    let inside = opts.insides[plate];
+    let flatEnd = inside ? inside.flatEnd : glueHalf;
+    if (inside) {
+      let across = inside.pts.map(pt => new Pt(pt.x, zBase + sign * pt.y));
+      let outer = opts.runs[plate].flatMap(run => run.pts).map(pt => new Pt(pt.x, zBase + sign * pt.y));
+      let wood = [...outer, new Pt(half, innerZ), ...[...across].reverse(), new Pt(-half, innerZ)];
+      parts.push(renderFilledPath(pathFromPolygon(wood), color, 0.15));
+      if (across.length) parts.push(renderPath(pathFromPolyline(across), color, STROKE_WEIGHT.section));
+    }
+    for (let side of [1, -1]) {
+      parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * flatEnd, innerZ), pal.neutral, STROKE_WEIGHT.guide));
+      parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * half, zBase), pal.neutral, STROKE_WEIGHT.guide));
+    }
 
     for (let run of opts.runs[plate]) {
       let d = run.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${zBase + sign * pt.y}`).join(' ');

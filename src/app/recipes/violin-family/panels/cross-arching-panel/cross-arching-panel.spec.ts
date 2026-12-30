@@ -5,8 +5,9 @@ import { cubicBezierPoint } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import {
   calcBodyLandmarks, buildSurfaceContours, gougeAtY, crossArchKnotX, calcCrossArchKnots, calcCrossArchShape, buildCrossArchResolver, calcNearestCrossArchShape, rowAt, sectionAt,
-  calcSectionRuns, solveCrossArching, solvedCrossArching, solveCrossArchSection, surfaceZAt,
+  calcPlateInside, calcSectionRuns, solveCrossArching, solvedCrossArching, solveCrossArchSection, surfaceZAt,
 } from './cross-arching-panel';
+import { GraduationPanel, innerSurfaceZAt, solvedThicknessField } from '../graduation-panel/graduation-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { calcChannelHalfWidth, channelProfileSlopeAt } from '../../../../helpers/math/archMath';
 import { FlutingPanel, solvedFluting } from '../fluting-panel/fluting-panel';
@@ -344,5 +345,39 @@ describe('the arching of a cornerless body', () => {
     expect(marks.get('LC')).toBe(Math.round(ends.lower.y));
     expect(marks.get('UC')).toBe(Math.round(ends.upper.y));
     expect(marks.get('C')).toBe(Math.round(solveCorners(p)!.C0!.y));
+  });
+});
+
+describe('the graduated inside at a station', () => {
+  const graduated = (): ViolinFamilyParams => {
+    const p = seeded();
+    GraduationPanel.seed(p);
+    return p;
+  };
+
+  it('leaves the glue flat at its level and holds to the graduated surface between its readings', () => {
+    const p = graduated();
+    const { bouts, body } = p;
+    for (const plate of ['top', 'back'] as const) {
+      const surface = solvedCrossArching(p)![plate]!;
+      const field = solvedThicknessField(p, plate)!;
+      for (const y of [body.height * 0.2, bouts!.C0Y, body.height * 0.8]) {
+        const { flatEnd, pts } = calcPlateInside(p, plate, surface, field, y);
+        const flat = -p.arching![plate].thickness;
+        expect(pts[0].x).toBeCloseTo(-flatEnd, 6);
+        expect(pts[0].y).toBeCloseTo(flat, 6);
+        expect(pts.at(-1)!.y).toBeCloseTo(flat, 6);
+        for (const pt of pts.slice(1, -1)) {
+          expect(Math.abs(pt.y - innerSurfaceZAt(surface, field, pt.x, y)!)).toBeLessThan(0.15);
+        }
+      }
+    }
+  });
+
+  it('is flat right across over the end block', () => {
+    const p = graduated();
+    const surface = solvedCrossArching(p)!.top!;
+    const inside = calcPlateInside(p, 'top', surface, solvedThicknessField(p, 'top')!, p.body.overhang + p.body.rib + 1);
+    expect(inside).toEqual({ flatEnd: 0, pts: [] });
   });
 });

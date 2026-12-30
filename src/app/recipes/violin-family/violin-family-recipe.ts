@@ -115,6 +115,12 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
     return this.panelOrder.find(panel => panel.id === this.openPanel)?.toggles ?? [];
   }
 
+  // a plate without readings has no inside to show
+  get isGraduated(): boolean {
+    let graduation = this.d.params.graduation;
+    return !!graduation && (graduation.top.points.length > 0 || graduation.back.points.length > 0);
+  }
+
   private _lastLoadedParamsSnapshot = '';
 
   // the gallery is the base panel's first section while it's open: on a first visit, with no session

@@ -324,6 +324,9 @@ export const ICONS = {
   'rib-outline': `<rect x="2" y="2" width="20" height="20" rx="4" />
     <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" stroke-dasharray="3 2.5" />`,
   circles: '<circle cx="12" cy="7" r="5" /><circle cx="12" cy="17" r="6" />',
+  'plate-inside': `<path d="M2 16C7 16 7 7 12 7s5 9 10 9" />
+    <path d="M2 20C8 20 8 12 12 12s4 8 10 8" />
+    <path d="M2 16v4M22 16v4" />`,
   'graduation-points': `<circle cx="7" cy="7" r="2" ${DOT} />
     <circle cx="17" cy="9" r="2" ${DOT} />
     <circle cx="9" cy="17" r="2" ${DOT} />
