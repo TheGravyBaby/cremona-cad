@@ -22,7 +22,7 @@ import { BACK_ARCH_INK, CHANNEL_INK, TOP_ARCH_INK } from '../long-arching-panel/
 import { MOULD_EXPORT_STEP, renderMould, solveMould } from '../mould-panel/mould-panel';
 import { calcNeckPurflingRadius, definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
-import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
+import { calcCornerPoints, solvedRibArcs } from '../corners-panel/corners-panel';
 import { error } from '../../../../shared/message-emitter';
 import { bitCantFollow, drawFirst, drawingOffBoard, emptyLayer, eyeOverLip, fenceCoversProfile, holeForOtherBit, needsAboveZero, needsZeroOrMore, nestedShapes, noFeeds, noInlayLayer, noMarks, openLines, outOfRange, tooLarge, tooSmall, tooThinBy, wrongBit } from '../../../../docs/messages';
 import { leftSide } from '../../violin-family-sides';
@@ -845,7 +845,7 @@ export function contourToolpaths(p: ViolinFamilyParams, surface: PlateSurface, p
 function boutStations(p: ViolinFamilyParams, loop: Pt[]): number[] {
   let cum = polylineCumulativeLengths(loop);
   let total = cum[cum.length - 1];
-  let { UCr, LCr } = p.corners!;
+  let ends = calcCornerPoints(p)!;
   let margin = 10;
   let pick = (keep: (pt: Pt) => boolean, score: (pt: Pt) => number): number | null => {
     let best = -1;
@@ -854,9 +854,9 @@ function boutStations(p: ViolinFamilyParams, loop: Pt[]): number[] {
     });
     return best < 0 ? null : cum[best] / total;
   };
-  let upper = (pt: Pt) => pt.y > UCr.y + margin;
-  let lower = (pt: Pt) => pt.y < LCr.y - margin;
-  let waist = (pt: Pt) => pt.y > LCr.y + margin && pt.y < UCr.y - margin;
+  let upper = (pt: Pt) => pt.y > ends.upper.y + margin;
+  let lower = (pt: Pt) => pt.y < ends.lower.y - margin;
+  let waist = (pt: Pt) => pt.y > ends.lower.y + margin && pt.y < ends.upper.y - margin;
   return [
     pick(upper, pt => -pt.x), pick(upper, pt => pt.x),
     pick(waist, pt => (pt.x < 0 ? pt.x : -Infinity)), pick(waist, pt => (pt.x > 0 ? -pt.x : -Infinity)),

@@ -4,7 +4,7 @@ import { dist, pointOnCircle, signedArcSweep, signedRadianDelta, TURN } from '..
 import { recordLayers } from '../../../../helpers/layer-recorder';
 import { Arc } from '../../../../models/types';
 import { ThemeService } from '../../../../theme/theme.service';
-import { CornersPanel, calcCornerTurn, calcDefaultCornerTips, renderCorners, solveCorners, calcCornersRatios } from './corners-panel';
+import { CornersPanel, calcCornerPoints, calcCornerTurn, calcDefaultCornerTips, renderCorners, solveCorners, calcCornersRatios } from './corners-panel';
 import { MainBoutsPanel, solveMainBouts, calcMainBoutsRatios } from '../main-bouts-panel/main-bouts-panel';
 import { calcBodyRatios } from '../base-measurements-panel/base-measurements-panel';
 import { PlateContourPanel, calcPlateContourRatios } from '../plate-contour-panel/plate-contour-panel';
@@ -748,5 +748,60 @@ describe('all arcs', () => {
     const all = drawn(false, { showModuleArcs: false, showAllArcs: true });
     expect(all.paths).toEqual(own.paths);
     expect(all.elements.length).toBeGreaterThan(plain.elements.length);
+  });
+});
+
+describe('a cornerless body', () => {
+  const cornerless = (): ViolinFamilyParams => {
+    const p = seeded();
+    p.corners!.cornerless = true;
+    return p;
+  };
+  const heading = (arc: Arc, angle: number) => angle + Math.sign(signedArcSweep(arc)) * TURN.quarter;
+
+  it('runs each bout smoothly into C0, with no corner arcs', () => {
+    for (const change of [0.9, 1, 1.4]) {
+      const p = cornerless();
+      p.bouts!.C0R *= change;
+      const c = solveCorners(p)!;
+      expect(c.failures).toEqual([]);
+      expect(dist(end(c.U2!), start(c.C0!))).toBeLessThan(1e-6);
+      expect(dist(end(c.L2!), end(c.C0!))).toBeLessThan(1e-6);
+      expect(Math.abs(signedRadianDelta(heading(c.U2!, c.U2!.end) - heading(c.C0!, c.C0!.start)))).toBeLessThan(1e-6);
+      expect(Math.abs(signedRadianDelta(heading(c.L2!, c.L2!.end) - heading(c.C0!, c.C0!.end) - TURN.half))).toBeLessThan(1e-6);
+      expect([c.U3, c.U31, c.U4, c.C2, c.C21, c.C1, c.C11, c.L3, c.L31, c.L4].every(arc => arc === null)).toBe(true);
+    }
+  });
+
+  it('keeps the typed C0 radius and reads the width off it, whatever the corners hold', () => {
+    const p = cornerless();
+    const c = solveCorners(p)!;
+    expect(c.C0!.r).toBe(p.bouts!.C0R);
+    p.bouts!.CBW += 10;
+    p.bouts!.C0Y += 10;
+    p.corners!.UCr.x += 5;
+    p.corners!.C2R = 0;
+    p.corners!.useViolCornerLC = true;
+    expect(solveCorners(p)).toEqual(c);
+    p.bouts!.C0R += 20;
+    expect(solveCorners(p)!.CBW).toBeGreaterThan(c.CBW!);
+  });
+
+  it('blames C0 when it is too flat to touch the bouts below their widest points', () => {
+    const p = cornerless();
+    p.bouts!.C0R = p.body.height * 20;
+    const c = solveCorners(p)!;
+    expect(c.C0).toBeNull();
+    expect(c.failures.map(f => f.field)).toEqual(['bouts.C0R']);
+  });
+
+  it('gives over from bout to C bout where they touch', () => {
+    const p = cornerless();
+    const c = solveCorners(p)!;
+    const ends = calcCornerPoints(p)!;
+    expect(dist(ends.upper, end(c.U2!))).toBeLessThan(1e-6);
+    expect(dist(ends.lower, end(c.L2!))).toBeLessThan(1e-6);
+    p.corners!.cornerless = false;
+    expect(calcCornerPoints(p)).toEqual({ upper: p.corners!.UCr, lower: p.corners!.LCr });
   });
 });

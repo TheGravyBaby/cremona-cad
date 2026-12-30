@@ -53,8 +53,8 @@ export class PlateContourPanel extends PanelComponentBase<never, ViolinFamilyRat
     }
     if (!p.corners) return;
     let c = solveCorners(p);
-    if (!c?.C0 || !c.C2 || !c.C1) return;
     let k = p.corners;
+    if (!c?.C0 || (!k.cornerless && (!c.C2 || !c.C1))) return;
     let inset = p.body.overhang + p.body.rib;
     let buttonWidth = Math.round(p.body.width * SEED_RATIOS.BWtoLBW);
     let C2Sign = calcCornerTurn(c.C2, c.C0);
@@ -122,30 +122,30 @@ export function solvePlateContour(p: ViolinFamilyParams): PlateContourSolve | nu
   return s;
 }
 
-// the upper corner's arcs run on to their cutoffs, with the flat across their ends. A viol corner has none
+// the upper corner's arcs run on to their cutoffs, with the flat across their ends. A viol corner has none, nor has a cornerless body
 function solveUpperFlat(p: ViolinFamilyParams, rib: RibArcs, s: PlateContourSolve): void {
-  let { useViolCornerUC, U31DoubleArc, C21DoubleArc } = p.corners!;
+  let { cornerless, useViolCornerUC, U31DoubleArc, C21DoubleArc } = p.corners!;
   let { U3Cutoff, U31Cutoff, C2Cutoff, C21Cutoff, upperRounding } = p.plateContour!;
-  if (useViolCornerUC) return;
+  if (cornerless || useViolCornerUC) return;
   needFields('Upper corner', 'plateContour', { ...(U31DoubleArc ? { U31Cutoff } : { U3Cutoff }), ...(C21DoubleArc ? { C21Cutoff } : { C2Cutoff }), upperRounding });
 
   let { U3, U31, C2, C21 } = solveOuterCorners(p, rib, p.body.overhang + p.body.rib);
   Object.assign(s.corners, { U3, U31, C2, C21 });
-  if (!isFlatCrossed(U31 ?? U3!, U31 ? rib.U31! : rib.U3!, C21 ?? C2!, C21 ? rib.C21! : rib.C2)) return;
+  if (!isFlatCrossed(U31 ?? U3!, U31 ? rib.U31! : rib.U3!, C21 ?? C2!, C21 ? rib.C21! : rib.C2!)) return;
   if (Math.abs(U31 ? U31Cutoff : U3Cutoff) > Math.abs(C21 ? C21Cutoff : C2Cutoff))
     throw new DraftError(tooFarFromZero('Upper corner', 'top cutoff'), U31 ? 'plateContour.U31Cutoff' : 'plateContour.U3Cutoff');
   throw new DraftError(tooFarFromZero('Upper corner', 'bottom cutoff'), C21 ? 'plateContour.C21Cutoff' : 'plateContour.C2Cutoff');
 }
 
 function solveLowerFlat(p: ViolinFamilyParams, rib: RibArcs, s: PlateContourSolve): void {
-  let { useViolCornerLC, C11DoubleArc, L31DoubleArc } = p.corners!;
+  let { cornerless, useViolCornerLC, C11DoubleArc, L31DoubleArc } = p.corners!;
   let { C1Cutoff, C11Cutoff, L3Cutoff, L31Cutoff, lowerRounding } = p.plateContour!;
-  if (useViolCornerLC) return;
+  if (cornerless || useViolCornerLC) return;
   needFields('Lower corner', 'plateContour', { ...(C11DoubleArc ? { C11Cutoff } : { C1Cutoff }), ...(L31DoubleArc ? { L31Cutoff } : { L3Cutoff }), lowerRounding });
 
   let { C1, C11, L3, L31 } = solveOuterCorners(p, rib, p.body.overhang + p.body.rib);
   Object.assign(s.corners, { C1, C11, L3, L31 });
-  if (!isFlatCrossed(C11 ?? C1!, C11 ? rib.C11! : rib.C1, L31 ?? L3!, L31 ? rib.L31! : rib.L3!)) return;
+  if (!isFlatCrossed(C11 ?? C1!, C11 ? rib.C11! : rib.C1!, L31 ?? L3!, L31 ? rib.L31! : rib.L3!)) return;
   if (Math.abs(C11 ? C11Cutoff : C1Cutoff) > Math.abs(L31 ? L31Cutoff : L3Cutoff))
     throw new DraftError(tooFarFromZero('Lower corner', 'top cutoff'), C11 ? 'plateContour.C11Cutoff' : 'plateContour.C1Cutoff');
   throw new DraftError(tooFarFromZero('Lower corner', 'bottom cutoff'), L31 ? 'plateContour.L31Cutoff' : 'plateContour.L3Cutoff');
@@ -155,6 +155,8 @@ function solveTop(p: ViolinFamilyParams, rib: RibArcs, s: PlateContourSolve): vo
   let inset = p.body.overhang + p.body.rib;
   // moved out by the inset, a small V0 turns back before it reaches the neck's top face
   if (p.bouts!.useViolNeck && !calcViolNeckCap(rib.V0!, inset)) throw new DraftError(tooSmall('Main bouts', 'V0 radius'), 'bouts.viol.V0R');
+  // C0 moves in toward its own centre, so on a cornerless body a small one is used up before the edge
+  if (p.corners!.cornerless && rib.C0.r <= inset) throw new DraftError(tooSmall('Center bout', 'C0 radius', inset), 'bouts.C0R');
   let top = defineOuterPath(p, rib, inset, false, true);
   s.top = top.path;
   s.topPieces = top.pieces;
@@ -189,11 +191,13 @@ function solvePurfling(p: ViolinFamilyParams, rib: RibArcs, s: PlateContourSolve
   let outer = inner + purflingChannelDepth;
   // in past half the waist, the two sides would run over each other. An inverted corner's arc shrinks to nothing first
   let deepest = rib.C0.x - rib.C0.r;
-  if (calcCornerTurn(rib.C2, rib.C0) === 1) deepest = Math.min(deepest, rib.C2.r);
-  if (calcCornerTurn(rib.C1, rib.C0) === 1) deepest = Math.min(deepest, rib.C1.r);
+  if (calcCornerTurn(rib.C2, rib.C0) === 1) deepest = Math.min(deepest, rib.C2!.r);
+  if (calcCornerTurn(rib.C1, rib.C0) === 1) deepest = Math.min(deepest, rib.C1!.r);
+  // with no corner to cut them short, U2 and L2 can shrink to nothing first
+  if (p.corners!.cornerless) deepest = Math.min(deepest, rib.U2!.r, rib.L2!.r);
   if (-inner >= deepest) throw new DraftError(tooLarge('Purfling', 'offset', inset + deepest), 'plateContour.purflingOffset');
   // out past the ribs, the corner arcs draw apart until they no longer meet
-  if (outer > inset || (outer > 0 && !solveOffsetArcs(p, rib, outer, 'meet').corners.length)) {
+  if (outer > inset || (outer > 0 && !solveOffsetArcs(p, rib, outer, 'meet').corners)) {
     if (inner < 0 && purflingChannelDepth > purflingOffset / 2) throw new DraftError(tooLarge('Purfling', 'width'), 'plateContour.purflingChannelDepth');
     throw new DraftError(tooSmall('Purfling', 'offset'), 'plateContour.purflingOffset');
   }
@@ -242,11 +246,11 @@ function solveOuterCorners(p: ViolinFamilyParams, rib: RibArcs, inset: number): 
   if (!k.useViolCornerUC) {
     outer.U3 = k.U31DoubleArc ? offsetArcRadius(rib.U3!, -inset) : solveCutoffArc(rib.U3!, -inset, pc.U3Cutoff);
     if (k.U31DoubleArc) outer.U31 = solveCutoffArc(rib.U31!, -inset, pc.U31Cutoff);
-    outer.C2 = k.C21DoubleArc ? offsetArcRadius(rib.C2, C2Sign * inset) : solveCutoffArc(rib.C2, C2Sign * inset, pc.C2Cutoff);
+    outer.C2 = k.C21DoubleArc ? offsetArcRadius(rib.C2!, C2Sign * inset) : solveCutoffArc(rib.C2!, C2Sign * inset, pc.C2Cutoff);
     if (k.C21DoubleArc) outer.C21 = solveCutoffArc(rib.C21!, C2Sign * inset, pc.C21Cutoff);
   }
   if (!k.useViolCornerLC) {
-    outer.C1 = k.C11DoubleArc ? offsetArcRadius(rib.C1, C1Sign * inset) : solveCutoffArc(rib.C1, C1Sign * inset, pc.C1Cutoff);
+    outer.C1 = k.C11DoubleArc ? offsetArcRadius(rib.C1!, C1Sign * inset) : solveCutoffArc(rib.C1!, C1Sign * inset, pc.C1Cutoff);
     if (k.C11DoubleArc) outer.C11 = solveCutoffArc(rib.C11!, C1Sign * inset, pc.C11Cutoff);
     outer.L3 = k.L31DoubleArc ? offsetArcRadius(rib.L3!, -inset) : solveCutoffArc(rib.L3!, -inset, pc.L3Cutoff);
     if (k.L31DoubleArc) outer.L31 = solveCutoffArc(rib.L31!, -inset, pc.L31Cutoff);
@@ -330,25 +334,28 @@ function cutArcsAtFlat(a: Arc, c: Arc, outerA: Arc, outerC: Arc, delta: number, 
 // viol corner has no flat, so its flank and C arc meet either way
 export type CornerFinish = 'none' | 'meet' | 'flat';
 
-export type OffsetArcs = { bouts: Arc[]; corners: Arc[]; upperFlat: [Arc, Arc] | null; lowerFlat: [Arc, Arc] | null };
+export type OffsetArcs = { bouts: Arc[]; corners: Arc[] | null; upperFlat: [Arc, Arc] | null; lowerFlat: [Arc, Arc] | null };
 
 // the rib outline's arcs stood off by `offset` (out when positive), one side of the centreline.
-// `corners` comes back empty when an offset is too far in for a corner's arcs to meet. C0 alone can
+// `corners` comes back null when they're left off, or when an offset is too far in for a corner's arcs
+// to meet; a cornerless body's are empty, its bouts running straight into C0. C0 alone can
 // take its own offset, for a channel that narrows through the waist. `neckStart` is where V0 leaves
 // a purfling arc turned across the neck, in place of the neck's top face
 export function solveOffsetArcs(p: ViolinFamilyParams, rib: RibArcs, offset: number, finish: CornerFinish, centerOffset = offset, neckStart?: number): OffsetArcs {
   let k = p.corners!;
   let b = p.bouts!;
   let bouts: Arc[] = [];
+  // an arc offset past its own centre has nothing left for the bouts to run into
+  if (k.cornerless && [rib.U2!.r + offset, rib.L2!.r + offset, rib.C0.r - centerOffset].some(r => r <= 0)) return { bouts, corners: null, upperFlat: null, lowerFlat: null };
 
   // a viol corner's flank (L4/U4) is itself the arc that reaches the corner tip,
   // so the corner arcs below carry it trimmed to the new intersection.
   // don't add it here as well — the untrimmed copy runs past the corner.
   bouts.push(offsetArcRadius(rib.L0, offset), offsetArcRadius(rib.L1, offset));
-  if (!k.useViolCornerLC) bouts.push(offsetArcRadius(rib.L2!, offset));
+  if (k.cornerless || !k.useViolCornerLC) bouts.push(offsetArcRadius(rib.L2!, offset));
   let C0 = offsetArcRadius(rib.C0, -centerOffset);
   bouts.push(C0);
-  if (!k.useViolCornerUC) bouts.push(offsetArcRadius(rib.U2!, offset));
+  if (k.cornerless || !k.useViolCornerUC) bouts.push(offsetArcRadius(rib.U2!, offset));
   bouts.push(offsetArcRadius(rib.U1, offset));
   bouts.push(offsetArcRadius(rib.U0, offset));
   if (b.useViolNeck && rib.V0) {
@@ -359,18 +366,19 @@ export function solveOffsetArcs(p: ViolinFamilyParams, rib: RibArcs, offset: num
     bouts.push(V0off);
   }
 
-  let none: OffsetArcs = { bouts, corners: [], upperFlat: null, lowerFlat: null };
+  let none: OffsetArcs = { bouts, corners: null, upperFlat: null, lowerFlat: null };
   if (finish === 'none') return none;
+  if (k.cornerless) return { ...none, corners: [] };
 
   let C2Sign = calcCornerTurn(rib.C2, rib.C0);
   let C1Sign = calcCornerTurn(rib.C1, rib.C0);
   let U3Offset = k.useViolCornerUC ? null : offsetArcRadius(rib.U3!, -offset);
   let U31Offset = !k.useViolCornerUC && k.U31DoubleArc ? offsetArcRadius(rib.U31!, -offset) : null;
-  let C2Offset = offsetArcRadius(rib.C2, C2Sign * offset);
+  let C2Offset = offsetArcRadius(rib.C2!, C2Sign * offset);
   let C21Offset = !k.useViolCornerUC && k.C21DoubleArc ? offsetArcRadius(rib.C21!, C2Sign * offset) : null;
   let L3Offset = k.useViolCornerLC ? null : offsetArcRadius(rib.L3!, -offset);
   let L31Offset = !k.useViolCornerLC && k.L31DoubleArc ? offsetArcRadius(rib.L31!, -offset) : null;
-  let C1Offset = offsetArcRadius(rib.C1, C1Sign * offset);
+  let C1Offset = offsetArcRadius(rib.C1!, C1Sign * offset);
   let C11Offset = !k.useViolCornerLC && k.C11DoubleArc ? offsetArcRadius(rib.C11!, C1Sign * offset) : null;
 
   let U4Offset = k.useViolCornerUC ? offsetArcRadius(rib.U4!, offset) : null;
@@ -400,13 +408,13 @@ export function solveOffsetArcs(p: ViolinFamilyParams, rib: RibArcs, offset: num
 
   if (outer && !U4Offset) upperFlat = cutArcsAtFlat(upperTip, upperSide, outer.U31 ?? outer.U3!, outer.C21 ?? outer.C2!, inset - offset, rib.C0);
   else {
-    let ribCorner = U4Offset ? k.UCr : calcRibCorner(U31Offset ? rib.U31! : rib.U3!, C21Offset ? rib.C21! : rib.C2, k.UCr);
+    let ribCorner = U4Offset ? k.UCr : calcRibCorner(U31Offset ? rib.U31! : rib.U3!, C21Offset ? rib.C21! : rib.C2!, k.UCr);
     if (!meetCornerArcs(upperTips, upperSides, ribCorner, offset < 0)) return none;
     C0.start = upperSides[0].end;
   }
   if (outer && !L4Offset) lowerFlat = cutArcsAtFlat(lowerSide, lowerTip, outer.C11 ?? outer.C1!, outer.L31 ?? outer.L3!, inset - offset, rib.C0);
   else {
-    let ribCorner = L4Offset ? k.LCr : calcRibCorner(L31Offset ? rib.L31! : rib.L3!, C11Offset ? rib.C11! : rib.C1, k.LCr);
+    let ribCorner = L4Offset ? k.LCr : calcRibCorner(L31Offset ? rib.L31! : rib.L3!, C11Offset ? rib.C11! : rib.C1!, k.LCr);
     if (!meetCornerArcs(lowerTips, lowerSides, ribCorner, offset < 0)) return none;
     C0.end = lowerSides[0].end;
   }
@@ -516,7 +524,7 @@ export function defineOuterPath(p: ViolinFamilyParams, rib: RibArcs, offset: num
   const across = neckR !== null ? solveNeckPurflingArc(p, rib, offset, neckR) : null;
   if (neckR !== null && !across) throw new Error('the neck arc does not reach V0');
   let { bouts, corners, upperFlat, lowerFlat } = solveOffsetArcs(p, rib, offset, 'flat', offset, across?.v0Start);
-  if (!corners.length) throw new Error('the corner arcs do not meet');
+  if (!corners) throw new Error('the corner arcs do not meet');
 
   // the face runs out to the plate's edge, so a button as wide as the face stands flush with it, and
   // one wider has nothing to stand on
@@ -587,7 +595,7 @@ export function solvePurflingArcs(p: ViolinFamilyParams, rib: RibArcs, arcOffset
   const neck = neckR !== null ? solveNeckPurflingArc(p, rib, arcOffset, neckR) : null;
   if (neckR !== null && !neck) return null;
   const { bouts, corners } = solveOffsetArcs(p, rib, arcOffset, 'meet', arcOffset, neck?.v0Start);
-  if (!corners.length) return null;
+  if (!corners) return null;
   const arcs = [...bouts, ...corners];
   const pieces: OutlinePieces = { arcs: [...arcs, ...arcs.map(arc => flipArcAboutY(arc))], lines: [], cubics: [] };
   const face = neck ? null : calcViolNeckFace(p, rib, arcOffset);

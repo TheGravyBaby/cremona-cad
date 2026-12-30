@@ -29,6 +29,7 @@ import {
   CrossShapeParams,
   CrossStationParams,
   RenderLayer,
+  TakeoffParams,
   ViolinFamilyParams,
   ViolinFamilyToggleKey,
 } from '../../violin-family-types';
@@ -48,11 +49,11 @@ import {
   SurfaceGouge,
   SurfaceRow,
 } from '../../violin-family-solves';
-import { renderFluting, solvedFluting } from '../fluting-panel/fluting-panel';
+import { calcTakeoffPoint, renderFluting, solvedFluting } from '../fluting-panel/fluting-panel';
 import { definePurflingPath, renderPlateContour, solvedPlateContour, PLATE_LAYOUT_GAP } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
-import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
+import { calcCornerPoints, solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import {
   BACK_ARCH_INK, calcSideViewOffsetX, CHANNEL_INK, longArchHeightAt, renderBodySideProfile, ribHeightAt, solveLongArching, TOP_ARCH_INK,
 } from '../long-arching-panel/long-arching-panel';
@@ -460,7 +461,7 @@ function solvePlateSurface(p: ViolinFamilyParams, plate: Plate, s: PlateArchingS
     outlinePieces,
     flutingEdgePieces: f.flutingEdgePieces,
     centerPieces: channel.centerPieces,
-    gouge: { width, depth, cBoutWidth, lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y },
+    gouge: { width, depth, cBoutWidth, ...calcGougeEase(p, plate) },
     resolveCross: buildCrossArchResolver(cross, p.body.height),
     longArch: solveLongArching(p)![plate],
   };
@@ -508,11 +509,13 @@ export interface BodyLandmark { code: 'LB' | 'LC' | 'C' | 'UC' | 'UB'; name: str
 
 export function calcBodyLandmarks(p: ViolinFamilyParams): BodyLandmark[] {
   let m = solveMainBouts(p);
+  let ends = calcCornerPoints(p);
+  let cornerless = p.corners?.cornerless;
   let marks: { code: BodyLandmark['code']; name: string; y: number | undefined }[] = [
     { code: 'LB', name: 'Widest point of the lower bout', y: m?.L1?.y },
-    { code: 'LC', name: 'Lower corner', y: p.corners?.LCr.y },
-    { code: 'C', name: 'Narrowest point of the center bout', y: p.bouts?.C0Y },
-    { code: 'UC', name: 'Upper corner', y: p.corners?.UCr.y },
+    { code: 'LC', name: cornerless ? 'Lower end of the center bout' : 'Lower corner', y: ends?.lower.y },
+    { code: 'C', name: 'Narrowest point of the center bout', y: solveCorners(p)?.C0?.y ?? p.bouts?.C0Y },
+    { code: 'UC', name: cornerless ? 'Upper end of the center bout' : 'Upper corner', y: ends?.upper.y },
     { code: 'UB', name: 'Widest point of the upper bout', y: m?.U1?.y },
   ];
   let lo = 1, hi = p.body.height - 1;
@@ -630,13 +633,26 @@ export function buildCrossArchResolver(cross: CrossArchParams, bodyHeight: numbe
   return (y: number) => ({ kind: 'knots', left: crownKnotsAt(left, y), right: crownKnotsAt(right, y), peak: peakTrack(y), fromTakeoff });
 }
 
+// where along the body the channel changes width: across each corner over one channel width, or the
+// length of a cornerless body's taper, from the bout's takeoff to the C bout's
+function calcGougeEase(p: ViolinFamilyParams, plate: Plate): Pick<SurfaceGouge, 'lowerEase' | 'upperEase'> {
+  let { width, depth, cBoutWidth } = p.fluting![plate];
+  if (p.corners!.cornerless) {
+    let rib = solvedRibArcs(p)!;
+    let yAt = (key: keyof TakeoffParams) => calcTakeoffPoint(p, rib, key)!.y;
+    return { lowerEase: [yAt('lowerBout'), yAt('lowerCBout')], upperEase: [yAt('upperCBout'), yAt('upperBout')] };
+  }
+  let { UCr, LCr } = p.corners!;
+  let [lo, hi] = [Math.min(LCr.y, UCr.y), Math.max(LCr.y, UCr.y)];
+  let band = Math.max(calcChannelHalfWidth(width, depth), calcChannelHalfWidth(cBoutWidth, depth));
+  return { lowerEase: [lo - band, lo + band], upperEase: [hi - band, hi + band] };
+}
+
 // which channel is cut at a station: the C bout's between the corners, else the bouts', eased
-// across each corner over one channel width. A hard switch would be a step in width at an
+// from one to the other (calcGougeEase). A hard switch would be a step in width at an
 // arbitrary station, a seam in the surface exactly at the corner
 export function gougeAtY(g: SurfaceGouge, y: number): { width: number; halfWidth: number } {
-  let lo = Math.min(g.lowerCornerY, g.upperCornerY), hi = Math.max(g.lowerCornerY, g.upperCornerY);
-  let band = Math.max(calcChannelHalfWidth(g.width, g.depth), calcChannelHalfWidth(g.cBoutWidth, g.depth));
-  let wC = smoothstep(y, lo - band, lo + band) * (1 - smoothstep(y, hi - band, hi + band));
+  let wC = smoothstep(y, ...g.lowerEase) * (1 - smoothstep(y, ...g.upperEase));
   let width = g.width + wC * (g.cBoutWidth - g.width);
   return { width, halfWidth: calcChannelHalfWidth(width, g.depth) };
 }

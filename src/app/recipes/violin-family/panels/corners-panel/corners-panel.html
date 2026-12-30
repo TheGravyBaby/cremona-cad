@@ -3,6 +3,9 @@
 
 <section class="ui-group">
     <div class="ui-group-title">Upper Corner</div>
+    @if (k.cornerless) {
+    <p class="viol-corner-notice">Cornerless selected — no corner options available.</p>
+    } @else {
     <div class="input-group basic-row field-row" role="group">
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
@@ -126,6 +129,7 @@
                 aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
         </div>
     </div>
+    }
 </section>
 
 <section class="ui-group">
@@ -133,7 +137,7 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Total Width</span>
-            @if (bouts.useKellyC0) {
+            @if (bouts.useKellyC0 || k.cornerless) {
             <div class="basic-display" aria-label="Fitted center bout width">{{ c.CBW?.toFixed(1) ?? '–' }}</div>
             } @else {
             <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.CBW" (input)="recordEditAndRedraw()"
@@ -159,7 +163,7 @@
             </label>
             <label class="field-cell">
                 <span class="field-title">C0 Y</span>
-                @if (bouts.useKellyC0) {
+                @if (bouts.useKellyC0 || k.cornerless) {
                 <div class="basic-display" aria-label="Fitted C0 height">{{ c.C0?.y?.toFixed(1) ?? '–' }}</div>
                 } @else {
                 <input type="number" class="basic-input" step="1" [(ngModel)]="bouts.C0Y" (input)="recordEditAndRedraw()"
@@ -174,17 +178,23 @@
             </label>
         </div>
         <div class="input-group basic-row field-row" role="group">
-            <div class="toggle">
-                <input type="checkbox" [(ngModel)]="bouts.useKellyC0" (change)="fitChanged()" /><span>Fit C0 to Bouts</span>
+            <div class="toggle" [style.opacity]="k.cornerless ? 0.5 : 1">
+                <input type="checkbox" [(ngModel)]="bouts.useKellyC0" [disabled]="k.cornerless" (change)="fitChanged()" /><span>Fit C0 to Bouts</span>
             </div>
             <button type="button" class="ghost-button" (click)="showFieldHelp('fitC0')" title="More information"
                 aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
+            <div class="toggle">
+                <input type="checkbox" [(ngModel)]="k.cornerless" (change)="recordEditAndRedraw()" /><span>Cornerless</span>
+            </div>
         </div>
     </div>
 </section>
 
 <section class="ui-group">
     <div class="ui-group-title">Lower Corner</div>
+    @if (k.cornerless) {
+    <p class="viol-corner-notice">Cornerless selected — no corner options available.</p>
+    } @else {
     <div class="input-group basic-row field-row" role="group">
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
@@ -308,4 +318,5 @@
                 aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
         </div>
     </div>
+    }
 </section>

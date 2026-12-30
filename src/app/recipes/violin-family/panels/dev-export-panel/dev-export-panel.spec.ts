@@ -8,7 +8,7 @@ import { Pt } from '../../../../models/types';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
-import { CornersPanel } from '../corners-panel/corners-panel';
+import { calcCornerPoints, CornersPanel } from '../corners-panel/corners-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { FHolePlacementPanel } from '../fhole-placement-panel/fhole-placement-panel';
 import { setMirrored } from '../../violin-family-sides';
@@ -1221,5 +1221,20 @@ describe('the fingerboard toolpaths', () => {
     it('sits in the blank as every other stage does', () => {
       expect(plan(job('follow', [`M -5 ${mid} L 5 ${mid}`]), false).sheetOffset).toEqual(fingerboardToolpaths(p, s, marks, flat, g('contour')).sheetOffset);
     });
+  });
+});
+
+describe('the contour toolpaths of a cornerless body', () => {
+  it('holds the plate by six tabs still, clear of where the bouts meet the C bout', () => {
+    const p = seeded();
+    p.corners!.cornerless = true;
+    const g: PlateSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.plate));
+    const tp = contourToolpaths(p, solveCrossArching(p)!.top!, solvePlateContour(p)!, flat, g);
+    const ends = calcCornerPoints(p)!;
+    expect(tp.failures).toEqual([]);
+    expect(tp.paths[0].tabs.length).toBe(6);
+    for (const tab of tp.paths[0].tabs) {
+      for (const end of [ends.upper, ends.lower]) expect(Math.abs(tab.centre.y - end.y)).toBeGreaterThan(8);
+    }
   });
 });

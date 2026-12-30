@@ -447,3 +447,26 @@ describe('what cannot be drawn', () => {
     expect(s.purfling).toBeNull();
   });
 });
+
+describe('a cornerless plate', () => {
+  it('stands every line off the ribs by its own offset, all the way round', () => {
+    for (const viol of [false, true]) {
+      const p = withCenterBout();
+      p.corners!.cornerless = true;
+      p.bouts!.useViolNeck = viol;
+      MainBoutsPanel.seed(p);
+      PlateContourPanel.seed(p);
+      const s = solvePlateContour(p)!;
+      expect(s.failures).toEqual([]);
+      for (const d of [s.top!, s.back!, s.purfling!, s.outerPurfling!]) {
+        expect(closed(d)).toBe(true);
+        expect(subpaths(d)).toBe(1);
+      }
+      if (viol) continue;
+      const edge = buildPolylineIndex(points(s.top!));
+      for (const [d, from] of [[s.purfling!, p.plateContour!.purflingOffset], [s.outerPurfling!, p.plateContour!.purflingOffset - p.plateContour!.purflingChannelDepth]] as const) {
+        for (const q of points(d)) expect(Math.abs(distPointToPolylineIndexed(q, edge) - from)).toBeLessThan(0.01);
+      }
+    }
+  });
+});

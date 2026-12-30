@@ -18,6 +18,9 @@
 
 <section class="ui-group">
     <div class="ui-group-title">Upper Corner Blocks</div>
+    @if (params.corners!.cornerless) {
+    <p class="viol-corner-notice">Cornerless selected — no corner blocks to size.</p>
+    } @else {
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Height</span>
@@ -45,10 +48,14 @@
             </div>
         </div>
     </div>
+    }
 </section>
 
 <section class="ui-group">
     <div class="ui-group-title">Lower Corner Blocks</div>
+    @if (params.corners!.cornerless) {
+    <p class="viol-corner-notice">Cornerless selected — no corner blocks to size.</p>
+    } @else {
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Height</span>
@@ -76,6 +83,7 @@
             </div>
         </div>
     </div>
+    }
 </section>
 
 <section class="ui-group">

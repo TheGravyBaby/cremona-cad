@@ -30,6 +30,7 @@
       "useKellyC0": false
     },
     "corners": {
+      "cornerless": false,
       "UCr": {
         "x": 74.496875,
         "y": 237.5

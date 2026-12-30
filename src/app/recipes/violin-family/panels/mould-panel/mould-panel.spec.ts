@@ -404,3 +404,42 @@ describe('the blocks laid out for cutting', () => {
     }
   });
 });
+
+describe('a cornerless mould', () => {
+  const cornerless = (): ViolinFamilyParams => {
+    const p = seeded();
+    p.corners!.cornerless = true;
+    return p;
+  };
+
+  it('is notched for the neck and end blocks alone, whatever the corner blocks hold', () => {
+    const p = cornerless();
+    p.mould!.upperCornerBlock.width = 0;
+    const s = solved(p);
+    expect(s.blocks!.upperCorner).toBeNull();
+    expect(s.blocks!.lowerCorner).toBeNull();
+    expect(s.reliefs.length).toBe(4);
+    expect(s.inPieces).toBe(false);
+    expect(buildBlockLayout(s).length).toBe(2);
+  });
+
+  it('keeps two beams across, with every window a wall in from the ribs', () => {
+    const p = cornerless();
+    const s = solved(p);
+    const web = p.mould!.windowInset / 2;
+    const [upper, center, lower] = s.clampBox.map(d => pathsBounds([d]));
+    expect(upper.minY - center.maxY).toBeCloseTo(web, 3);
+    expect(center.minY - lower.maxY).toBeCloseTo(web, 3);
+    for (const d of s.clampBox) {
+      expect(closed(d)).toBe(true);
+      expectSmooth(d);
+      expect(nearest(points(d), points(s.ribOutline!))).toBeGreaterThan(p.mould!.windowInset - 0.01);
+    }
+  });
+
+  it('cuts the hole pattern as the two slots alone', () => {
+    const p = cornerless();
+    p.mould!.clampBox = 'holes';
+    expect(solved(p).clampBox.length).toBe(2);
+  });
+});

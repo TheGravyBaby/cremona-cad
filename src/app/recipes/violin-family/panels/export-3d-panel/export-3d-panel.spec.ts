@@ -186,6 +186,19 @@ describe('the plate as shell elements', () => {
   });
 });
 
+describe('the garland of a cornerless body', () => {
+  it('meshes with the neck and end blocks alone, one run of lining down each side', () => {
+    const p = seeded();
+    p.corners!.cornerless = true;
+    const g = solvedFemGarland(p, 8)!;
+    expect(g.failures).toEqual([]);
+    const ends = g.lined.filter((lined, e) => lined !== g.lined[(e + 1) % g.lined.length]);
+    expect(ends.length).toBe(4);
+    // no corner's tip, so every rib node has its own way outward
+    for (const n of g.ribLine) expect(Math.hypot(g.normals[g.feet[n]].x, g.normals[g.feet[n]].y)).toBeCloseTo(1, 6);
+  });
+});
+
 describe('the rib garland as elements', () => {
   const p = seeded();
   const step = 8;

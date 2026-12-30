@@ -4,14 +4,14 @@ import { outlineDistanceAt } from '../../../../helpers/math/vibeMath';
 import { cubicBezierPoint } from '../../../../helpers/math/simpleGeometry';
 import { samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import {
-  calcBodyLandmarks, buildSurfaceContours, crossArchKnotX, calcCrossArchKnots, calcCrossArchShape, buildCrossArchResolver, calcNearestCrossArchShape, rowAt, sectionAt,
+  calcBodyLandmarks, buildSurfaceContours, gougeAtY, crossArchKnotX, calcCrossArchKnots, calcCrossArchShape, buildCrossArchResolver, calcNearestCrossArchShape, rowAt, sectionAt,
   calcSectionRuns, solveCrossArching, solvedCrossArching, solveCrossArchSection, surfaceZAt,
 } from './cross-arching-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { calcChannelHalfWidth, channelProfileSlopeAt } from '../../../../helpers/math/archMath';
 import { FlutingPanel, solvedFluting } from '../fluting-panel/fluting-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
-import { CornersPanel } from '../corners-panel/corners-panel';
+import { calcCornerPoints, CornersPanel, solveCorners } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { CrossArchParams, ViolinFamilyParams } from '../../violin-family-types';
 import { CrossArchRow, PlateSurface } from '../../violin-family-solves';
@@ -320,5 +320,29 @@ describe('the surface', () => {
     const section = sectionAt(s, y)!;
     expect(section.xPeak).toBeLessThan(0);
     expect(surfaceZAt(s, section.xPeak, y)!).toBeGreaterThan(surfaceZAt(s, -section.xPeak, y)!);
+  });
+});
+
+describe('the arching of a cornerless body', () => {
+  it('narrows the gouge over the same length as the channel tapers, and marks the center bout by its ends', () => {
+    const p = blank();
+    MainBoutsPanel.seed(p);
+    CornersPanel.seed(p);
+    p.corners!.cornerless = true;
+    PlateContourPanel.seed(p);
+    FlutingPanel.seed(p);
+    LongArchingPanel.seed(p);
+    const { width, cBoutWidth } = p.fluting!.top;
+    const { gouge } = topSurface(p);
+    expect(gougeAtY(gouge, gouge.lowerEase[0]).width).toBeCloseTo(width, 6);
+    expect(gougeAtY(gouge, gouge.lowerEase[1]).width).toBeCloseTo(cBoutWidth, 6);
+    expect(gougeAtY(gouge, gouge.upperEase[0]).width).toBeCloseTo(cBoutWidth, 6);
+    expect(gougeAtY(gouge, gouge.upperEase[1]).width).toBeCloseTo(width, 6);
+
+    const marks = new Map(calcBodyLandmarks(p).map(m => [m.code, m.y]));
+    const ends = calcCornerPoints(p)!;
+    expect(marks.get('LC')).toBe(Math.round(ends.lower.y));
+    expect(marks.get('UC')).toBe(Math.round(ends.upper.y));
+    expect(marks.get('C')).toBe(Math.round(solveCorners(p)!.C0!.y));
   });
 });

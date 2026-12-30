@@ -2,7 +2,7 @@ import { Component, OnChanges, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import {
-  angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist,
+  angleFromCenter, angleOnDrawnArc, arcHorizontalIntersections, arcOnSide, circleOnSide, dist, flipPointAboutY,
   lineCircleIntersection, lineFromPointAndAngle, pointOnCircle, ptOnSide, rotatePointAbout, roundToHundredth, roundToQuarter, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import { pathFromPolyline, samplePathToPolyline } from '../../../../helpers/math/pathMath';
@@ -22,7 +22,7 @@ import { SidedPanelBase } from '../panel-component-base';
 import { FholeContoursSolve, FholePartOffTop, FholePlacementSolve, PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
 import { renderBoutBounds } from '../main-bouts-panel/main-bouts-panel';
-import { solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
+import { calcDefaultCornerTips, solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { reportFailures } from '../../../../helpers/validators';
 import { warn } from '../../../../shared/message-emitter';
@@ -52,7 +52,8 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     let waist = calcWaist(p);
     if (!waist || !solvedPlateContour(p)?.top) return;
     let r = FHOLE_SEED_RATIOS;
-    let lowerCorner = p.corners.LCr;
+    let lowerCorner = calcEyeCorner(p);
+    if (!lowerCorner) return;
     let lowerEyeR = roundToQuarter(p.body.width * r.LEyetoW);
     let lowerEye = new Circle(lowerCorner.x * r.LEyeXtoLCX, lowerCorner.y * r.LEyeYtoLCY, lowerEyeR);
 
@@ -414,11 +415,13 @@ export const renderFholeNotches = (f: FholePlacementParams, lowerTip: Pt | null,
 // the construction the seed placed the eyes by
 export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArcs, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
   let f = p.fHoles!;
-  let k = p.corners!;
-  // lower corner line
-  renderDashedLine(new Pt(k.LCr.x, k.LCr.y), new Pt(-k.LCr.x, k.LCr.y), pal.neutral, DASH.guide, STROKE_WEIGHT.guide)(g, ui);
-  // the drop line
-  renderDashedLine(new Pt(k.LCr.x, f.LEye.y), new Pt(-k.LCr.x, f.LEye.y), pal.neutral, DASH.guide, STROKE_WEIGHT.guide)(g, ui);
+  let corner = calcEyeCorner(p);
+  if (corner) {
+    // lower corner line
+    renderDashedLine(corner, flipPointAboutY(corner), pal.neutral, DASH.guide, STROKE_WEIGHT.guide)(g, ui);
+    // the drop line
+    renderDashedLine(new Pt(corner.x, f.LEye.y), new Pt(-corner.x, f.LEye.y), pal.neutral, DASH.guide, STROKE_WEIGHT.guide)(g, ui);
+  }
 
   // now I need to intersect the drop line with the inner path
   let arcs = Object.values(rib).filter((arc): arc is Arc => !!arc);
@@ -489,6 +492,13 @@ export function calcWaist(p: ViolinFamilyParams): Pt | null {
   return C0 ? new Pt(C0.x - C0.r, C0.y) : null;
 }
 
+// the lower corner the lower eye is placed from. A cornerless body's touch point is lower and further
+// in than a corner, so there it's where the corner would stand by default
+function calcEyeCorner(p: ViolinFamilyParams): Pt | null {
+  if (!p.corners) return null;
+  return p.corners.cornerless ? calcDefaultCornerTips(p)?.LCr ?? null : p.corners.LCr;
+}
+
 // the placement read back as the fractions that seed it
 export function calcFholePlacementRatios(p: ViolinFamilyParams): Partial<FholeRatios> {
   let f = p.fHoles;
@@ -503,7 +513,7 @@ export function calcFholePlacementRatios(p: ViolinFamilyParams): Partial<FholeRa
     StemYtoFrame: (f.stem.center.y - frame.Pt2.y) / frame.height!,
     StemWtoUEye: f.stem.width / f.UEye.r,
   };
-  let LCr = p.corners?.LCr;
+  let LCr = calcEyeCorner(p);
   if (LCr) {
     r.LEyeXtoLCX = f.LEye.x / LCr.x;
     r.LEyeYtoLCY = f.LEye.y / LCr.y;

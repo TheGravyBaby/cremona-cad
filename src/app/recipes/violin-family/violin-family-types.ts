@@ -96,8 +96,10 @@ export interface ViolNeckParams {
 // rib outline. Where a corner is compound, the sweep is how far the second arc turns, in degrees,
 // from where it takes over to the tip; the solve finds where the first hands it over. The center bout's corner arcs
 // (C2 under the upper tip, C1 over the lower) are corners too, so they live here, seeded with the
-// others and edited on the Center Bout panel
+// others and edited on the Center Bout panel. A cornerless body has none of it: C0 is placed where it
+// touches U2 and L2, which run into it, and the corners' own values wait until it's off
 export interface CornersParams {
+  cornerless: boolean;
   UCr: Pt;
   LCr: Pt;
   U3R: number;
@@ -163,7 +165,8 @@ export interface FlutingParams {
 
 // how far back along the fluting edge, in mm from where each corner begins, the channel leaves it to
 // sweep past the corner: on the bout either side, and on the C bout at each end. Negative runs on
-// past where the corner begins, following the fluting edge into the corner
+// past where the corner begins, following the fluting edge into the corner. On a cornerless body they
+// lengthen the taper between the bouts' channel width and the C bout's, or shorten it when negative
 export interface TakeoffParams {
   upperBout: number;
   upperCBout: number;

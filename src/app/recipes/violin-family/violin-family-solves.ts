@@ -105,7 +105,8 @@ export interface ViolNeckJoin {
 // the right-hand corners and C bout; renders mirror them. U1 and L1 are the main bouts' own arcs,
 // and U2 and L2 the main bouts' join arcs ended where the corner arc takes over. C0 runs from where
 // C2 takes over down to where C1 does, and is null until both C corners solve. CBW is the width in
-// use: the typed one, or the one the fit found. A section that failed leaves its arcs null
+// use: the typed one, or the one the fit found. A section that failed leaves its arcs null. On a
+// cornerless body C0 runs from U2's end to L2's, and there are no corner arcs
 export interface CornersSolve {
   U1: Arc | null;
   U2: Arc | null;
@@ -278,12 +279,13 @@ export interface CrossArchSection {
 }
 
 // the channel as the surface reads it, with the band between the corners the C bout width takes
+// over, eased in along the body from `lowerEase[0]` to `[1]` and out from `upperEase[0]` to `[1]`
 export interface SurfaceGouge {
   width: number;
   depth: number;
   cBoutWidth: number;
-  lowerCornerY: number;
-  upperCornerY: number;
+  lowerEase: [number, number];
+  upperEase: [number, number];
 }
 
 // one plate's carved surface: the loops it is measured against, the gouge, the crown resolver and
@@ -392,9 +394,9 @@ export interface ScrollWidthsSolve {
 
 // the blocks placed (the corner blocks on the right; renders mirror them), the rib outline they are
 // cut from, the mould that leaves, and the clamp box's cutouts, windows or holes. One that can't be
-// cut between its blocks is left out and said so
+// cut between its blocks is left out and said so. A cornerless body has no corner blocks
 export interface MouldSolve {
-  blocks: Record<'neck' | 'upperCorner' | 'lowerCorner' | 'end', Rectangle> | null;
+  blocks: { neck: Rectangle; upperCorner: Rectangle | null; lowerCorner: Rectangle | null; end: Rectangle } | null;
   ribOutline: string | null;
   outline: string | null;
   // the outline with the notches alone, before the bit's relief is cut into their corners

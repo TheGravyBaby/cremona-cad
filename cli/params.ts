@@ -160,12 +160,13 @@ const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
       joinTurn: ['°', 'How far the outline turns down from level where V0 leaves the flat.'],
       V0Sweep: ['°', 'How far V0 turns before U0 takes over.'],
     },
-    CBW: ['mm', 'The centre bout\'s width at its narrowest, over the plate\'s edge. Not read while `bouts.useKellyC0` is on.'],
+    CBW: ['mm', 'The centre bout\'s width at its narrowest, over the plate\'s edge. Not read while `bouts.useKellyC0` or `corners.cornerless` is on.'],
     C0R: ['mm', 'The radius of C0, the centre bout\'s main arc.'],
-    C0Y: ['mm', `The height of C0's centre ${UP_BODY}. Not read while \`bouts.useKellyC0\` is on.`],
+    C0Y: ['mm', `The height of C0's centre ${UP_BODY}. Not read while \`bouts.useKellyC0\` or \`corners.cornerless\` is on.`],
     useKellyC0: [null, 'Whether C0 is placed to touch the upper and lower bouts\' arcs, rather than by its width and height.'],
   },
   corners: {
+    cornerless: [null, 'Whether the body has no corners: C0 touches the upper and lower bouts\' arcs, which run straight into it, and the other corner params aren\'t read. Its width and height follow from `bouts.C0R`.'],
     UCr: { x: ['mm', `The upper corner's tip on the rib outline, ${TREBLE_X}`], y: ['mm', `The upper corner's tip on the rib outline, ${UP_BODY}.`] },
     LCr: { x: ['mm', `The lower corner's tip on the rib outline, ${TREBLE_X}`], y: ['mm', `The lower corner's tip on the rib outline, ${UP_BODY}.`] },
     U3R: ['mm', 'The radius of U3, the upper bout\'s arc into the upper corner.'],
@@ -209,7 +210,7 @@ const LINES: Lines<Omit<ViolinFamilyParams, 'solved'>> = {
   fluting: {
     flutingEdge: ['mm', 'How far in from the plate\'s edge the flat ends and the fluting channel begins, on both plates.'],
     takeoff: {
-      upperBout: ['mm', 'How far before the upper corner the channel leaves the edge to pass it, on the upper bout. Negative follows the edge on into the corner.'],
+      upperBout: ['mm', 'How far before the upper corner the channel leaves the edge to pass it, on the upper bout. Negative follows the edge on into the corner. On a cornerless body, how much sooner the channel starts to change width.'],
       upperCBout: ['mm', 'The same at the upper corner, on the C bout.'],
       lowerBout: ['mm', 'How far before the lower corner the channel leaves the edge to pass it, on the lower bout. Negative follows the edge on into the corner.'],
       lowerCBout: ['mm', 'The same at the lower corner, on the C bout.'],

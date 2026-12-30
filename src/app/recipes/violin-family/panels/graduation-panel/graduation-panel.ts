@@ -457,7 +457,7 @@ export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
 // the mould's blocks cut to the rib line, the neck and end blocks trimmed by the block margin and
 // the corner blocks to the linings
 function solveBlocks(p: ViolinFamilyParams, rib: RibArcs, ribLine: string, s: GraduationSolve): BlockCut {
-  let { blockMargin, lining } = p.graduation!;
+  let { blockMargin } = p.graduation!;
   // before the mould is drafted they are what its seed would make
   let q = p.mould ? p : { ...p };
   MouldPanel.seed(q);
@@ -475,26 +475,31 @@ function solveBlocks(p: ViolinFamilyParams, rib: RibArcs, ribLine: string, s: Gr
   let endFace = Math.max(end.Pt1.y, end.Pt2.y) + hold;
   if (!(endFace < neckFace)) throw new DraftError(tooLarge('Blocks', 'block margin'), 'graduation.blockMargin');
 
-  // a corner block is left square where the linings miss it, or where there are none
-  let { UCr, LCr } = p.corners!;
-  let inner = lining > 0 ? solveOffsetArcs(p, rib, -lining, 'meet') : null;
-  let liningEdge = inner?.corners.length ? [...inner.bouts, ...inner.corners] : [];
-  let upper = calcCornerBlockOutline(mould.upperCorner, UCr, liningEdge);
-  let lower = calcCornerBlockOutline(mould.lowerCorner, LCr, liningEdge);
-  s.squareBlock = !upper || !lower;
-  upper ??= calcCornerBlockOutline(mould.upperCorner, UCr, [])!;
-  lower ??= calcCornerBlockOutline(mould.lowerCorner, LCr, [])!;
-
   let neckLoop = defineBlockLoop(neck, 1);
   let endLoop = defineBlockLoop(end, -1);
-  let upperRight = pathFromPolygon(upper), upperLeft = pathFromPolygon(upper.map(flipPointAboutY));
-  let lowerRight = pathFromPolygon(lower), lowerLeft = pathFromPolygon(lower.map(flipPointAboutY));
+  let corners = mould.upperCorner && mould.lowerCorner ? solveCornerBlocks(p, rib, mould.upperCorner, mould.lowerCorner, s) : [];
   s.blocks = {
     neck: intersectionFromTwoPaths(ribLine, neckLoop),
     end: intersectionFromTwoPaths(ribLine, endLoop),
-    corners: [upperRight, upperLeft, lowerRight, lowerLeft].map(d => intersectionFromTwoPaths(ribLine, d)),
+    corners: corners.map(d => intersectionFromTwoPaths(ribLine, d)),
   };
-  return { neckFace, endFace, loops: [neckLoop, endLoop, upperRight, upperLeft, lowerRight, lowerLeft] };
+  return { neckFace, endFace, loops: [neckLoop, endLoop, ...corners] };
+}
+
+// the corner blocks' loops, trimmed to the linings: treble then bass, upper then lower
+function solveCornerBlocks(p: ViolinFamilyParams, rib: RibArcs, upperBlock: Rectangle, lowerBlock: Rectangle, s: GraduationSolve): string[] {
+  let { lining } = p.graduation!;
+  // a corner block is left square where the linings miss it, or where there are none
+  let { UCr, LCr } = p.corners!;
+  let inner = lining > 0 ? solveOffsetArcs(p, rib, -lining, 'meet') : null;
+  let liningEdge = inner?.corners ? [...inner.bouts, ...inner.corners] : [];
+  let upper = calcCornerBlockOutline(upperBlock, UCr, liningEdge);
+  let lower = calcCornerBlockOutline(lowerBlock, LCr, liningEdge);
+  s.squareBlock = !upper || !lower;
+  upper ??= calcCornerBlockOutline(upperBlock, UCr, [])!;
+  lower ??= calcCornerBlockOutline(lowerBlock, LCr, [])!;
+
+  return [upper, upper.map(flipPointAboutY), lower, lower.map(flipPointAboutY)].map(pathFromPolygon);
 }
 
 // a block with `trim` taken off its inner face, the face moving toward the ribs; null once nothing

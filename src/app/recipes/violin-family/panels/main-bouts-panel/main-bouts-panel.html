@@ -48,7 +48,7 @@
             </label>
         </div>
         <div class="input-group basic-row field-row" role="group"
-            [style.opacity]="params.corners?.useViolCornerUC ? 0.5 : 1" [style.pointerEvents]="params.corners?.useViolCornerUC ? 'none' : 'auto'">
+            [style.opacity]="params.corners?.useViolCornerUC && !params.corners?.cornerless ? 0.5 : 1" [style.pointerEvents]="params.corners?.useViolCornerUC && !params.corners?.cornerless ? 'none' : 'auto'">
             <label class='field-cell'>
                 <span class="field-title">U2 Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.U2R" (input)="recordEditAndRedraw()"
@@ -157,7 +157,7 @@
             </label>
         </div>
         <div class="input-group basic-row field-row" role="group"
-            [style.opacity]="params.corners?.useViolCornerLC ? 0.5 : 1" [style.pointerEvents]="params.corners?.useViolCornerLC ? 'none' : 'auto'">
+            [style.opacity]="params.corners?.useViolCornerLC && !params.corners?.cornerless ? 0.5 : 1" [style.pointerEvents]="params.corners?.useViolCornerLC && !params.corners?.cornerless ? 'none' : 'auto'">
             <label class='field-cell'>
                 <span class="field-title">L2 Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.L2R" (input)="recordEditAndRedraw()"

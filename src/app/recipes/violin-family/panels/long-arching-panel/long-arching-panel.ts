@@ -394,7 +394,7 @@ function defineRibSideProfile(p: ViolinFamilyParams, taper: RibTaper): string {
   let rib = calcRibLine(p, taper);
   return combinePathStrings([
     `M 0 ${rib.yLow} L ${rib.zLow} ${rib.yLow} L ${rib.zHigh} ${rib.yHigh} L 0 ${rib.yHigh} Z`,
-    ...[p.corners!.UCr, p.corners!.LCr].map(corner => pathFromLine(new Pt(0, corner.y), new Pt(ribHeightAt(p, corner.y, taper), corner.y))),
+    ...(p.corners!.cornerless ? [] : [p.corners!.UCr, p.corners!.LCr]).map(corner => pathFromLine(new Pt(0, corner.y), new Pt(ribHeightAt(p, corner.y, taper), corner.y))),
   ]);
 }
 

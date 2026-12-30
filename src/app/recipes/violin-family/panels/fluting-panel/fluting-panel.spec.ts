@@ -435,3 +435,54 @@ describe('what cannot be cut', () => {
     expect(s.top).toBeNull();
   });
 });
+
+describe('the channel round a cornerless body', () => {
+  const cornerless = (): ViolinFamilyParams => {
+    const p = blank();
+    MainBoutsPanel.seed(p);
+    CornersPanel.seed(p);
+    p.corners!.cornerless = true;
+    PlateContourPanel.seed(p);
+    FlutingPanel.seed(p);
+    return p;
+  };
+  const solvedTop = (p: ViolinFamilyParams): { edge: string; top: ChannelSolve } => {
+    const s = solveFluting(p)!;
+    expect(s.failures).toEqual([]);
+    return { edge: s.flutingEdge!, top: s.top! };
+  };
+
+  it('is a plain offset where one width goes all the way round, wherever the takeoffs are', () => {
+    const p = cornerless();
+    p.fluting!.top.cBoutWidth = p.fluting!.top.width;
+    p.fluting!.takeoff.upperBout = 4;
+    const { edge, top } = solvedTop(p);
+    for (const apart of offTheLine(points(top.inner), points(edge))) expect(Math.abs(apart - p.fluting!.top.width)).toBeLessThan(0.01);
+  });
+
+  it('follows the fluting edge and tapers from one width to the other without a jog', () => {
+    const p = cornerless();
+    const { edge, top } = solvedTop(p);
+    const { width, cBoutWidth } = p.fluting!.top;
+    for (const d of edges(top)) expect(closed(d) && subpaths(d) === 1).toBe(true);
+    expect(Math.max(...offTheLine(points(top.outer), points(edge)))).toBeLessThan(0.01);
+
+    // up the right side from the widest point of the lower bout to the waist, the width only shrinks
+    const waist = solveCorners(p)!.C0!.y;
+    const widest = solveCorners(p)!.L1!.y;
+    const side = points(top.inner).filter(q => q.x > 0 && q.y > widest && q.y < waist).sort((a, b) => a.y - b.y);
+    const widths = offTheLine(side, points(edge));
+    for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeLessThan(widths[i - 1] + 0.01);
+    expect(widths[0]).toBeCloseTo(width, 1);
+    expect(widths.at(-1)).toBeCloseTo(cBoutWidth, 1);
+  });
+
+  it('starts the taper sooner for a takeoff', () => {
+    const p = cornerless();
+    const rib = solvedRibArcs(p)!;
+    const before = calcTakeoffPoint(p, rib, 'upperBout')!;
+    p.fluting!.takeoff.upperBout = 6;
+    expect(calcTakeoffPoint(p, rib, 'upperBout')!.y).toBeGreaterThan(before.y);
+    solvedTop(p);
+  });
+});

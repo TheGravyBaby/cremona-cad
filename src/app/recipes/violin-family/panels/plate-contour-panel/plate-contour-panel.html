@@ -23,7 +23,9 @@
 
 <section class="ui-group">
     <div class="ui-group-title">Upper Corner</div>
-    @if (k.useViolCornerUC) {
+    @if (k.cornerless) {
+    <p class="viol-corner-notice">Cornerless selected — no cutoff options available.</p>
+    } @else if (k.useViolCornerUC) {
     <p class="viol-corner-notice">Viol corner selected — no cutoff options available.</p>
     } @else {
     <div class="input-group basic-row field-row" role="group">
@@ -66,7 +68,9 @@
 
 <section class="ui-group">
     <div class="ui-group-title">Lower Corner</div>
-    @if (k.useViolCornerLC) {
+    @if (k.cornerless) {
+    <p class="viol-corner-notice">Cornerless selected — no cutoff options available.</p>
+    } @else if (k.useViolCornerLC) {
     <p class="viol-corner-notice">Viol corner selected — no cutoff options available.</p>
     } @else {
     <div class="input-group basic-row field-row" role="group">

@@ -340,8 +340,8 @@ export const renderMainBouts = (
   let inset = p.body.overhang + p.body.rib;
   let viol = p.bouts!.useViolNeck && !!m.V0;
   // a viol corner takes the bout to its tip in one arc, with no join arc
-  let U2 = p.corners?.useViolCornerUC ? null : m.U2;
-  let L2 = p.corners?.useViolCornerLC ? null : m.L2;
+  let U2 = p.corners?.useViolCornerUC && !p.corners.cornerless ? null : m.U2;
+  let L2 = p.corners?.useViolCornerLC && !p.corners.cornerless ? null : m.L2;
   let moduleArcs = (currentModule && flags.showModuleArcs) || flags.showAllArcs;
 
   let upper = pal.ink(1);

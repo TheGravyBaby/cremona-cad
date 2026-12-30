@@ -828,3 +828,21 @@ describe('the zones layout', () => {
     expect(lowest.polygons.flatMap(poly => poly.slice(1))).toEqual([]);
   });
 });
+
+describe('a cornerless ground', () => {
+  it('has no corner blocks, and one lining down each side from the neck block to the end block', () => {
+    const p = blank();
+    MainBoutsPanel.seed(p);
+    CornersPanel.seed(p);
+    p.corners!.cornerless = true;
+    PlateContourPanel.seed(p);
+    const { solve } = solved(p);
+    expect(solve.failures).toEqual([]);
+    expect(solve.squareBlock).toBe(false);
+    expect(solve.blocks!.corners).toEqual([]);
+    expect(splitPathStrings(solve.lining!).length).toBe(2);
+    // the same slack at a lining's sharp ends as above
+    expect(mirrored(solve.lining!, 0.1)).toBe(true);
+    expect(closed(solve.boundary!)).toBe(true);
+  });
+});

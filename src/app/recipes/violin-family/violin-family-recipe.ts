@@ -189,7 +189,7 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
       }
       case 'plateContour': {
         let c = solveCorners(p);
-        return !!p.plateContour || !!(c?.C0 && c.C2 && c.C1);
+        return !!p.plateContour || !!(c?.C0 && (p.corners!.cornerless || (c.C2 && c.C1)));
       }
       case 'mould':
       case 'export': return !!p.corners;

@@ -47,6 +47,7 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
     let LBWI = p.body.width - 2 * inset;
 
     p.corners = {
+      cornerless: false,
       UCr: tips.UCr,
       LCr: tips.LCr,
       U3R: Math.round(LBWI * SEED_RATIOS.U3toLBW),
@@ -134,7 +135,12 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
     C0: null, C2: null, C21: null, C1: null, C11: null, CBW: null,
     failures: [],
   };
-  let { useViolCornerUC, useViolCornerLC } = p.corners;
+  let { cornerless, useViolCornerUC, useViolCornerLC } = p.corners;
+
+  if (cornerless) {
+    try { solveCornerless(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Center bout')); }
+    return s;
+  }
 
   if (useViolCornerUC) try { solveUpperViolCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Upper corner')); }
   else try { solveUpperCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Upper corner')); }
@@ -150,6 +156,19 @@ export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
   if (!s.C2 || !s.C1) return s;
   try { s.C0 = solveCenterArc(p, C0, s.C2, s.C1); } catch (e) { s.failures.push(readFailure(e, 'Center bout')); }
   return s;
+}
+
+// each bout's join arc runs on until it touches C0, and C0 runs from one touch to the other
+function solveCornerless(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
+  let C0 = solveCenterCircle(p, m, s);
+  let U2 = arcFromCircle(m.U2!, m.U2!.start, angleFromCenter(m.U2!, C0));
+  let L2 = arcFromCircle(m.L2!, m.L2!.start, angleFromCenter(m.L2!, C0));
+  // a flatter C0 touches the bouts nearer their widest points, until it touches past where U2 or L2 begins
+  if (signedArcSweep(U2) >= 0 || signedArcSweep(L2) <= 0) throw new DraftError(tooLarge('Center bout', 'C0 radius'), 'bouts.C0R', [U2, L2]);
+
+  s.U2 = U2;
+  s.L2 = L2;
+  s.C0 = arcFromCircleAndPoints(C0, pointOnCircle(U2, U2.end), pointOnCircle(L2, L2.end));
 }
 
 function solveUpperCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
@@ -304,7 +323,7 @@ function solveCenterCircle(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersS
   needFields('Center bout', 'bouts', { C0R });
   if (!(C0R > 0)) throw new DraftError(needsAboveZero('Center bout', 'C0 radius'), 'bouts.C0R');
 
-  if (!useKellyC0) {
+  if (!useKellyC0 && !p.corners!.cornerless) {
     needFields('Center bout', 'bouts', { CBW, C0Y });
     if (CBW <= 2 * inset) throw new DraftError(tooSmall('Center bout', 'total width', 2 * inset), 'bouts.CBW');
     s.CBW = CBW;
@@ -435,7 +454,8 @@ function solveCenterArc(p: ViolinFamilyParams, C0: Circle, C2: Arc, C1: Arc): Ar
 // corners trimmed them. Null unless every arc the options call for has solved.
 // A later panel stands its own lines off this outline
 export type RibArcs = {
-  U0: Arc; U1: Arc; L0: Arc; L1: Arc; C0: Arc; C2: Arc; C1: Arc;
+  U0: Arc; U1: Arc; L0: Arc; L1: Arc; C0: Arc;
+  C2: Arc | null; C1: Arc | null;
   U2: Arc | null; U3: Arc | null; U31: Arc | null; U4: Arc | null;
   L2: Arc | null; L3: Arc | null; L31: Arc | null; L4: Arc | null;
   C21: Arc | null; C11: Arc | null;
@@ -461,14 +481,26 @@ export function solveRibArcs(p: ViolinFamilyParams): RibArcs | null {
     V0: m.V0,
   };
   let needed = [
-    rib.U0, rib.U1, rib.L0, rib.L1, rib.C0, rib.C2, rib.C1,
-    ...(k.useViolCornerUC ? [rib.U4] : [rib.U2, rib.U3, ...(k.U31DoubleArc ? [rib.U31] : [])]),
-    ...(k.useViolCornerLC ? [rib.L4] : [rib.L2, rib.L3, ...(k.L31DoubleArc ? [rib.L31] : [])]),
-    ...(k.C21DoubleArc ? [rib.C21] : []),
-    ...(k.C11DoubleArc ? [rib.C11] : []),
+    rib.U0, rib.U1, rib.L0, rib.L1, rib.C0,
+    ...(k.cornerless ? [rib.U2, rib.L2] : [
+      rib.C2, rib.C1,
+      ...(k.useViolCornerUC ? [rib.U4] : [rib.U2, rib.U3, ...(k.U31DoubleArc ? [rib.U31] : [])]),
+      ...(k.useViolCornerLC ? [rib.L4] : [rib.L2, rib.L3, ...(k.L31DoubleArc ? [rib.L31] : [])]),
+      ...(k.C21DoubleArc ? [rib.C21] : []),
+      ...(k.C11DoubleArc ? [rib.C11] : []),
+    ]),
     ...(p.bouts!.useViolNeck ? [rib.V0] : []),
   ];
   return needed.every(arc => !!arc) ? rib as RibArcs : null;
+}
+
+// where each bout gives over to the C bout on the rib line: the corners' tips, or on a cornerless body
+// the points where U2 and L2 touch C0. Null until a cornerless outline solves
+export function calcCornerPoints(p: ViolinFamilyParams): { upper: Pt; lower: Pt } | null {
+  if (!p.corners) return null;
+  if (!p.corners.cornerless) return { upper: p.corners.UCr, lower: p.corners.LCr };
+  let C0 = solvedRibArcs(p)?.C0;
+  return C0 ? { upper: pointOnCircle(C0, C0.start), lower: pointOnCircle(C0, C0.end) } : null;
 }
 
 // which way a C corner arc's plate edge offsets. The ordinary corner hooks on round C0, centred
@@ -571,7 +603,7 @@ export const renderCorners = (
     }
   }
 
-  if (currentModule && flags.showModuleArcs) {
+  if (currentModule && flags.showModuleArcs && !k.cornerless) {
     for (let P of [k.UCr, flipPointAboutY(k.UCr)]) renderCrosshair(P, pal.ink(4).faint(5))(g, ui);
     for (let P of [k.LCr, flipPointAboutY(k.LCr)]) renderCrosshair(P, pal.ink(2).faint(5))(g, ui);
   }
@@ -634,7 +666,7 @@ export function calcCornersRatios(p: ViolinFamilyParams): Partial<ViolinFamilyRa
   let inset = p.body.overhang + p.body.rib;
   let LBW = p.body.width;
   let LBWI = LBW - 2 * inset;
-  let CBW = (b.useKellyC0 ? solveCorners(p)!.CBW : null) ?? b.CBW;
+  let CBW = (b.useKellyC0 || k.cornerless ? solveCorners(p)!.CBW : null) ?? b.CBW;
 
   return {
     U3toLBW: k.U3R / LBWI,
