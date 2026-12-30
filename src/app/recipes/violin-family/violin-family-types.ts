@@ -538,62 +538,51 @@ export interface ScrollWidths {
 }
 
 export interface ViolinFamilyViewFlags {
+  // the panel's lengths, heights and angles, written on the drawing as the printed sheets write them
+  showMeasurements: boolean;
+  // the arcs with their radii and centres, and whatever figure those centres are found on
   showModuleArcs: boolean;
   // the other outline stages' arcs drawn as module arcs too, in their own inks
   showAllArcs: boolean;
   showModuleCircles: boolean;
   // the other outline stages' arcs carried round to full circles too
   showAllCircles: boolean;
-  showModuleGuides: boolean;
-  renderOuterPath: boolean;
-  showFholeBounds: boolean;
+  // the boxes the bouts or the f-holes stand in
+  showBounds: boolean;
   showFholePlacementGuides: boolean;
   // David Beard's center ninth, and 2/9 of the body standing on the lower eye's rise
   showBeardGuides: boolean;
+  renderOuterPath: boolean;
+  showRibOutline: boolean;
+  // the blocks, and at the corners the line across inside each tip that the block has to fill to
+  showBlocks: boolean;
   // the top plate's inner channel edge, faint, where the f-holes are placed against it
   showFlutingEdge: boolean;
-  // the corner-bypassing loop at the rib line itself, the wood a block has to fill
-  showRibJoin: boolean;
-  // the figure a volute style finds its centres on
-  showVoluteConstruction: boolean;
-  // the scroll's dimensions as the head page prints them
-  showScrollMeasurements: boolean;
-  showFingerboard: boolean;
-  // equal-tempered semitones marked up the string, as far as the board reaches
-  showFretMarks: boolean;
-  // the board's scoop drawn exaggerated above the strings, since at scale it's a hair
-  showScoopGuide: boolean;
-  showBlocks: boolean;
-  showRibOutline: boolean;
-  // the graduation points themselves, dots and readings; off, the thickness map stands alone
-  showGraduationPoints: boolean;
   // the cross section's plates filled through to their graduated inside; off, only the glue flats
   showPlateInside: boolean;
+  showFingerboard: boolean;
+  // the graduation points themselves, dots and readings; off, the thickness map stands alone
+  showGraduationPoints: boolean;
 }
 
 export type ViolinFamilyToggleKey = keyof ViolinFamilyViewFlags;
 
 export const DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS: ViolinFamilyViewFlags = {
+  showMeasurements: false,
   showModuleArcs: true,
   showAllArcs: false,
   showModuleCircles: false,
   showAllCircles: false,
-  showModuleGuides: false,
-  renderOuterPath: true,
-  showFholeBounds: true,
+  showBounds: false,
   showFholePlacementGuides: false,
   showBeardGuides: false,
-  showFlutingEdge: false,
-  showRibJoin: false,
-  showVoluteConstruction: true,
-  showScrollMeasurements: false,
-  showFingerboard: true,
-  showFretMarks: false,
-  showScoopGuide: true,
-  showBlocks: true,
+  renderOuterPath: true,
   showRibOutline: false,
-  showGraduationPoints: true,
+  showBlocks: true,
+  showFlutingEdge: false,
   showPlateInside: false,
+  showFingerboard: true,
+  showGraduationPoints: true,
 };
 
 export interface HighlightedArc {

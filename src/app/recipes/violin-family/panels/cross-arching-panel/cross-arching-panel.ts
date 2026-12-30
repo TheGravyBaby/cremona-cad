@@ -12,9 +12,9 @@ import {
 import { pathFromPolygon, pathFromPolyline, projectedPath, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildContourRings, buildWireframe, buildWireframeStrip, RowSampledField, WireframeGeometry, WireframeStrip } from '../../../../helpers/math/pathVibes';
 import {
-  renderCircle, renderDashedLine, renderDragFrame, renderFilledPath, renderGuideBaseline, renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo,
-  renderSegment, renderSolveFailures, renderTranslatedLayers,
+  renderCircle, renderDashedLine, renderDragFrame, renderFilledPath, renderPath, renderPointHalo, renderSegment, renderSheetMarks, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { readWorkingState, writeWorkingState } from '../../../../helpers/workingStorage';
 import { TooltipDirective } from '../../../../docs/tooltips';
@@ -112,7 +112,7 @@ interface Sampled {
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index: number }> implements OnDestroy {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides', 'showPlateInside'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showPlateInside'];
   protected readonly pal = ThemeService.getPalette('iceAndFire');
   protected readonly plates: readonly Plate[] = ['top', 'back'];
   protected readonly rows = rowsWithMarker;
@@ -187,7 +187,7 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
     let shown = { top: this.shown('top'), back: this.shown('back') };
     let runs = { top: s.top ? calcSectionRuns(s.top, y) : [], back: s.back ? calcSectionRuns(s.back, y) : [] };
     let section = renderCrossSection(p, s, a, this.ribOutline.poly, this.ribOutline.gluePoly, y, this.pal, {
-      highlight: this.highlightedPart?.key ?? null, showGuides: this.flags.showModuleGuides, shown, sections: this.section, runs,
+      highlight: this.highlightedPart?.key ?? null, showArcs: this.flags.showModuleArcs, measureScale: this.flags.showMeasurements ? this.bodyScale : null, shown, sections: this.section, runs,
       insides: this.flags.showPlateInside ? this.sliceInsides(s, y) : { top: null, back: null },
     });
 
@@ -1120,11 +1120,27 @@ export function calcPlateInside(p: ViolinFamilyParams, plate: Plate, surface: Pl
 
 export interface CrossSectionOpts {
   highlight: { plate: Plate; index: number } | null;
-  showGuides: boolean;
+  // the circle that rolls a cycloid crown out
+  showArcs: boolean;
+  // the paper scale the crown's heights are marked at, or null for none
+  measureScale: number | null;
   shown: Record<Plate, CrossShapeParams>;
   sections: Record<Plate, CrossArchSection | null>;
   runs: Record<Plate, SectionRun[]>;
   insides: Record<Plate, PlateInside | null>;
+}
+
+// the crown's heights over plate level, `zBase`: its peak's, and on a spline each point's over the
+// level its percentages count from, ruled in from the plate's edge
+function buildCrownMeasures(guide: CrossArchGuide, xPeak: number, half: number, zBase: number, sign: 1 | -1): SheetMark[] {
+  let normal = new Pt(0, sign);
+  let marks: SheetMark[] = [{ kind: 'ordinates', origin: new Pt(xPeak, zBase), axis: new Pt(1, 0), normal, stations: [{ at: 0, height: guide.peakZ, text: formatMm(guide.peakZ) }], values: 'tip' }];
+  for (let b of guide.baselines) {
+    let side = Math.sign(b.fromX);
+    let stations = guide.knots.filter(k => Math.sign(k.x) === side).map(k => ({ at: half - Math.abs(k.x), height: k.z - k.base, text: formatMm(k.z - k.base) }));
+    marks.push({ kind: 'ordinates', origin: new Pt(side * half, zBase + sign * b.z), axis: new Pt(-side, 0), normal, length: half, stations, values: 'tip' });
+  }
+  return marks;
 }
 
 // the station's arch laid flat on the plate's own plan, the station line standing for the plate's
@@ -1213,22 +1229,13 @@ export const renderCrossSection = (
         }
       }
     }
-    if (opts.showGuides) {
-      // what the crown was built from, points or the cycloid's generating circle, measured up
-      // from plate level, the level the percentages count from
-      let guide = buildCrossArchGuide(calcCrossArchShape(shape, type), section);
-      let toEdge = type === 'spline';
-      for (let b of guide.baselines) {
-        let z = zBase + sign * b.z;
-        parts.push(renderGuideBaseline(new Pt(toEdge ? Math.sign(b.fromX) * half : b.fromX, z), new Pt(b.toX, z), color));
-      }
+    let guide = buildCrossArchGuide(calcCrossArchShape(shape, type), section);
+    if (opts.showArcs) {
       for (let circle of guide.circles) parts.push(renderCircle(new Circle(0, zBase + sign * circle.centerZ, circle.radius), color));
-      for (let k of guide.knots) {
-        let at = new Pt(k.x, zBase + sign * k.z);
-        parts.push(renderGuideMeasure(new Pt(k.x, zBase + sign * k.base), at, color));
-        parts.push(renderGuideKnot(at, color));
-      }
-      parts.push(renderCircle(new Circle(section.xPeak, zBase + sign * guide.peakZ, 1), color));
+    }
+    if (opts.measureScale) {
+      parts.push(renderSheetMarks(buildCrownMeasures(guide, section.xPeak, half, zBase, sign), color, opts.measureScale));
+      // where the crown lands on the channel
       for (let t of guide.takeoffs) parts.push(renderCircle(new Circle(t.x, zBase + sign * t.y, 0.6), color));
     }
   }

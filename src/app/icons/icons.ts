@@ -30,6 +30,9 @@ const BODY_RIGHT_FILL = `<path d="${BODY_HALF}Z" fill="currentColor" />`;
 const BODY_LEFT_FILL = `<path transform="scale(-1 1)" d="${BODY_HALF}Z" fill="currentColor" />`;
 const BODY_ATTRS = { viewBox: '-112 -8 224 374', 'stroke-width': '22' };
 
+// a body with no corners, for a glyph of 24 units: the Betts' own go to mush at 18px
+const BODY_SMALL = 'M12 2C8 2 5 3.4 5 6.5C5 9 7.6 9.7 7.6 12C7.6 14.3 4 14.8 4 17.8C4 20.7 7.6 22 12 22C16.4 22 20 20.7 20 17.8C20 14.8 16.4 14.3 16.4 12C16.4 9.7 19 9 19 6.5C19 3.4 16 2 12 2Z';
+
 export const ICONS = {
   // takes a row out of a table or list
   remove: '<path d="M6 6l12 12M18 6L6 18" />',
@@ -276,57 +279,33 @@ export const ICONS = {
     attrs: { 'stroke-width': '1.6' },
   },
 
-  'module-arcs': `<path d="M4 19a15 15 0 0 1 15-15" />
-    <line x1="4" y1="19" x2="19" y2="19" opacity="0.25" />
-    <line x1="19" y1="4" x2="19" y2="19" opacity="0.25" />`,
+  // The view toggles: one plain mark each at one weight, nothing drawn behind it, so it still reads
+  // at 18px. In the bar's order.
+  measurements: '<path d="M2 7H22V17H2ZM7 7V11M12 7V12M17 7V11" />',
+  'module-arcs': `<path d="M3 16a9 9 0 0 1 18 0" />
+    <circle cx="12" cy="16" r="2" ${DOT} />`,
   'all-arcs': {
     body: '<rect x="3" y="3" width="13" height="13" rx="2" /><path d="M21 8v11a2 2 0 0 1-2 2H8" />',
     attrs: { 'stroke-width': '2.5' },
   },
-  'module-circles': '<circle cx="12" cy="12" r="8" />',
-  'module-guides': `<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.5" />
-    <line x1="12" y1="2" x2="12" y2="22" stroke-dasharray="2 2" />
-    <line x1="2" y1="12" x2="22" y2="12" stroke-dasharray="2 2" />`,
-  'fhole-bounds': `<rect x="3" y="4" width="18" height="16" rx="1" stroke-dasharray="3 2.5" />
-    <line x1="11" y1="4" x2="9" y2="20" stroke-dasharray="2 2" />
-    <line x1="17" y1="4" x2="15" y2="20" stroke-dasharray="2 2" />`,
-  // the lower eye, and the circle about it that just reaches the inner edge
-  'placement-guides': `<path d="M20 2Q13 12 20 22" />
-    <circle cx="10" cy="12" r="7" ${GUIDE} />
-    <circle cx="10" cy="12" r="2" ${DOT} />`,
-  // the body cut in thirds each way, the centre ninth standing out
-  'beard-guides': `<rect x="3" y="3" width="18" height="18" stroke-width="1.4" />
-    <path d="M9 3V21M15 3V21M3 9H21M3 15H21" ${GUIDE} />
-    <rect x="9" y="9" width="6" height="6" />`,
-  'fluting-edge': `<path d="M4 19a15 15 0 0 1 15-15" />
-    <path d="M4 12a8 8 0 0 1 8-8" opacity="0.45" />`,
-  // a corner faint, and the curve that cuts across inside its tip
-  'rib-join': `<path d="M3 2Q8 11 21 12Q8 13 3 22" opacity="0.45" />
-    <path d="M9.1 8.5Q13 12 9.1 15.5" />`,
-  // a volute of half turns struck from two centres, over the lines they're found on
-  'volute-construction': `<path d="M11 10a2 2 0 0 1 0 4a4 4 0 0 1 0-8a6 6 0 0 1 0 12" />
-    <path d="M11 2V22M2 12H20" ${GUIDE} />`,
-  // the same volute with a dimension across it
-  'scroll-measurements': `<path d="M11 7a2 2 0 0 1 0 4a4 4 0 0 1 0-8a6 6 0 0 1 0 12" />
-    <path d="M7 20H17M7 17.5V22.5M17 17.5V22.5" stroke-width="1.4" />`,
-  fingerboard: '<rect x="7" y="2" width="10" height="20" rx="3" />',
-  'scoop-guide': `<line x1="3" y1="8" x2="21" y2="8" opacity="0.4" />
-    <path d="M3 8 Q 12 17 21 8" />
-    <line x1="12" y1="12.5" x2="12" y2="21" opacity="0.4" />`,
-  'fret-marks': `<line x1="12" y1="3" x2="12" y2="21" opacity="0.4" />
-    <line x1="6" y1="7" x2="9" y2="7" />
-    <line x1="6" y1="12" x2="9" y2="12" />
-    <line x1="6" y1="17" x2="9" y2="17" />`,
-  blocks: `<rect x="9" y="2" width="6" height="4" rx="1" />
-    <rect x="9" y="18" width="6" height="4" rx="1" />
-    <rect x="2" y="9" width="5" height="6" rx="1" />
-    <rect x="17" y="9" width="5" height="6" rx="1" />`,
-  'rib-outline': `<rect x="2" y="2" width="20" height="20" rx="4" />
-    <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" stroke-dasharray="3 2.5" />`,
   circles: '<circle cx="12" cy="7" r="5" /><circle cx="12" cy="17" r="6" />',
-  'plate-inside': `<path d="M2 16C7 16 7 7 12 7s5 9 10 9" />
-    <path d="M2 20C8 20 8 12 12 12s4 8 10 8" />
-    <path d="M2 16v4M22 16v4" />`,
+  bounds: '<rect x="4" y="3" width="16" height="18" stroke-dasharray="3 3.2" />',
+  // an f-hole's stem between its two eyes
+  'placement-guides': `<path d="M17 5C10 2 14 22 7 19" />
+    <circle cx="17" cy="6" r="2.6" ${DOT} />
+    <circle cx="7" cy="18" r="2.6" ${DOT} />`,
+  // the body cut in thirds each way
+  'beard-guides': '<path d="M9 3V21M15 3V21M3 9H21M3 15H21" />',
+  'plate-edge': `<path d="${BODY_SMALL}" />`,
+  'rib-outline': `<path d="${BODY_SMALL}" stroke-dasharray="2.6 3.2" />`,
+  blocks: `<rect x="9" y="1" width="6" height="6" ${DOT} />
+    <rect x="9" y="17" width="6" height="6" ${DOT} />
+    <rect x="1" y="9" width="6" height="6" ${DOT} />
+    <rect x="17" y="9" width="6" height="6" ${DOT} />`,
+  // the gouge's channel in section
+  'fluting-edge': '<path d="M2 10H6A5.5 5.5 0 0 0 17 10H22" />',
+  'plate-inside': '<path d="M2 18Q12 -3 22 18Q12 7 2 18Z" />',
+  fingerboard: '<path d="M9.5 2H14.5L17 22H7Z" />',
   'graduation-points': `<circle cx="7" cy="7" r="2" ${DOT} />
     <circle cx="17" cy="9" r="2" ${DOT} />
     <circle cx="9" cy="17" r="2" ${DOT} />

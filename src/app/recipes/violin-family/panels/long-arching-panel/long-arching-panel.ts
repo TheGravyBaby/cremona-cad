@@ -7,8 +7,9 @@ import {
 import { buildCatenaryPath, buildSplinePath, occludePath } from '../../../../helpers/math/pathVibes';
 import { combinePathStrings, Matrix2D, pathFromLine, pathFromPolyline, transformPath } from '../../../../helpers/math/pathMath';
 import {
-  renderGuideBaseline, renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo, renderSolveFailures, renderTranslatedLayers,
+  renderPath, renderPointHalo, renderSheetMarks, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { TooltipDirective } from '../../../../docs/tooltips';
 import { Pt } from '../../../../models/types';
@@ -45,7 +46,7 @@ export const CHANNEL_INK = 1;
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class LongArchingPanel extends PanelComponentBase<{ plate: Plate; source: number }> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements'];
   protected readonly pal = ThemeService.getPalette('iceAndFire');
   protected readonly peakSource = SPLINE_PEAK_SOURCE;
   protected readonly plates: readonly Plate[] = ['top', 'back'];
@@ -77,12 +78,13 @@ export class LongArchingPanel extends PanelComponentBase<{ plate: Plate; source:
     let a = this.a = solveLongArching(p, f)!;
     this.shownFailures = a.failures;
     let sideX = calcSideViewOffsetX(p);
-    let side = renderBodySideProfile(p, a, pc, this.pal, true, { highlight: this.highlightedPart?.key ?? null, showGuides: this.flags.showModuleGuides });
+    let side = renderBodySideProfile(p, a, pc, this.pal, true, { highlight: this.highlightedPart?.key ?? null, measureScale: this.flags.showMeasurements ? this.bodyScale : undefined });
+    let ribs = this.flags.showMeasurements && a.ribs ? [renderSheetMarks(buildRibHeightMeasures(p, calcRibLine(p, a.ribs)), this.pal.neutral, this.bodyScale)] : [];
     return [
       renderPlateContour(p, pc, this.pal, this.flags, false, true),
       renderFluting(p, f, this.pal, false, true),
       renderFholes(p, this.pal),
-      renderTranslatedLayers([side], sideX),
+      renderTranslatedLayers([side, ...ribs], sideX),
       renderSolveFailures(a.failures, this.pal.alert),
     ];
   }
@@ -463,9 +465,23 @@ export function defineBodySideProfile(p: ViolinFamilyParams, a: LongArchingSolve
   };
 }
 
-// a spline is its control points, so every knot is marked; a catenary follows from the one height
-function calcArchGuideKnots(arch: LongArchCurve): { t: number; z: number }[] {
-  return arch.type === 'spline' ? archSplineKnots(arch.archHeight, arch.points, arch.peak) : [{ t: 0.5, z: arch.archHeight }];
+// the arch's heights over the plate's outer surface, `outerZ`, up its length: a spline is its control
+// points, so every knot is marked; a catenary follows from the one height. The arch as typed, not
+// lowered against its takeoff: the takeoff moves with the channel, and a height counted from it is
+// one nobody typed
+function buildArchHeightMeasures(p: ViolinFamilyParams, plate: Plate, solved: LongArchSolve, outerZ: number): SheetMark[] {
+  let arch = calcLongArchCurve(p.arching![plate].long);
+  let knots = arch.type === 'spline' ? archSplineKnots(arch.archHeight, arch.points, arch.peak) : [{ t: 0.5, z: arch.archHeight }];
+  let stations = knots.map(knot => ({ at: solved.yStart + knot.t * solved.span, height: knot.z, text: formatMm(knot.z) }));
+  return [{ kind: 'ordinates', origin: new Pt(outerZ, 0), axis: new Pt(0, 1), normal: new Pt(plate === 'top' ? 1 : -1, 0), length: p.body.height, stations, values: 'tip' }];
+}
+
+// the ribs' height at either end, past the plates
+export function buildRibHeightMeasures(p: ViolinFamilyParams, ribs: ReturnType<typeof calcRibLine>): SheetMark[] {
+  return [
+    { kind: 'dimension', from: new Pt(0, ribs.yHigh), to: new Pt(ribs.zHigh, ribs.yHigh), through: new Pt(0, p.body.height), offset: 4, text: formatMm(ribs.zHigh, 2) },
+    { kind: 'dimension', from: new Pt(0, ribs.yLow), to: new Pt(ribs.zLow, ribs.yLow), through: new Pt(0, 0), offset: -5, text: formatMm(ribs.zLow, 2) },
+  ];
 }
 
 // the arch over its span in the side view (canvas X = Z, canvas Y = body length)
@@ -493,7 +509,8 @@ export function defineChannelCapPath(p: ViolinFamilyParams, g: ChannelParams, xB
 
 export interface SideProfileOpts {
   highlight?: { plate: Plate; source: number } | null;
-  showGuides?: boolean;
+  // the paper scale the arch's heights are marked at; left out, they aren't
+  measureScale?: number;
   ground?: boolean;
   fluting?: boolean;
   // false for a plate drawn off the ribs, where the gluing face meets nothing
@@ -551,17 +568,5 @@ export const renderPlateSideProfile = (
   }
   renderPath(side.arch, color, STROKE_WEIGHT.section)(g, ui);
 
-  // the guide takes the arch as typed and the plate's outer surface, not the lowered arch against
-  // its takeoff: the takeoff moves with the channel, and a guide counting from it would label a
-  // height nobody typed
-  if (opts.showGuides) {
-    let authored = calcLongArchCurve(p.arching![plate].long);
-    renderGuideBaseline(new Pt(outerZ, 0), new Pt(outerZ, p.body.height), color)(g, ui);
-    for (let knot of calcArchGuideKnots(authored)) {
-      let y = yStart + knot.t * span;
-      let at = new Pt(outerZ + sign * knot.z, y);
-      renderGuideMeasure(new Pt(outerZ, y), at, color, 0, knot.z)(g, ui);
-      renderGuideKnot(at, color)(g, ui);
-    }
-  }
+  if (opts.measureScale) renderSheetMarks(buildArchHeightMeasures(p, plate, solved, outerZ), color, opts.measureScale)(g, ui);
 };

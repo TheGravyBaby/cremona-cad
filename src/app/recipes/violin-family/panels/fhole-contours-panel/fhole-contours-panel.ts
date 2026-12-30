@@ -5,12 +5,13 @@ import {
   angleFromCenter, arcOnSide, calcHalfSweep, circleOnSide, closestPointOnLine, dist, lineCircleIntersectionWithTolerance, lineDirection, lineFromPointAndAngle, lineNormal,
   normalizeRadians, placeCircleOnPointAtAngle, pointOnCircle, ptOnSide, roundToHundredth, roundToQuarter, signedDistanceFromPtToLine, signedRadianDelta, stepAlong, TURN, vecAtAngle,
 } from '../../../../helpers/math/simpleGeometry';
-import { pathFromArc, pathFromArcLongWay, pathFromLine, pathFromPolyline, transformPath } from '../../../../helpers/math/pathMath';
+import { pathFromArc, pathFromArcLongWay, pathFromLine, pathFromPolyline, pathsBounds, transformPath } from '../../../../helpers/math/pathMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import {
-  AngleMarkSize, renderAngle, renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderPath, renderPointHalo, renderSegment,
+  renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderPath, renderPointHalo, renderSegment, renderSheetMarks,
   renderSideSolveFailures,
 } from '../../../../helpers/renderFuncs';
+import { SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { needsAboveZero, tipPastStem, tooLarge, tooSmall } from '../../../../docs/messages';
 import { Arc, arcFromCircle, Circle, Line, Pt, Side } from '../../../../models/types';
@@ -34,8 +35,6 @@ import { FholeNotch, calcFholeNotches, renderFholeBounds, renderFholeNotches, re
 
 export type FholeHighlightKey = FholeArcKey | 'UCut' | 'LCut';
 
-const FHOLE_ANGLE_MARK: AngleMarkSize = { strokeWidth: 1, arrowLen: 1, arrowHalfWidth: 0.35, overshoot: 0.5, textGap: 1.5, fontSize: 2 };
-
 @Component({
   selector: 'app-vf-f-hole-contours-panel',
   imports: [FormsModule, NumberStepperDirective, SidePicker],
@@ -43,7 +42,7 @@ const FHOLE_ANGLE_MARK: AngleMarkSize = { strokeWidth: 1, arrowLen: 1, arrowHalf
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHighlightKey, FholeRatios> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showFholeBounds', 'showModuleArcs', 'showFlutingEdge', 'showModuleGuides'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showBounds', 'showFlutingEdge'];
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly stage = 'fHoleContours';
 
@@ -98,16 +97,21 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
     this.ratios = calcFholeContoursRatios(this.sideParams);
     let layers: RenderLayer[] = [renderFholePlate(p, solvedPlateContour(p), this.pal, null, true)];
     if (this.flags.showFlutingEdge) layers.push(renderFlutingEdgeGuide(p));
-    if (this.flags.showModuleGuides) layers.push(renderFholeAngleGuides(this.sideParams.fHoles!, this.sideFields, this.s[shown], shown, this.pal));
     for (let [side, q] of [['right', p], ['left', left]] as const) {
       let s = this.s[side];
       let editing = this.isEditing(side);
-      if (this.flags.showFholeBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
+      if (this.flags.showBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
       if (q.fHoles!.notches) layers.push(renderFholeNotches(q.fHoles!, s.LTip, side, editing ? this.pal.ink(2) : this.pal.neutral));
       layers.push(
         renderFholeContours(q, s, side, this.pal, this.flags, editing, editing ? this.highlightedPart : null),
         renderSideSolveFailures(s.failures, side, this.pal.alert),
       );
+    }
+    if (this.flags.showMeasurements) {
+      let hole = defineFholePaths(p)[shown];
+      let marks = buildFholeAngleMarks(this.sideParams.fHoles!, this.sideFields, this.s[shown], shown);
+      if (hole) marks.push(buildFholeLengthMark(pathsBounds([hole]), shown));
+      layers.push(renderSheetMarks(marks, this.pal.neutral, this.bodyScale));
     }
     return layers;
   }
@@ -472,29 +476,41 @@ const renderFholeEye = (circle: Circle, shoulder: Arc | null, angleOnEye: number
   renderArcFromArc(arcOnSide(eyeArc, side), color, STROKE_WEIGHT.trace, true)(g, ui);
 };
 
-// the angle fields marked on the hole: the cut's place on its eye, its slope from level, and the
+// a hole's length, outside it. The figure stands above the middle, clear of the plate's edge where it
+// crosses the line
+export function buildFholeLengthMark(b: ReturnType<typeof pathsBounds>, side: Side): SheetMark {
+  let outer = side === 'left' ? b.minX : b.maxX;
+  return { kind: 'dimension', from: new Pt(outer, b.minY), to: new Pt(outer, b.maxY), offset: side === 'left' ? 9 : -9, textAt: 0.66 };
+}
+
+// the angle fields marked on the hole: each cut's place on its eye, its slope from level, and the
 // wing against the cut. `k` holds the side's own values as typed
-export const renderFholeAngleGuides = (f: FholePlacementParams, k: FholeContourParams, s: FholeContoursSolve, side: Side, pal: PanelPalette) => (g: any, ui: any): void => {
+export function buildFholeAngleMarks(f: FholePlacementParams, k: FholeContourParams, s: FholeContoursSolve, side: Side): SheetMark[] {
   let up: 1 | -1 = side === 'left' ? -1 : 1;
   let down: 1 | -1 = side === 'left' ? 1 : -1;
-  renderHoleAngleGuides(circleOnSide(f.UEye, side), k.UCut, s.UTip && ptOnSide(s.UTip, side), s.U3 && arcOnSide(s.U3, side), up, pal.ink(1).faint(-3), pal)(g, ui);
-  renderHoleAngleGuides(circleOnSide(f.LEye, side), k.LCut, s.LTip && ptOnSide(s.LTip, side), s.L3 && arcOnSide(s.L3, side), down, pal.ink(0).faint(-3), pal)(g, ui);
-};
+  // the figures all lead off toward the joint, where the plate is clear
+  return [
+    ...buildCutAngleMarks(circleOnSide(f.UEye, side), k.UCut, s.UTip && ptOnSide(s.UTip, side), s.U3 && arcOnSide(s.U3, side), up,
+      { eye: new Pt(-7 * up, 2), slope: new Pt(-8 * up, 7), wing: new Pt(-6 * up, 11) }),
+    ...buildCutAngleMarks(circleOnSide(f.LEye, side), k.LCut, s.LTip && ptOnSide(s.LTip, side), s.L3 && arcOnSide(s.L3, side), down,
+      { eye: new Pt(-17 * up, 5), slope: new Pt(-7 * up, -9), wing: new Pt(-9 * up, 0) }),
+  ];
+}
 
-const renderHoleAngleGuides = (eye: Circle, cut: FholeCutParams, tip: Pt | null, wing: Arc | null, turn: 1 | -1, wingInk: string, pal: PanelPalette) => (g: any, ui: any): void => {
-  let cutStart = pointOnCircle(eye, cut.angleOnEye * TURN.degree);
-  renderAngle(eye, new Pt(eye.x + eye.r, eye.y), cutStart, eye.r * 1.6, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
-  if (!tip) return;
-  let level = new Pt(cutStart.x + cut.length, cutStart.y);
-  if (cut.slope >= 0) renderAngle(cutStart, level, tip, cut.length * 0.5, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
-  else renderAngle(cutStart, tip, level, cut.length * 0.5, pal.ink(3), FHOLE_ANGLE_MARK)(g, ui);
-  if (!wing) return;
-  // the wing's tangent at the tip
-  let heading = wing.end + turn * TURN.quarter;
-  let along = new Pt(tip.x + Math.cos(heading) * cut.length, tip.y + Math.sin(heading) * cut.length);
-  if (turn > 0) renderAngle(tip, along, cutStart, cut.length * 0.6, wingInk, FHOLE_ANGLE_MARK)(g, ui);
-  else renderAngle(tip, cutStart, along, cut.length * 0.6, wingInk, FHOLE_ANGLE_MARK)(g, ui);
-};
+// `leads` is how far each figure stands off its arc, mm on the paper
+function buildCutAngleMarks(eye: Circle, cut: FholeCutParams, tip: Pt | null, wing: Arc | null, turn: 1 | -1, leads: { eye: Pt; slope: Pt; wing: Pt }): SheetMark[] {
+  let at = cut.angleOnEye * TURN.degree;
+  let cutStart = pointOnCircle(eye, at);
+  let marks: SheetMark[] = [{ kind: 'angle', at: eye, base: 0, turn: normalizeRadians(at), radius: eye.r * 1.6, dx: leads.eye.x, dy: leads.eye.y }];
+  if (!tip) return marks;
+  marks.push({ kind: 'angle', at: cutStart, base: 0, turn: cut.slope * TURN.degree, radius: cut.length * 0.5, dx: leads.slope.x, dy: leads.slope.y });
+  if (!wing) return marks;
+  // from the wing's tangent at the tip round to the cut
+  let tangent = wing.end + turn * TURN.quarter;
+  let back = angleFromCenter(tip, cutStart);
+  marks.push({ kind: 'angle', at: tip, base: turn > 0 ? tangent : back, turn: normalizeRadians(turn * (back - tangent)), radius: cut.length * 0.6, dx: leads.wing.x, dy: leads.wing.y });
+  return marks;
+}
 
 // both holes in grey, for the other panels that draw the top. A hole that doesn't close isn't drawn
 export const renderFholes = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {

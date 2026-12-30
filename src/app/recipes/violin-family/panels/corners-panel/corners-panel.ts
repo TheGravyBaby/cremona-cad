@@ -2,7 +2,8 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections, interceptCirclesAndPoint, interceptCirclesAndPointCompoundBySweep } from '../../../../helpers/math/draftMath';
 import { angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersection, lineFromPointAndSlope, normalizeRadians, offsetArcRadius, pointOnCircle, signedArcSweep, signedRadianDelta, TURN } from '../../../../helpers/math/simpleGeometry';
-import { renderArcHalo, renderCircle, renderCrosshair, renderDashedLine, renderMirroredArc, renderMirroredArcFancy, renderPointHalo, renderSolveFailures } from '../../../../helpers/renderFuncs';
+import { renderArcHalo, renderCircle, renderCrosshair, renderMirroredArc, renderMirroredArcFancy, renderPointHalo, renderSheetMarks, renderSolveFailures } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { centerCornersOverlap, cornerInLine, cornerRadiiMatch, drawFirst, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 import { Arc, arcFromCircle, arcFromCircleAndPoints, Circle, Pt } from '../../../../models/types';
@@ -14,7 +15,7 @@ import { PanelComponentBase } from '../panel-component-base';
 import { CornersSolve, MainBoutsSolve } from '../../violin-family-solves';
 import { SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { updateSolved } from '../../violin-family-solved';
-import { renderBoutBounds, renderMainBoutCircles, renderMainBouts, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
+import { buildMainBoutMeasures, renderBoutBounds, renderMainBoutCircles, renderMainBouts, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { IconDirective } from '../../../../icons/icon.directive';
 
 // The corners and the C bout, the right-hand half, mirrored across the centreline:
@@ -35,7 +36,7 @@ type CornerHighlightKey = CornerArcKey | 'UCr' | 'LCr';
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinFamilyRatios> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showAllArcs', 'showModuleCircles', 'showAllCircles', 'showModuleGuides', 'renderOuterPath'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showAllArcs', 'showModuleCircles', 'showAllCircles', 'showBounds', 'renderOuterPath'];
   protected readonly pal = ThemeService.getPalette('classicCremona');
 
   // the compound and viol fields are seeded too, so a toggle reveals fields that already have values
@@ -107,12 +108,7 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
     this.ratios = calcCornersRatios(p);
     let layers: RenderLayer[] = [];
 
-    if (this.flags.showModuleGuides) {
-      let hw = p.body.width / 2;
-      layers.push(renderBoutBounds(p, this.pal));
-      // the height C0 is placed at, or was fitted to
-      if (c.C0) layers.push(renderDashedLine(new Pt(-hw, c.C0.y), new Pt(hw, c.C0.y), this.pal.ink(3)));
-    }
+    if (this.flags.showBounds) layers.push(renderBoutBounds(p, this.pal));
     if (this.flags.showModuleCircles || this.flags.showAllCircles) layers.push(renderCornerCircles(p, c, this.pal));
     if (this.flags.showAllCircles) layers.push(renderMainBoutCircles(m, this.pal));
     // the bouts in grey under this panel's corners and C bout
@@ -122,6 +118,7 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
       renderCorners(p, c, this.pal, this.flags, true, this.highlightedPart),
       renderSolveFailures(c.failures, this.pal.alert, true),
     );
+    if (this.flags.showMeasurements) layers.push(renderSheetMarks([...buildMainBoutMeasures(p, m), ...buildCornerMeasures(p, c)], this.pal.neutral, this.bodyScale));
     return layers;
   }
 }
@@ -533,6 +530,28 @@ export function calcDefaultCornerTips(p: ViolinFamilyParams): { UCr: Pt; LCr: Pt
     UCr: new Pt(Math.round(UCr.x * 10) / 10, Math.round(UCr.y * 10) / 10),
     LCr: new Pt(Math.round(LCr.x * 10) / 10, Math.round(LCr.y * 10) / 10),
   };
+}
+
+// the center bout's width and each pair of tips' across the body, and how high up it each stands,
+// stacked down its right
+export function buildCornerMeasures(p: ViolinFamilyParams, c: CornersSolve): SheetMark[] {
+  let { UCr, LCr, cornerless } = p.corners!;
+  let edge = new Pt(p.body.width / 2, 0);
+  let marks: SheetMark[] = [];
+  if (c.C0 && c.CBW) {
+    marks.push(
+      { kind: 'dimension', from: new Pt(-c.CBW / 2, c.C0.y), to: new Pt(c.CBW / 2, c.C0.y) },
+      { kind: 'dimension', from: new Pt(0, 0), to: new Pt(c.CBW / 2, c.C0.y), along: new Pt(0, 1), through: edge, offset: cornerless ? -4 : -8 },
+    );
+  }
+  if (cornerless) return marks;
+  marks.push(
+    { kind: 'dimension', from: new Pt(-LCr.x, LCr.y), to: LCr, text: formatMm(2 * LCr.x) },
+    { kind: 'dimension', from: new Pt(-UCr.x, UCr.y), to: UCr, text: formatMm(2 * UCr.x) },
+    { kind: 'dimension', from: new Pt(0, 0), to: LCr, along: new Pt(0, 1), through: edge, offset: -4 },
+    { kind: 'dimension', from: new Pt(0, 0), to: UCr, along: new Pt(0, 1), through: edge, offset: -12 },
+  );
+  return marks;
 }
 
 // each corner and C bout arc carried round to its full circle, in the arc's own ink

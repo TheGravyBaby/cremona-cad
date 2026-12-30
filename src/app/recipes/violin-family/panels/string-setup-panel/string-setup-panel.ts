@@ -5,8 +5,9 @@ import { dist, perp, pointAtDistanceToward, stepAlong, subVec, TURN, unitVec, ve
 import { applyMatrix, pathFromPolygon, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { occludePath } from '../../../../helpers/math/pathVibes';
 import {
-  renderCircle, renderCrosshair, renderPath, renderPointHalo, renderPolygon, renderSegment, renderSegmentHalo, renderSolveFailures, renderStroke, renderTranslatedLayers,
+  renderCircle, renderCrosshair, renderPath, renderPointHalo, renderPolygon, renderSegment, renderSegmentHalo, renderSheetMarks, renderSolveFailures, renderStroke, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { isLocalHost } from '../../../../helpers/debugDump';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { Circle, Pt } from '../../../../models/types';
@@ -44,12 +45,13 @@ export type StringSetupHighlightKey =
 
 const FINGERBOARD_CROWN_SAMPLES = 24;
 const FINGERBOARD_CROWN_OPACITY = 0.45;
-// how many semitones up the string to tick, and how far each tick reaches either side of it. Plain
-// semitones stay small so they read as a scale beside the landmarks: the fourth, fifth and octave
-// here, the position marks in the dev fingerboard panel
+// how many semitones up the string to tick, and how far each tick reaches either side of it, mm on the
+// paper. Plain semitones stay small so they read as a scale beside the landmarks: the fourth, fifth
+// and octave here, the position marks in the dev fingerboard panel
 const FRET_MARK_SEMITONES = 12;
-const FRET_TICK_HALF_LENGTH = 1;
-const LANDMARK_TICK_HALF_LENGTH = 3;
+const FRET_TICK_HALF_LENGTH = 0.5;
+const LANDMARK_TICK_HALF_LENGTH = 1.2;
+const LANDMARK_NAMES: Record<number, string> = { 5: '4th', 7: '5th', 12: '8ve' };
 export const FRET_LANDMARKS = [5, 7, 12];
 
 @Component({
@@ -59,7 +61,7 @@ export const FRET_LANDMARKS = [5, 7, 12];
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class StringSetupPanel extends PanelComponentBase<StringSetupHighlightKey> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showFingerboard', 'showFretMarks'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showFingerboard'];
   protected readonly pal = ThemeService.getPalette('varnish');
   // on trial, not offered off localhost; the params and the solve carry it all the same
   protected readonly showSoundPost = isLocalHost();
@@ -85,7 +87,10 @@ export class StringSetupPanel extends PanelComponentBase<StringSetupHighlightKey
   protected buildCanvasLayers(): RenderLayer[] {
     let s = this.s = solveStringSetup(this.params)!;
     this.shownFailures = [...s.neck.failures, ...s.failures];
-    let side = this.flags.showFretMarks ? [renderFretTicks(s, FRET_LANDMARKS, this.pal)] : [];
+    let side = this.flags.showMeasurements ? [
+      renderFretTicks(s, FRET_LANDMARKS, this.pal, this.instrumentScale),
+      renderSheetMarks(buildStringSetupMeasures(this.params, s), this.pal.neutral, this.instrumentScale),
+    ] : [];
     let pc = solvedPlateContour(this.params)!;
     return renderStringSetupViews(this.params, s, pc, this.pal, { fingerboard: this.flags.showFingerboard, highlighted: this.highlightedPart, side });
   }
@@ -276,8 +281,24 @@ export function renderStringSetupViews(
   ];
 }
 
+// the string over the board's length, and the bridge's stop down the body and its height off the top
+export function buildStringSetupMeasures(p: ViolinFamilyParams, s: StringSetupSolve): SheetMark[] {
+  let h = p.body.height;
+  let { nutTop, bridgeTop, bridgeFoot, fingerboardEnd } = s;
+  let marks: SheetMark[] = [];
+  if (nutTop && bridgeTop) marks.push({ kind: 'dimension', from: nutTop, to: bridgeTop, offset: 14 });
+  if (fingerboardEnd) marks.push({ kind: 'dimension', from: s.neck.neckTop!, to: fingerboardEnd, offset: 12, textAt: 0.75 });
+  if (bridgeFoot && bridgeTop) {
+    marks.push(
+      { kind: 'dimension', from: new Pt(bridgeFoot.x, h), to: new Pt(bridgeFoot.x, h - p.stringSetup!.bodyStop), through: bridgeTop, offset: 19 },
+      { kind: 'dimension', from: bridgeFoot, to: bridgeTop, text: formatMm(p.stringSetup!.bridgeHeight), offset: -5 },
+    );
+  }
+  return marks;
+}
+
 // ticks stop at the board's end
-const renderFretTick = (s: StringSetupSolve, semitone: number, halfLength: number, color: string): RenderLayer => (g: any, ui: any): void => {
+const renderFretTick = (s: StringSetupSolve, semitone: number, halfLength: number, color: string, scale: number, label?: string): RenderLayer => (g: any, ui: any): void => {
   let nut = s.nutTop!, bridge = s.bridgeTop!;
   let stringLength = dist(nut, bridge);
   let d = calcSemitoneStop(semitone, stringLength);
@@ -285,19 +306,20 @@ const renderFretTick = (s: StringSetupSolve, semitone: number, halfLength: numbe
   let along = unitVec(subVec(bridge, nut));
   let across = perp(along);
   let center = stepAlong(nut, along, d);
-  let a = stepAlong(center, across, halfLength);
-  let b = stepAlong(center, across, -halfLength);
+  let a = stepAlong(center, across, halfLength * scale);
+  let b = stepAlong(center, across, -halfLength * scale);
   renderSegment(a, b, color, STROKE_WEIGHT.guide)(g, ui);
+  if (label) renderSheetMarks([{ kind: 'callout', at: a.x > b.x ? a : b, text: label, bare: true, anchor: 'start' }], color, scale)(g, ui);
 };
 
 // the first octave's semitones ticked up the string in the side elevation, the landmarks standing
-// taller
-export const renderFretTicks = (s: StringSetupSolve, landmarks: number[], pal: PanelPalette): RenderLayer => (g: any, ui: any): void => {
+// taller and named, by their interval over the open string or else their semitone
+export const renderFretTicks = (s: StringSetupSolve, landmarks: number[], pal: PanelPalette, scale: number): RenderLayer => (g: any, ui: any): void => {
   if (!s.nutTop || !s.bridgeTop || !s.neck.neckTop || !s.fingerboardEnd) return;
   for (let semitone = 1; semitone <= FRET_MARK_SEMITONES; semitone++) {
-    if (!landmarks.includes(semitone)) renderFretTick(s, semitone, FRET_TICK_HALF_LENGTH, pal.ink(0).faint(-3))(g, ui);
+    if (!landmarks.includes(semitone)) renderFretTick(s, semitone, FRET_TICK_HALF_LENGTH, pal.ink(0).faint(-3), scale)(g, ui);
   }
-  for (let semitone of landmarks) if (Number.isInteger(semitone) && semitone > 0) renderFretTick(s, semitone, LANDMARK_TICK_HALF_LENGTH, pal.ink(3))(g, ui);
+  for (let semitone of landmarks) if (Number.isInteger(semitone) && semitone > 0) renderFretTick(s, semitone, LANDMARK_TICK_HALF_LENGTH, pal.ink(3), scale, LANDMARK_NAMES[semitone] ?? String(semitone))(g, ui);
 };
 
 // the bridge, the board, the nut and the string, over the neck renderNeck draws. The neck's front is

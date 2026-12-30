@@ -6,11 +6,11 @@ import {
   calcArcSpans, calcHermiteSpan, calcLineSpan, clipSpansAtY, CubicSpan, hermiteEvaluator, hymanFilterSlopes, naturalSplineSlopes, rayPolylineIntersection, sliceSpans,
   spansPointAt, spansPointAtY,
 } from '../../../../helpers/math/vibeMath';
-import { arcPathData, combinePathStrings, pathFromLine, pathFromPolygon, pathFromPolyline, pathFromSpans, pathsBounds } from '../../../../helpers/math/pathMath';
+import { combinePathStrings, pathFromLine, pathFromPolygon, pathFromPolyline, pathFromSpans, pathsBounds } from '../../../../helpers/math/pathMath';
 import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { occludePath } from '../../../../helpers/math/pathVibes';
 import {
-  renderCircle, renderCrosshair, renderDashLine, renderPath, renderPointHalo, renderSheetMarks, renderSolveFailures, renderStroke, StrokeShape,
+  renderPath, renderPointHalo, renderSheetMarks, renderSolveFailures, renderStroke, StrokeShape,
 } from '../../../../helpers/renderFuncs';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { Arc, Circle, Pt, Pt3D } from '../../../../models/types';
@@ -25,7 +25,7 @@ import {
 } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { ScrollSolve, ScrollWidthsSolve } from '../../violin-family-solves';
-import { buildVoluteMeasures, calcNutThickness, renderScrollNeck, calcScrollExtent, calcScrollNeckStub } from '../volute-panel/volute-panel';
+import { buildScrollSideMeasures, calcNutThickness, renderScrollNeck, calcScrollExtent, calcScrollNeckStub } from '../volute-panel/volute-panel';
 import { defineSideScrollPath, calcScrollLines, solveScroll } from '../pegbox-panel/pegbox-panel';
 import { needsAboveZero, needsZeroOrMore, spiralTooShort, tooLarge, tooSmall } from '../../../../docs/messages';
 
@@ -55,7 +55,7 @@ const NUT_WALL_LEAN = 15 * TURN.degree;
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class ScrollWidthsPanel extends PanelComponentBase<ScrollStationKey> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showModuleGuides', 'showScrollMeasurements'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements'];
   protected readonly pal = ThemeService.getPalette('stones');
 
   reportSolveFailures(): void {
@@ -68,10 +68,10 @@ export class ScrollWidthsPanel extends PanelComponentBase<ScrollStationKey> {
     let s = w.scroll;
     this.shownFailures = [...s.failures, ...w.failures];
     return [
-      renderScrollNeck(p, s, this.pal, false),
+      renderScrollNeck(p, s, this.pal),
       ...(this.shownFailures.length ? [] : [
         renderPath(defineSideScrollPath(p, s), this.pal.neutral, STROKE_WEIGHT.trace),
-        renderScrollWidths(p, s, this.pal, this.highlightedPart, this.flags.showModuleGuides, this.flags.showModuleArcs, this.flags.showScrollMeasurements),
+        renderScrollWidths(p, s, this.pal, this.highlightedPart, this.flags.showMeasurements ? this.headScale : null),
       ]),
       renderSolveFailures(this.shownFailures, this.pal.alert),
     ];
@@ -788,33 +788,15 @@ const renderScrollViewPart = (backView: ScrollView, frontView: ScrollView, part:
   for (let stroke of [...backView[part], ...frontView[part]]) renderStroke(stroke, color)(g, ui);
 };
 
-const renderWidthMark = (stations: ScrollStation[], key: ScrollStationKey, center: number, half: boolean, color: string) => (g: any, ui: any): void => {
-  let station = stations.find(st => st.key === key);
-  if (!station) return;
-  let r = station.width / 2;
-  if (half) renderPath(arcPathData(new Pt(center, station.at.y), r, TURN.half, TURN.full), color, STROKE_WEIGHT.guide)(g, ui);
-  else renderCircle(new Circle(center, station.at.y, r), color)(g, ui);
-};
-
-const renderWidthCrosshairs = (stations: ScrollStation[], key: ScrollStationKey, center: number, color: string) => (g: any, ui: any): void => {
-  let station = stations.find(st => st.key === key);
-  if (!station) return;
-  renderCrosshair(station.at, color)(g, ui);
-  for (let side of [1, -1]) renderCrosshair(new Pt(center + side * station.width / 2, station.at.y), color)(g, ui);
-};
-
-// the side profile with a crosshair on each width, the back view beside the scroll's furthest reach and the front view beside the nut. Module arcs draw each
-// width in its own view as a circle of that diameter on the centreline at its height, as a maker
-// marks widths on the blank, with a centreline down each view. Everything is worked out here, once
-// a draw; the canvas replays the layer on every pan and zoom
+// the back view beside the scroll's furthest reach and the front view beside the nut, either side of
+// the side profile. Everything is worked out here, once a draw; the canvas replays the layer on every
+// pan and zoom
 export const renderScrollWidths = (
   p: ViolinFamilyParams,
   s: ScrollSolve,
   pal: PanelPalette,
   focused: { key: ScrollStationKey; color: string } | null,
-  showGuides: boolean,
-  showArcs: boolean,
-  showMeasures: boolean,
+  measureScale: number | null,
 ): RenderLayer => {
   let w = p.scroll!.widths;
   let stations = calcScrollWidthStations(p, s);
@@ -829,10 +811,10 @@ export const renderScrollWidths = (
   let backView = buildScrollBackViewStrokes(p, s, (x, y) => new Pt(back + x, y), -stub);
   let frontView = buildScrollFrontViewStrokes(p, s, (x, y) => new Pt(front + x, y), -stub);
   // the head page's dimensions: the side's turns, and each view's widths outside its own edge
-  let measures: SheetMark[] = showMeasures ? [
-    ...buildVoluteMeasures(p, s),
-    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'front'), front, pathsBounds([defineScrollViewPath(frontView)]).minX, 'front'),
-    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'back'), back, pathsBounds([defineScrollViewPath(backView)]).maxX, 'back'),
+  let measures: SheetMark[] = measureScale ? [
+    ...buildScrollSideMeasures(p, s),
+    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'front'), front, pathsBounds([defineScrollViewPath(frontView)]).minX, 'front', measureScale),
+    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'back'), back, pathsBounds([defineScrollViewPath(backView)]).maxX, 'back', measureScale),
   ] : [];
 
   return (g: any, ui: any): void => {
@@ -854,34 +836,6 @@ export const renderScrollWidths = (
     renderScrollViewPart(backView, frontView, 'turns', pal.ink(2))(g, ui);
     renderScrollViewPart(backView, frontView, 'nut', pal.ink(0))(g, ui);
 
-    if (showArcs) {
-      // only the widths a maker sets out with compasses: behind, the crown, the poll and the duck
-      // tail; in front, the crown, the throat and the hips. The crown's and the throat's hang as
-      // half circles from the head's top and the pegbox's
-      renderWidthMark(stations, 'crown', back, true, pal.ink(1).faint(5))(g, ui);
-      renderWidthMark(stations, 'poll', back, false, pal.ink(1).faint(-3))(g, ui);
-      renderWidthMark(stations, 'duckTail', back, false, pal.ink(1).faint(3))(g, ui);
-      renderWidthMark(stations, 'crown', front, true, pal.ink(1).faint(5))(g, ui);
-      renderWidthMark(stations, 'throat', front, true, pal.ink(3).faint(1))(g, ui);
-      renderWidthMark(stations, 'hip', front, false, pal.ink(3).faint(-3))(g, ui);
-      renderDashLine(new Pt(back, -stub), new Pt(back, extent.height), pal.ink(1).faint(3), STROKE_WEIGHT.guide)(g, ui);
-      renderDashLine(new Pt(front, -stub), new Pt(front, extent.height), pal.ink(3).faint(3), STROKE_WEIGHT.guide)(g, ui);
-    }
-    // a crosshair on each width's point in the side view, and on both its edges in its own view
-    if (showGuides) {
-      renderWidthCrosshairs(stations, 'neck', front, pal.neutral)(g, ui);
-      renderWidthCrosshairs(stations, 'nut', front, pal.ink(3).faint(-1))(g, ui);
-      renderWidthCrosshairs(stations, 'hip', front, pal.ink(3).faint(-3))(g, ui);
-      renderWidthCrosshairs(stations, 'throat', front, pal.ink(3).faint(1))(g, ui);
-      renderWidthCrosshairs(stations, 'duckTail', back, pal.ink(1).faint(3))(g, ui);
-      renderWidthCrosshairs(stations, 'foot', back, pal.ink(1).faint(-4))(g, ui);
-      renderWidthCrosshairs(stations, 'poll', back, pal.ink(1).faint(-3))(g, ui);
-      renderWidthCrosshairs(stations, 'crown', back, pal.ink(1).faint(5))(g, ui);
-      renderWidthCrosshairs(stations, 'turn1Bottom', back, pal.ink(2).faint(3))(g, ui);
-      renderWidthCrosshairs(stations, 'turn2Top', back, pal.ink(2).faint(-3))(g, ui);
-      renderWidthCrosshairs(stations, 'turn2Bottom', back, pal.ink(2).faint(1))(g, ui);
-      renderWidthCrosshairs(stations, 'eye', back, pal.ink(2).faint(-4))(g, ui);
-    }
-    if (showMeasures) renderSheetMarks(measures, pal.neutral)(g, ui);
+    if (measureScale) renderSheetMarks(measures, pal.neutral, measureScale)(g, ui);
   };
 };

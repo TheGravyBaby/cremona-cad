@@ -2,8 +2,8 @@ import LOGO_SVG from '../../../public/CremonaCadLogoInitial.svg';
 import { Circle, Pt } from '../models/types';
 import { SHEET } from '../theme/palettes';
 import { PAPER_FORMATS, PaperPage, SvgPathExport, SvgTextExport } from './fileExporter';
-import { Matrix2D, pathFromCircle, pathFromLine, pathFromPolygon, pathsBounds, transformPath, translatePath } from './math/pathMath';
-import { dist } from './math/simpleGeometry';
+import { arcPathData, Matrix2D, pathFromCircle, pathFromLine, pathFromPolygon, pathsBounds, transformPath, translatePath } from './math/pathMath';
+import { dist, pointOnCircle, TURN } from './math/simpleGeometry';
 
 // The printed sheet's drawing office, knowing nothing of what is drawn. A page is described, not
 // placed: a view is paths the app already has, with a short list of marks in world millimetres,
@@ -35,11 +35,15 @@ export interface SheetStroke {
 //   ordinates  heights standing on a baseline at each station along it, the value (or the
 //              station's own `text`) written under the baseline or past the height's tip, the
 //              station's position on the baseline's other side when asked for
+//   angle      `turn` radians round `at` from the direction `base`, which is ruled out dashed, on an
+//              arc `radius` world mm off it. The degrees stand past the arc's middle, or `dx`, `dy`
+//              off it with a leader back
 export type SheetMark =
   | { kind: 'dimension'; from: Pt; to: Pt; along?: Pt; through?: Pt; offset?: number; text?: string; textAt?: number }
   | { kind: 'station'; y: number; from: number; to: number; label?: string; sub?: string }
   | { kind: 'callout'; at: Pt; text: string; sub?: string; dx?: number; dy?: number; bare?: boolean; anchor?: 'start' | 'middle' | 'end' }
-  | { kind: 'ordinates'; origin: Pt; axis: Pt; normal: Pt; length?: number; stations: { at: number; height: number; text?: string }[]; values: 'base' | 'tip' | 'none'; positions?: boolean };
+  | { kind: 'ordinates'; origin: Pt; axis: Pt; normal: Pt; length?: number; stations: { at: number; height: number; text?: string }[]; values: 'base' | 'tip' | 'none'; positions?: boolean }
+  | { kind: 'angle'; at: Pt; base: number; turn: number; radius: number; dx?: number; dy?: number };
 
 export interface SheetView {
   strokes: SheetStroke[];
@@ -136,6 +140,7 @@ type Dimension = Extract<SheetMark, { kind: 'dimension' }>;
 type Station = Extract<SheetMark, { kind: 'station' }>;
 type Callout = Extract<SheetMark, { kind: 'callout' }>;
 type Ordinates = Extract<SheetMark, { kind: 'ordinates' }>;
+type Angle = Extract<SheetMark, { kind: 'angle' }>;
 
 // the text reads left to right, bottom to top on an upright line, and stands over the line. A
 // measure too short for its own arrows takes them outside, pointing in, the text past the far one
@@ -234,6 +239,29 @@ function drawOrdinates(out: SheetDrawing, mark: Ordinates, k: number): void {
   });
 }
 
+function drawAngle(out: SheetDrawing, mark: Angle, k: number): void {
+  let hub = { x: mark.at.x * k, y: mark.at.y * k, r: mark.radius * k };
+  let { base, turn } = mark;
+  out.paths.push(noteLine(new Pt(hub.x, hub.y), pointOnCircle({ ...hub, r: hub.r + EXTENSION.overrun }, base), true));
+  if (Math.abs(turn) > 1e-6) out.paths.push(inkStroke(arcPathData(hub, hub.r, Math.min(base, base + turn), Math.max(base, base + turn)), 'note', true));
+  // an arc too short for a head at each end goes without
+  if (hub.r * Math.abs(turn) >= 2 * ARROW.length + 0.2) {
+    let heading = base + turn + Math.sign(turn) * TURN.quarter;
+    let back = base - Math.sign(turn) * TURN.quarter;
+    out.paths.push(arrowHead(pointOnCircle(hub, base + turn), new Pt(Math.cos(heading), Math.sin(heading))));
+    out.paths.push(arrowHead(pointOnCircle(hub, base), new Pt(Math.cos(back), Math.sin(back))));
+  }
+  let middle = base + turn / 2;
+  let text = `${formatMm(turn / TURN.degree, 2)}°`;
+  if (mark.dx !== undefined || mark.dy !== undefined) {
+    drawCallout(out, { kind: 'callout', at: pointOnCircle(hub, middle), dx: mark.dx, dy: mark.dy, text }, 1);
+    return;
+  }
+  let past = pointOnCircle({ ...hub, r: hub.r + TEXT_GAP + DRAWING_TEXT.label / 2 }, middle);
+  let across = Math.cos(middle);
+  out.texts.push(noteText(text, past, DRAWING_TEXT.label, { anchor: across > 0.3 ? 'start' : across < -0.3 ? 'end' : 'middle' }));
+}
+
 // marks in world mm, drawn 1 : `scale` in mm on the paper about the world's own origin. `gap` is
 // what an extension line leaves between itself and the point it rises from
 export function expandMarks(marks: SheetMark[], scale: number, gap = EXTENSION.gap): SheetDrawing {
@@ -243,7 +271,8 @@ export function expandMarks(marks: SheetMark[], scale: number, gap = EXTENSION.g
     if (mark.kind === 'dimension') drawDimension(out, mark, k, gap);
     else if (mark.kind === 'station') drawStation(out, mark, k);
     else if (mark.kind === 'callout') drawCallout(out, mark, k);
-    else drawOrdinates(out, mark, k);
+    else if (mark.kind === 'ordinates') drawOrdinates(out, mark, k);
+    else drawAngle(out, mark, k);
   }
   return out;
 }

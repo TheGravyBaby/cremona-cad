@@ -29,6 +29,12 @@ export abstract class PanelComponentBase<HighlightKey = never, Ratios extends ob
   // what the last draw couldn't solve of the values on show
   protected shownFailures: SolveFailure[] = [];
 
+  // the paper scales renderSheetMarks draws a panel's measurements at, by how much of the instrument
+  // the canvas opens on, so the figures come up much the same height on every panel and every size
+  protected get headScale(): number { return this.params.body.height / 355; }
+  protected get bodyScale(): number { return this.params.body.height / 180; }
+  protected get instrumentScale(): number { return this.params.body.height / 120; }
+
   isFailed(field: string): boolean {
     return this.shownFailures.some(f => f.field === field);
   }

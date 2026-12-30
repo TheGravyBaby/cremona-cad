@@ -21,7 +21,6 @@ import { MouldSolve } from '../../violin-family-solves';
 import { familyStandards } from '../../violin-family-seed';
 import { solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { calcCornerPoints, RibArcs, solvedRibArcs } from '../corners-panel/corners-panel';
-import { defineChannelPath } from '../fluting-panel/fluting-panel';
 import { definePurflingPath } from '../plate-contour-panel/plate-contour-panel';
 import { drawFirst, leftOut, mouldInPieces, needsAboveZero, needsZeroOrMore, tooLarge, tooSmall } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
@@ -48,7 +47,7 @@ type WindowPiece = Arc | [Pt, Pt];
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class MouldPanel extends PanelComponentBase {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showBlocks', 'showRibOutline', 'showRibJoin'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showRibOutline', 'showBlocks'];
   protected readonly pal = ThemeService.getPalette('classicCremona');
 
   // the blocks by size class, each corner block padded the same distance out and toward the waist.
@@ -87,12 +86,8 @@ export class MouldPanel extends PanelComponentBase {
     let p = this.params;
     let s = this.s = solveMould(p)!;
     this.shownFailures = s.failures;
-    // the fluting channel's corner joins struck on the rib line: the wood the blocks have to fill
-    let rib = this.flags.showRibJoin && !p.corners!.cornerless ? solvedRibArcs(p) : null;
-    let join = rib ? defineChannelPath(p, rib, p.body.overhang + p.body.rib, p.body.overhang + p.body.rib).path : null;
     return [
       renderMould(s, this.pal, this.flags),
-      ...(join ? [renderPath(join, this.pal.ink(2), STROKE_WEIGHT.guide)] : []),
       renderSolveFailures(s.failures, this.pal.alert),
     ];
   }

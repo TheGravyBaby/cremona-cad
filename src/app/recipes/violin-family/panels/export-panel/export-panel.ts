@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { EXPORT_DESCRIPTIONS } from '../../../../docs/export-descriptions';
 import {
-  angleFromCenter, angleWithinSweep, circleOnSide, dist, flipPointAboutY, normalizeRadians, pointOnCircle, ptOnSide, signedArcSweep, TURN,
+  angleFromCenter, angleWithinSweep, circleOnSide, dist, flipPointAboutY, normalizeRadians, pointOnCircle, ptOnSide, TURN,
 } from '../../../../helpers/math/simpleGeometry';
 import {
   applyMatrix, arcPathData, combinePathStrings, Matrix2D, parseSvgTransform, pathFromArc, pathFromCircle, pathFromLine, pathFromPolygon, pathFromPolyline,
@@ -44,14 +44,14 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import { calcStemEdgePoints, calcStemLean } from '../fhole-placement-panel/fhole-placement-panel';
 import { definePurflingPath, solvedPlateContour, solvePurflingArcs } from '../plate-contour-panel/plate-contour-panel';
 import { buildMiss, reportFailures } from '../../../../helpers/validators';
-import { defineFholePath, defineFholePaths, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
+import { buildFholeLengthMark, defineFholePath, defineFholePaths, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import {
   archZAt, calcRibLine, calcTopPlatePlacement, channelCenterlineZAt, defineBodySideProfile, longArchHeightAt, placeOnTopPlate, solveLongArching,
 } from '../long-arching-panel/long-arching-panel';
 import {
   BodyLandmark, calcBodyLandmarks, calcSectionRuns, rowAt, solvedCrossArching, STATION_MERGE_EPS_MM, surfaceZAt,
 } from '../cross-arching-panel/cross-arching-panel';
-import { calcMortiseFloorY, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
+import { buildNeckMeasures, calcMortiseFloorY, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { buildVoluteMeasures, calcScrollExtent } from '../volute-panel/volute-panel';
 import { calcSideScrollBounds, defineSideScrollPath } from '../pegbox-panel/pegbox-panel';
@@ -826,13 +826,6 @@ function buildArchingPage(p: ViolinFamilyParams): SheetPageSpec | null {
   };
 }
 
-// a hole's length, outside it. The figure stands above the middle, clear of the plate's edge where it
-// crosses the line
-function buildFholeLengthMark(b: ReturnType<typeof pathsBounds>, side: Side): SheetMark {
-  let outer = side === 'left' ? b.minX : b.maxX;
-  return { kind: 'dimension', from: new Pt(outer, b.minY), to: new Pt(outer, b.maxY), offset: side === 'left' ? 9 : -9, textAt: 0.66 };
-}
-
 // a measure that runs aslant down a hole, from an upper point to a lower one, set off toward the joint
 // or the plate's edge until it stands clear of the whole hole
 function buildSlantMark(upper: Pt, lower: Pt, hole: string, side: Side, toward: 'joint' | 'edge', textAt: number): SheetMark {
@@ -975,9 +968,6 @@ function buildNeckPage(p: ViolinFamilyParams): SheetPageSpec | null {
   let nk = p.neck!;
   let h = p.body.height;
   let neck = defineNeckSidePath(p, n, solvedScroll(p)?.s ?? null);
-  let root = n.root!;
-  let lean = nk.angle * TURN.degree;
-  let reach = 0.42 * nk.length;
   let a = solveLongArching(p);
   let pc = solvedPlateContour(p);
   let side = a && pc ? defineBodySideProfile(p, a, pc) : null;
@@ -991,17 +981,8 @@ function buildNeckPage(p: ViolinFamilyParams): SheetPageSpec | null {
     { d: neck },
     { d: button, weight: 'light' },
     ...body.map(d => ({ d: occludePath(d, pathFromRect(below)).hidden, weight: 'light' as const })),
-    { d: pathFromLine(root, new Pt(root.x, root.y + 1.15 * reach)), ink: 'note', dashed: true },
-    { d: arcPathData(root, reach, TURN.quarter + Math.min(lean, 0), TURN.quarter + Math.max(lean, 0)), ink: 'note' },
   ];
-  let marks: SheetMark[] = [
-    { kind: 'dimension', from: n.bottomFront!, to: n.neckTop!, offset: -14 },
-    { kind: 'dimension', from: n.neckTop!, to: n.backNut!, offset: 4 },
-    { kind: 'dimension', from: n.lowerThickness![0], to: n.lowerThickness![1], offset: -4 },
-    { kind: 'callout', at: pointOnCircle({ ...root, r: reach }, TURN.quarter + lean / 2), dy: 2.4, text: `${formatMm(nk.angle, 2)}°`, bare: true },
-  ];
-  if (n.plateEdge) marks.push({ kind: 'dimension', from: n.plateEdge, to: root, offset: -6 });
-  if (n.heel) marks.push({ kind: 'callout', at: pointOnCircle(n.heel, n.heel.start + signedArcSweep(n.heel) / 2), dx: -16, dy: 9, text: `R ${formatMm(nk.heelRadius, 2)}` });
+  let marks = buildNeckMeasures(p, n);
 
   let beside: SheetBlock[] = [];
   let st = p.stringSetup ? solveStringSetup(p) : null;

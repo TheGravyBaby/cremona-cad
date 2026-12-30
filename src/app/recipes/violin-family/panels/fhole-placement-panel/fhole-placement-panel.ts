@@ -9,8 +9,10 @@ import { pathFromPolyline, samplePathToPolyline } from '../../../../helpers/math
 import { distPointToPolyline, isInsideCrossings, polylineCrossingsAtY } from '../../../../helpers/math/vibeMath';
 import { nearestFraction, nearestSmallFraction } from '../../../../helpers/nearestFraction';
 import {
-  renderArcFromArcFancy, renderCircle, renderCrosshair, renderDashedLine, renderPath, renderRect, renderSegment, renderSideSolveFailures, renderSmallCrosshair,
+  renderArcFromArcFancy, renderCircle, renderCrosshair, renderDashedLine, renderPath, renderRect, renderSegment, renderSheetMarks, renderSideSolveFailures,
+  renderSmallCrosshair,
 } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { Arc, Circle, Pt, Rectangle, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { SideMode, SidePicker } from '../../../../shared/side-picker';
@@ -21,7 +23,6 @@ import { isMirrored, leftSide, setMirrored, wrapBearing } from '../../violin-fam
 import { SidedPanelBase } from '../panel-component-base';
 import { FholeContoursSolve, FholePartOffTop, FholePlacementSolve, PlateContourSolve } from '../../violin-family-solves';
 import { FHOLE_SEED_RATIOS, FholeRatios } from '../../violin-family-seed';
-import { renderBoutBounds } from '../main-bouts-panel/main-bouts-panel';
 import { calcDefaultCornerTips, solveCorners, solvedRibArcs, RibArcs } from '../corners-panel/corners-panel';
 import { definePurflingPath, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { reportFailures } from '../../../../helpers/validators';
@@ -41,7 +42,7 @@ import { IconDirective } from '../../../../icons/icon.directive';
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRatios> implements OnChanges {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showFholeBounds', 'showFholePlacementGuides', 'showBeardGuides', 'showFlutingEdge', 'showModuleGuides'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showBounds', 'showFholePlacementGuides', 'showBeardGuides', 'showFlutingEdge'];
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly stage = 'fHoles';
 
@@ -163,16 +164,16 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     let pc = solvedPlateContour(p);
     let layers: RenderLayer[] = [renderFholePlate(p, pc, this.pal, rib, false)];
     if (this.flags.showFlutingEdge) layers.push(renderFlutingEdgeGuide(p));
-    if (this.flags.showModuleGuides) layers.push(renderBoutBounds(p, ThemeService.getPalette('classicCremona')));
     if (this.flags.showFholePlacementGuides && rib) layers.push(renderFholeEyePlacementGuides(shown, rib, this.sideMode === 'left' ? 'left' : 'right', this.pal));
     if (this.flags.showBeardGuides) layers.push(renderBeardBoxes(p, ThemeService.getPalette('classicCremona')));
     for (let [side, q] of [['right', p], ['left', left]] as const) {
-      if (this.flags.showFholeBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
+      if (this.flags.showBounds) layers.push(renderFholeBounds(q.fHoles!, side, this.pal));
       // the outer notch is struck from the lower wing's tip, so it waits on the contours
       layers.push(renderFholePlacement(q.fHoles!, this.s?.[side].LTip ?? null, side, this.pal, this.isEditing(side)));
       for (let part of this.placement?.[side] ?? []) layers.push(renderCrosshair(ptOnSide(part.at, side), this.pal.alert, 4));
       if (this.s) layers.push(renderSideSolveFailures(this.s[side].failures, side, this.pal.alert));
     }
+    if (this.flags.showMeasurements) layers.push(renderSheetMarks(buildFholePlacementMeasures(f, p.body.height, this.sideMode === 'left' ? 'left' : 'right'), this.pal.neutral, this.bodyScale));
     return layers;
   }
 }
@@ -337,6 +338,20 @@ export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: Pane
 
 const BOUNDS_TICK_HALF_LENGTH = 1.5;
 
+// where one side's hole stands: each eye out from the joint at its own height and across, clear of the
+// hole's end, and the stop down the joint to the inner notch
+export function buildFholePlacementMeasures(f: FholePlacementParams, bodyHeight: number, side: Side): SheetMark[] {
+  let UEye = circleOnSide(f.UEye, side), LEye = circleOnSide(f.LEye, side);
+  let notch = ptOnSide(calcStemEdgePoints(f.stem).inner, side);
+  return [
+    { kind: 'dimension', from: new Pt(0, UEye.y), to: new Pt(UEye.x, UEye.y), text: formatMm(f.UEye.x, 2) },
+    { kind: 'dimension', from: new Pt(0, LEye.y), to: new Pt(LEye.x, LEye.y), text: formatMm(f.LEye.x, 2), textAt: 0.3 },
+    { kind: 'dimension', from: new Pt(0, bodyHeight), to: notch, along: new Pt(0, 1), text: formatMm(bodyHeight - notch.y, 2) },
+    { kind: 'dimension', from: new Pt(UEye.x - UEye.r, UEye.y), to: new Pt(UEye.x + UEye.r, UEye.y), through: new Pt(0, UEye.y + UEye.r + f.URise), offset: 3 },
+    { kind: 'dimension', from: new Pt(LEye.x - LEye.r, LEye.y), to: new Pt(LEye.x + LEye.r, LEye.y), through: new Pt(0, LEye.y - LEye.r - f.LRise), offset: -3 },
+  ];
+}
+
 // one side's eyes, rises, stem and notches, grey on the side that isn't being edited
 const renderFholePlacement = (f: FholePlacementParams, lowerTip: Pt | null, side: Side, pal: PanelPalette, editing: boolean) => (g: any, ui: any): void => {
   const stem = f.stem, c = stem.center;
@@ -469,21 +484,13 @@ export const renderFholeEyePlacementGuides = (p: ViolinFamilyParams, rib: RibArc
 
 export const renderBeardBoxes = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {
   let h = p.body.height;
-  let f = p.fHoles!;
   renderRect(new Rectangle(new Pt(-h / 6, h / 3), new Pt(h / 6, 2 * h / 3)), pal.ink(2), 'none', STROKE_WEIGHT.guide)(g, ui);
   renderRect(new Rectangle(new Pt(-h / 18, 4 * h / 9), new Pt(h / 18, 5 * h / 9)), pal.ink(4), 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
   // its foot falls within 1.5 mm of the lower eye centres on the served violins
   renderRect(new Rectangle(new Pt(-h / 9, 7 * h / 18), new Pt(h / 9, 11 * h / 18)), pal.ink(3), 'none', STROKE_WEIGHT.guide, DASH.hidden)(g, ui);
 
   let waist = calcWaist(p);
-  renderDashedLine(new Pt(-waist.x, waist.y), new Pt(waist.x, waist.y), pal.neutral, DASH.guide, STROKE_WEIGHT.guide)(g, ui);
-  let long = new Arc(f.LEye.x, f.LEye.y, waist.y - f.LEye.y, TURN.quarter, angleFromCenter(f.LEye, f.UEye) + 10 * TURN.degree);
-  let edge = new Pt(waist.x + p.body.overhang + p.body.rib, waist.y);
-  let half = new Arc(edge.x, edge.y, long.r / 2, TURN.half, angleFromCenter(edge, f.UEye) + 10 * TURN.degree);
-  
-  // renderMirroredArcFancy(long, pal.ink(0))(g, ui);
-  // this one misses a lot, hard to know where the waist really is
-  // for (let arc of [half, flipArcAboutY(half)]) renderArcFromArcFancy(arc, pal.ink(1))(g, ui);
+  if (waist) renderDashedLine(new Pt(-waist.x, waist.y), new Pt(waist.x, waist.y), pal.neutral, DASH.guide, STROKE_WEIGHT.guide)(g, ui);
 };
 
 // the narrowest point of the centre bout, where the upper eye's guides are struck from

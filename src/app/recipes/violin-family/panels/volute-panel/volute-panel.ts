@@ -55,7 +55,7 @@ export const TO_FRONT = 8;
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showModuleGuides', 'showVoluteConstruction', 'showScrollMeasurements'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showBounds'];
   protected readonly pal = ThemeService.getPalette('stones');
   protected readonly styles = Object.entries(VOLUTE_STYLE_LABELS).map(([id, label]) => ({ id, label }));
   protected readonly nearestFraction = nearestFraction;
@@ -140,10 +140,11 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
     let key = this.highlightedPart?.key ?? null;
     let arc = key === null ? null : typeof key === 'number' ? s.spiral?.[s.spiral.length - 1 - key] ?? null : s[key];
     // the rest of the scroll for context, under the volute's own arcs, once it all solves
-    let layers = [renderScrollNeck(p, s, this.pal, this.flags.showModuleGuides)];
+    let layers = [renderScrollNeck(p, s, this.pal)];
+    if (this.flags.showBounds && s.B2) layers.push(renderScrollBounds(s, this.pal));
     if (!s.failures.length) layers.push(renderPath(defineSideScrollPath(p, s), this.pal.neutral, STROKE_WEIGHT.trace));
     layers.push(renderVolute(p, s, this.pal, this.flags, true, arc ? { arc, color: this.highlightedPart!.color } : null));
-    if (this.flags.showScrollMeasurements && !s.failures.length) layers.push(renderSheetMarks(buildVoluteMeasures(p, s), this.pal.neutral));
+    if (this.flags.showMeasurements && !s.failures.length) layers.push(renderSheetMarks(buildScrollSideMeasures(p, s), this.pal.neutral, this.headScale));
     layers.push(renderSolveFailures(this.shownFailures, this.pal.alert));
     return layers;
   }
@@ -439,6 +440,16 @@ export function buildVoluteMeasures(p: ViolinFamilyParams, s: ScrollSolve): Shee
   ];
 }
 
+// the side view's dimensions on a panel: the head page's, and the head's height off the nut line, up
+// the front, which the page has the faces' stacks to say
+export function buildScrollSideMeasures(p: ViolinFamilyParams, s: ScrollSolve): SheetMark[] {
+  let crown = [s.B0!, s.B1!, s.B2!].flatMap(arc => arcReach(arc, TURN.quarter)).reduce((top, pt) => pt.y > top.y ? pt : top);
+  return [
+    ...buildVoluteMeasures(p, s),
+    { kind: 'dimension', from: new Pt(0, 0), to: crown, along: new Pt(0, 1), through: new Pt(Math.max(calcNutThickness(p), calcSideScrollBounds(p, s).maxX), 0), offset: -4 },
+  ];
+}
+
 function calcSquarePolyline(left: number, right: number, bottom: number, top: number): Pt[] {
   return [new Pt(left, bottom), new Pt(right, bottom), new Pt(right, top), new Pt(left, top), new Pt(left, bottom)];
 }
@@ -498,9 +509,8 @@ export function calcVoluteConstruction(p: ViolinFamilyParams, s: ScrollSolve): P
 }
 
 // the nut on its seat and the neck's end below the scroll, for context: the neck's front up to the
-// nut and its back up to where the nape meets it. Module guides box the head once B2 has solved: the
-// nut up to the crown's top, and the neck's front back to the scroll's furthest reach
-export const renderScrollNeck = (p: ViolinFamilyParams, s: ScrollSolve, pal: PanelPalette, showGuides: boolean) => (g: any, ui: any): void => {
+// nut and its back up to where the nape meets it
+export const renderScrollNeck = (p: ViolinFamilyParams, s: ScrollSolve, pal: PanelPalette) => (g: any, ui: any): void => {
   let { upperThickness: thickness, nutHeight } = p.neck!;
   let stub = calcScrollNeckStub(p);
   let t = calcNutThickness(p);
@@ -511,20 +521,23 @@ export const renderScrollNeck = (p: ViolinFamilyParams, s: ScrollSolve, pal: Pan
   let backTop = s.B6 ? pointOnCircle(s.B6, s.B6.start) : new Pt(-thickness, 0);
   let backFoot = new Pt(-thickness - calcNeckTaper(p) * stub, -stub);
   if (backTop.y > -stub) renderSegment(backFoot, backTop, pal.neutral.faint(5), STROKE_WEIGHT.section)(g, ui);
+};
 
-  if (!showGuides || !s.B2) return;
+// the box the head stands in, once B2 has solved: the nut up to the crown's top, and the neck's front
+// back to the scroll's furthest reach. A volute fitted to the neck touches its front edge
+export const renderScrollBounds = (s: ScrollSolve, pal: PanelPalette) => (g: any, ui: any): void => {
   let { height, width } = calcScrollExtent(s);
   let corners = [new Pt(0, 0), new Pt(0, height), new Pt(-width, height), new Pt(-width, 0)];
   for (let i = 0; i < 4; i++) renderDashLine(corners[i], corners[(i + 1) % 4], pal.ink(1).faint(4), STROKE_WEIGHT.guide)(g, ui);
 };
 
-// the eye, the spiral and the back as far as the head reaches (B0 to B2). The construction toggle adds the figure the spiral's
-// centres are found on
+// the eye, the spiral and the back as far as the head reaches (B0 to B2). Drawn with its arcs, the
+// figure the spiral's centres are found on goes under them
 export const renderVolute = (
   p: ViolinFamilyParams,
   s: ScrollSolve,
   pal: PanelPalette,
-  flags: Pick<ViolinFamilyViewFlags, 'showModuleArcs' | 'showVoluteConstruction'>,
+  flags: Pick<ViolinFamilyViewFlags, 'showModuleArcs'>,
   currentModule: boolean,
   highlighted: { arc: Arc; color: string } | null,
 ) => (g: any, ui: any): void => {
@@ -533,7 +546,7 @@ export const renderVolute = (
   if (!s.spiral || !s.eye) return;
   let eye = s.eye;
   renderCircle(eye, pal.ink(2))(g, ui);
-  if (currentModule && flags.showVoluteConstruction) {
+  if (fancy) {
     for (let line of calcVoluteConstruction(p, s)) {
       let placed = line.map(pt => new Pt(eye.x + pt.x, eye.y + pt.y));
       for (let i = 1; i < placed.length; i++) renderSegment(placed[i - 1], placed[i], pal.ink(3), STROKE_WEIGHT.section)(g, ui);

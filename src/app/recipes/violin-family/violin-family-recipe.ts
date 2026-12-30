@@ -35,6 +35,7 @@ import { MaterialPropertiesPanel } from './panels/material-properties-panel/mate
 import { DevExportPanel } from './panels/dev-export-panel/dev-export-panel';
 import { CORPUS_TEMPLATES, isLocSourced, thumbnailHref } from './templates/corpus';
 import { IconDirective } from '../../icons/icon.directive';
+import { IconName } from '../../icons/icons';
 
 // The Violin Family recipe: the Ceruti model rebuilt on a split between what the user sets
 // (`d.params`, the file) and what each panel's solver derives from it (never written out). The
@@ -109,14 +110,23 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
     this.initializeDebounce(() => this.refreshBoundInputs());
   }
 
-  get renderToggleButtons(): readonly ViolinFamilyToggleKey[] {
-    return this.panelOrder.find(panel => panel.id === this.openPanel)?.toggles ?? [];
+  // the open panel's toggles in the bar's own groups and order, whatever order the panel lists them in
+  get viewToggleGroups(): ViewToggle[][] {
+    let shown = this.panelOrder.find(panel => panel.id === this.openPanel)?.toggles ?? [];
+    return VIEW_TOGGLE_GROUPS
+      .map(group => group.filter(toggle => shown.includes(toggle.key) && this.hasSomethingToShow(toggle.key)))
+      .map(group => group.map(toggle => toggle.all && shown.includes(toggle.all.key) ? toggle : { ...toggle, all: undefined }))
+      .filter(group => group.length > 0);
   }
 
-  // a plate without readings has no inside to show
-  get isGraduated(): boolean {
-    let graduation = this.d.params.graduation;
-    return !!graduation && (graduation.top.points.length > 0 || graduation.back.points.length > 0);
+  // a toggle that would draw nothing on this instrument is left off the bar
+  private hasSomethingToShow(key: ViolinFamilyToggleKey): boolean {
+    let { graduation, fluting, arching } = this.d.params;
+    if (key === 'showPlateInside') return !!graduation && (graduation.top.points.length > 0 || graduation.back.points.length > 0);
+    if (key === 'showFlutingEdge') return !!fluting;
+    // a crown has no arcs, but a cycloid is rolled out by a circle
+    if (key === 'showModuleArcs' && this.openPanel === 'crossArching') return arching?.top.cross.type === 'cycloid' || arching?.back.cross.type === 'cycloid';
+    return true;
   }
 
   private _lastLoadedParamsSnapshot = '';
@@ -231,6 +241,11 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
 
   onRenderToggle(key: ViolinFamilyToggleKey): void {
     this.viewFlags[key] = !this.viewFlags[key];
+    // every stage's arcs take in this one's, so All never stands lit over a dark button
+    if (key === 'showAllArcs' && this.viewFlags.showAllArcs) this.viewFlags.showModuleArcs = true;
+    if (key === 'showModuleArcs' && !this.viewFlags.showModuleArcs) this.viewFlags.showAllArcs = false;
+    if (key === 'showAllCircles' && this.viewFlags.showAllCircles) this.viewFlags.showModuleCircles = true;
+    if (key === 'showModuleCircles' && !this.viewFlags.showModuleCircles) this.viewFlags.showAllCircles = false;
     writeWorkingState(VIOLIN_FAMILY_VIEW_FLAGS_KEY, JSON.stringify(this.viewFlags));
     this.panelRef?.drawCanvas();
   }
@@ -293,6 +308,46 @@ export class ViolinFamily extends RecipeComponentBase<ViolinFamilyRecipe> {
     this.debounce(() => this.commit());
   }
 }
+
+// one button on the view bar. `all` is the sliver on its right, for a panel that offers it
+interface ViewToggle {
+  key: ViolinFamilyToggleKey;
+  icon: IconName;
+  label: string;
+  all?: { key: ViolinFamilyToggleKey; label: string; title: string };
+}
+
+// the bar's buttons, left to right with a divider between groups: how big it is, how it was drawn,
+// what it was placed against, and what else is there
+export const VIEW_TOGGLE_GROUPS: readonly ViewToggle[][] = [
+  [
+    { key: 'showMeasurements', icon: 'measurements', label: 'Show Measurements' },
+  ],
+  [
+    {
+      key: 'showModuleArcs', icon: 'module-arcs', label: 'Show Arcs',
+      all: { key: 'showAllArcs', label: 'Show All Arcs', title: 'Show All Arcs (every outline stage, not just this one)' },
+    },
+    {
+      key: 'showModuleCircles', icon: 'circles', label: 'Show Circles',
+      all: { key: 'showAllCircles', label: 'Show All Circles', title: 'Show All Circles (every outline stage, not just this one)' },
+    },
+  ],
+  [
+    { key: 'showBounds', icon: 'bounds', label: 'Show Bounds' },
+    { key: 'showFholePlacementGuides', icon: 'placement-guides', label: 'Show Eye Placement' },
+    { key: 'showBeardGuides', icon: 'beard-guides', label: 'Show Beard Guides' },
+  ],
+  [
+    { key: 'renderOuterPath', icon: 'plate-edge', label: 'Show Plate Edge' },
+    { key: 'showRibOutline', icon: 'rib-outline', label: 'Show Rib Line' },
+    { key: 'showBlocks', icon: 'blocks', label: 'Show Blocks' },
+    { key: 'showFlutingEdge', icon: 'fluting-edge', label: 'Show Fluting Edge' },
+    { key: 'showPlateInside', icon: 'plate-inside', label: 'Show Graduated Inside' },
+    { key: 'showFingerboard', icon: 'fingerboard', label: 'Show Fingerboard' },
+    { key: 'showGraduationPoints', icon: 'graduation-points', label: 'Show Points' },
+  ],
+];
 
 interface PanelEntry {
   id: ViolinFamilyPanelId;

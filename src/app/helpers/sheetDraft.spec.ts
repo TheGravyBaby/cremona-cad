@@ -55,12 +55,32 @@ describe('a dimension', () => {
   });
 });
 
+describe('an angle', () => {
+  it('prints the degrees it turns through, signed, at every scale', () => {
+    for (const degrees of [7, -138, 275.94, 0.5]) {
+      for (const scale of SCALE_LADDER) {
+        for (const mark of [{ kind: 'angle', at: new Pt(30, -4), base: 1, turn: degrees * Math.PI / 180, radius: 20 }, { kind: 'angle', at: new Pt(30, -4), base: 1, turn: degrees * Math.PI / 180, radius: 20, dx: 8, dy: 3 }] as SheetMark[]) {
+          expect(expandMarks([mark], scale).texts.map(t => t.text)).toEqual([`${degrees}°`]);
+        }
+      }
+    }
+  });
+
+  it('floats its figure past the arc, on the side it opens to', () => {
+    const [text] = expandMarks([{ kind: 'angle', at: new Pt(0, 0), base: 0, turn: Math.PI / 2, radius: 40 }], 2).texts;
+    expect(Math.hypot(text.x, text.y)).toBeGreaterThan(20);
+    expect(text.x).toBeCloseTo(text.y, 6);
+    expect(text.x).toBeGreaterThan(0);
+  });
+});
+
 describe('annotation on the paper', () => {
   const marks: SheetMark[] = [
     { kind: 'dimension', from: new Pt(0, 0), to: new Pt(300, 0), offset: 5 },
     { kind: 'station', y: 120, from: -50, to: 250, label: '120', sub: 'C' },
     { kind: 'callout', at: new Pt(40, 40), dx: 10, dy: 4, text: '12', sub: 'throat' },
     { kind: 'ordinates', origin: new Pt(0, 0), axis: new Pt(1, 0), normal: new Pt(0, 1), stations: [{ at: 0, height: 12 }, { at: 100, height: 8 }], values: 'base' },
+    { kind: 'angle', at: new Pt(200, 0), base: 0, turn: 2, radius: 100 },
   ];
 
   it('holds its size while the view shrinks: text heights and arrowheads are the same at every scale', () => {

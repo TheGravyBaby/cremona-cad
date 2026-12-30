@@ -161,7 +161,13 @@
   display: flex;
 }
 
-.vt-group .vt-btn {
+.vt-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--ui-control-border);
+}
+
+.vt-group .vt-btn:not(:last-child) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }

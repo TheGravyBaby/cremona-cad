@@ -1,8 +1,9 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo, renderSegment, renderSegmentHalo, renderSolveFailures, renderTranslatedLayers,
+  renderPath, renderPointHalo, renderSegment, renderSegmentHalo, renderSheetMarks, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { TooltipDirective } from '../../../../docs/tooltips';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
@@ -60,7 +61,7 @@ export type BassBarHighlight = 'faces' | 'ends' | number;
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements'];
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly faceInk = FACE_INK;
   protected readonly endInk = END_INK;
@@ -104,7 +105,7 @@ export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
     // side view's offset whatever the ribs do
     let side = a.ribs ? renderTranslatedLayers([
       renderPlateSideProfile(p, a, 'top', [], this.pal, true, { ground: true, gluingFace: false }),
-      renderBassBarSideProfile(p, a, b, this.pal, this.flags.showModuleGuides, highlight),
+      renderBassBarSideProfile(p, a, b, this.pal, this.flags.showMeasurements ? this.bodyScale : null, highlight),
     ], calcSideViewOffsetX(p) - a.ribs.zLower) : null;
 
     return [
@@ -358,13 +359,21 @@ export const renderBassBar = (b: BassBarSolve, pal: PanelPalette, highlight: Bas
   renderSegment(lowerRight, upperRight, rightFace)(g, ui);
 }
 
+// each knot's depth of wood under the inside of the top, written past the bar's underside
+function buildBarDepthMeasures(b: BassBarSolve, outerZ: number): SheetMark[] {
+  return b.knots.map(knot => {
+    let depth = knot.topZ - knot.bottom.x;
+    return { kind: 'ordinates', origin: new Pt(outerZ + knot.topZ, knot.plan.y), axis: new Pt(0, 1), normal: new Pt(-1, 0), stations: [{ at: 0, height: depth, text: formatMm(depth) }], values: 'tip' };
+  });
+}
+
 // the bar under the top plate's side profile, seen from the bass side: the face nearer the rib hides
 // the other, so only it is drawn, its edge on the inside of the top and the underside below, in the
 // plate's own flat frame as renderPlateSideProfile draws it. Each knot is measured down from the
 // inside of the top on the bar's centreline, where a point's depth is read, so its measure starts a
 // little above the face's edge wherever the top rises toward the joint
 export const renderBassBarSideProfile = (
-  p: ViolinFamilyParams, a: LongArchingSolve, b: BassBarSolve, pal: PanelPalette, showGuides: boolean, highlight: BassBarHighlight | null,
+  p: ViolinFamilyParams, a: LongArchingSolve, b: BassBarSolve, pal: PanelPalette, measureScale: number | null, highlight: BassBarHighlight | null,
 ) => (g: any, ui: any): void => {
   let { lowerLeft, upperLeft, lowerRight, upperRight } = b;
   if (!a.ribs || !lowerLeft || !upperLeft || !lowerRight || !upperRight) return;
@@ -381,12 +390,5 @@ export const renderBassBarSideProfile = (
   }
   renderPath(transformPath(f.edge, m), face, STROKE_WEIGHT.section)(g, ui);
   renderPath(transformPath(f.bottom, m), bottom, STROKE_WEIGHT.section)(g, ui);
-  if (showGuides) {
-    for (let knot of b.knots) {
-      let at = new Pt(outerZ + knot.bottom.x, knot.plan.y);
-      let top = new Pt(outerZ + knot.topZ, knot.plan.y);
-      renderGuideMeasure(top, at, bottom, 0, knot.topZ - knot.bottom.x)(g, ui);
-      renderGuideKnot(at, bottom)(g, ui);
-    }
-  }
+  if (measureScale) renderSheetMarks(buildBarDepthMeasures(b, outerZ), bottom, measureScale)(g, ui);
 }

@@ -1,15 +1,15 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  addVec, angleFromCenter, cross, dist, dot, intersectLines, lineFromTwoPoints, pointOnCircle, scaleVec, stepAlong, subVec, TURN, unitVec,
+  addVec, angleFromCenter, cross, dist, dot, intersectLines, lineFromTwoPoints, pointOnCircle, scaleVec, signedArcSweep, stepAlong, subVec, TURN, unitVec,
   vecAtAngle,
 } from '../../../../helpers/math/simpleGeometry';
 import { applyMatrix, Matrix2D, pathFromArc, pathFromLine, pathFromPolygon, transformPath, translatePath } from '../../../../helpers/math/pathMath';
 import { occludePath } from '../../../../helpers/math/pathVibes';
 import {
-  AngleMarkSize, renderAngle, renderArcHalo, renderDashedLine, renderGuideBaseline, renderGuideMeasure, renderPath, renderPolygon, renderSegment,
-  renderSegmentHalo, renderSolveFailures, renderStroke, renderTranslatedLayers,
+  renderArcHalo, renderDashedLine, renderPath, renderPolygon, renderSegment, renderSegmentHalo, renderSheetMarks, renderSolveFailures, renderStroke, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
+import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { Arc, arcFromCircle, Circle, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
@@ -44,7 +44,7 @@ export type NeckHighlightKey = 'length' | 'upperThickness' | 'lowerThickness' | 
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class NeckPanel extends PanelComponentBase<NeckHighlightKey> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleGuides'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements'];
   protected readonly pal = ThemeService.getPalette('varnish');
 
   // the length runs along the fingerboard plane from the mortise floor, so the stop grows by the
@@ -68,10 +68,18 @@ export class NeckPanel extends PanelComponentBase<NeckHighlightKey> {
     let n = this.n = solveNeck(p)!;
     this.shownFailures = n.failures;
     let pc = solvedPlateContour(p)!;
+    let measured = this.flags.showMeasurements && !!n.neckTop && !!n.tip;
     return renderNeckViews(p, n, pc, this.pal, {
-      guides: this.flags.showModuleGuides,
-      front: [renderNeckHighlight(p, n, this.highlightedPart, 'front', pc.back ? -p.body.width * PLATE_LAYOUT_GAP : null)],
-      side: [renderNeckHighlight(p, n, this.highlightedPart, 'side'), renderSolveFailures(n.failures, this.pal.alert)],
+      corners: measured,
+      front: [
+        ...(measured ? [renderSheetMarks(buildNeckWidthMeasures(p, n), this.pal.neutral, this.instrumentScale)] : []),
+        renderNeckHighlight(p, n, this.highlightedPart, 'front', pc.back ? -p.body.width * PLATE_LAYOUT_GAP : null),
+      ],
+      side: [
+        ...(measured ? [renderSheetMarks(buildNeckMeasures(p, n), this.pal.neutral, this.instrumentScale)] : []),
+        renderNeckHighlight(p, n, this.highlightedPart, 'side'),
+        renderSolveFailures(n.failures, this.pal.alert),
+      ],
     });
   }
 }
@@ -238,6 +246,33 @@ export function defineNeckInPlan(p: ViolinFamilyParams, n: NeckSolve): string {
   ]);
 }
 
+// what sets the neck, marked on its side elevation: here on the panel and on the printed neck page
+export function buildNeckMeasures(p: ViolinFamilyParams, n: NeckSolve): SheetMark[] {
+  let nk = p.neck!;
+  let backThickness = p.arching!.back.thickness;
+  let marks: SheetMark[] = [
+    { kind: 'dimension', from: n.bottomFront!, to: n.neckTop!, offset: -14 },
+    { kind: 'dimension', from: n.neckTop!, to: n.backNut!, offset: 4 },
+    { kind: 'dimension', from: n.lowerThickness![1], to: n.lowerThickness![0], offset: 4 },
+    { kind: 'angle', at: n.root!, base: TURN.quarter, turn: nk.angle * TURN.degree, radius: 0.42 * nk.length },
+    { kind: 'dimension', from: new Pt(-backThickness, n.tip!.y), to: new Pt(-backThickness, p.body.height), offset: -4 },
+  ];
+  if (n.plateEdge) marks.push({ kind: 'dimension', from: n.plateEdge, to: n.root!, offset: -6 });
+  if (n.heel) marks.push({ kind: 'callout', at: pointOnCircle(n.heel, n.heel.start + signedArcSweep(n.heel) / 2), dx: -16, dy: 9, text: `R ${formatMm(nk.heelRadius, 2)}` });
+  if (n.heelCorner) marks.push({ kind: 'angle', at: n.tip!, base: 0, turn: nk.heelAngle * TURN.degree, radius: 0.6 * dist(n.tip!, n.heelCorner) });
+  return marks;
+}
+
+// the neck's width at the nut and at the mortise's floor, over the front view
+export function buildNeckWidthMeasures(p: ViolinFamilyParams, n: NeckSolve): SheetMark[] {
+  let { topWidth, rootWidth } = p.neck!;
+  let topY = n.neckTop!.y, floorY = calcMortiseFloorY(p);
+  return [
+    { kind: 'dimension', from: new Pt(-topWidth / 2, topY), to: new Pt(topWidth / 2, topY) },
+    { kind: 'dimension', from: new Pt(-rootWidth / 2, floorY), to: new Pt(rootWidth / 2, floorY) },
+  ];
+}
+
 // the front view, the back beside it, and the side elevation, each with the neck and the scroll on
 // it. `front` and `side` are drawn over each view in its own frame, for a panel adding to the neck.
 // Ground draws the neck all neutral, for a panel where the neck is what something else stands on
@@ -246,7 +281,7 @@ export function renderNeckViews(
   n: NeckSolve,
   pc: PlateContourSolve,
   pal: PanelPalette,
-  opts: { guides?: boolean; ground?: boolean; front?: RenderLayer[]; side?: RenderLayer[] },
+  opts: { corners?: boolean; ground?: boolean; front?: RenderLayer[]; side?: RenderLayer[] },
 ): RenderLayer[] {
   let a = solveLongArching(p)!;
   let w = p.scroll ? solveScrollWidths(p) : null;
@@ -254,7 +289,7 @@ export function renderNeckViews(
   let scrollInPlan = scroll && !w!.failures.length ? scroll : null;
   let side = [
     renderBodySideProfile(p, a, pc, pal, false, { ground: true }),
-    renderNeck(p, n, pal, { guides: opts.guides, ground: opts.ground, scroll }),
+    renderNeck(p, n, pal, { corners: opts.corners, ground: opts.ground, scroll }),
     ...(opts.side ?? []),
   ];
   return [
@@ -273,17 +308,15 @@ export const renderNeck = (
   p: ViolinFamilyParams,
   n: NeckSolve,
   pal: PanelPalette,
-  opts: { guides?: boolean; ground?: boolean; scroll?: ScrollSolve } = {},
+  opts: { corners?: boolean; ground?: boolean; scroll?: ScrollSolve } = {},
 ) => (g: any, ui: any): void => {
   if (!n.root || !n.neckTop || !n.backNut || !n.backRoot || !n.bottomFront || !n.lowerThickness || !n.tip) return;
-  let nk = p.neck!;
   let onNeck = opts.scroll ? calcScrollOnNeck(p, n) : null;
   let backTop = onNeck ? applyMatrix(onNeck, pointOnCircle(opts.scroll!.B6!, opts.scroll!.B6!.start)) : n.backNut;
   let buttonInk = opts.ground ? pal.neutral : pal.ink(1);
   let footInk = opts.ground ? pal.neutral : pal.ink(0).faint(-3);
   let heelInk = opts.ground ? pal.neutral : pal.ink(3);
   let frontInk = opts.ground ? pal.neutral : pal.ink(2);
-  let [frontHeel, backHeel] = n.lowerThickness;
 
   // the button: the back plate carried on past its edge, the heel's foot on top of it
   let backThickness = p.arching!.back.thickness;
@@ -295,7 +328,7 @@ export const renderNeck = (
   if (n.plateAtMortise) renderSegment(n.plateAtMortise, n.bottomFront, footInk, STROKE_WEIGHT.section)(g, ui);
 
   if (onNeck) {
-    renderSegment(n.neckTop, applyMatrix(onNeck, new Pt(0, nk.nutHeight)), pal.neutral, STROKE_WEIGHT.section)(g, ui);
+    renderSegment(n.neckTop, applyMatrix(onNeck, new Pt(0, p.neck!.nutHeight)), pal.neutral, STROKE_WEIGHT.section)(g, ui);
     renderPath(transformPath(defineSideScrollPath(p, opts.scroll!), onNeck), pal.neutral, STROKE_WEIGHT.section)(g, ui);
   }
 
@@ -308,11 +341,11 @@ export const renderNeck = (
     renderSegment(backTop, n.backRoot, pal.neutral, STROKE_WEIGHT.section)(g, ui);
   }
 
-  // the two thicknesses, across the nut end and across the heel's corner, the back carried on to
-  // the corner the heel hides
+  // where the thicknesses are measured to: the back carried on under the nut, and to the corner the
+  // heel hides
   if (opts.ground) {
     if (!onNeck) renderSegment(n.neckTop, n.backNut, pal.neutral, STROKE_WEIGHT.section)(g, ui);
-  } else if (opts.guides) {
+  } else if (opts.corners) {
     if (onNeck) renderDashedLine(backTop, n.backNut, pal.neutral, DASH.hidden, STROKE_WEIGHT.section, 1)(g, ui);
     if (heel && n.heelCorner) {
       renderDashedLine(pointOnCircle(heel, heel.start), n.heelCorner, pal.neutral, DASH.hidden, STROKE_WEIGHT.section, 1)(g, ui);
@@ -322,26 +355,6 @@ export const renderNeck = (
   renderSegment(n.bottomFront, n.root, frontInk, STROKE_WEIGHT.section)(g, ui);
   renderSegment(n.root, n.neckTop, frontInk, STROKE_WEIGHT.section)(g, ui);
 
-  if (!opts.guides) return;
-  let rootPlaneY = h - p.body.overhang;
-  // offsets scale with the neck's own thickness, so the dimensions clear a cello neck as a violin's
-  if (n.plateEdge) renderGuideMeasure(n.plateEdge, n.root, pal.neutral, -nk.upperThickness)(g, ui);
-  renderGuideBaseline(new Pt(0, rootPlaneY), new Pt(n.bottomFront.x, rootPlaneY), pal.neutral)(g, ui);
-  renderGuideMeasure(new Pt(n.bottomFront.x, rootPlaneY), n.bottomFront, pal.neutral, 2 * nk.upperThickness)(g, ui);
-  renderGuideMeasure(n.bottomFront, n.neckTop, pal.neutral, -2 * nk.upperThickness)(g, ui);
-  renderGuideMeasure(n.neckTop, n.backNut, pal.neutral)(g, ui);
-  renderGuideMeasure(frontHeel, backHeel, pal.neutral)(g, ui);
-  if (n.heelCorner) renderHeelAngle(n.tip, n.heelCorner, nk.heelAngle, pal.neutral)(g, ui);
-};
-
-// the heel angle as the toolbox's angle tool would mark it, at the button tip from level round to
-// the foot; it reads clockwise below level, so the sweep runs from the foot up to level there
-const renderHeelAngle = (tip: Pt, corner: Pt, heelAngle: number, color: string) => (g: any, ui: any): void => {
-  let reach = dist(tip, corner);
-  let level = new Pt(tip.x + reach, tip.y);
-  let size: AngleMarkSize = { strokeWidth: 1, arrowLen: 1, arrowHalfWidth: 0.35, overshoot: 0.5, textGap: 1.5, fontSize: 2.6 };
-  if (heelAngle >= 0) renderAngle(tip, level, corner, reach * 0.6, color, size)(g, ui);
-  else renderAngle(tip, corner, level, reach * 0.6, color, size)(g, ui);
 };
 
 // the halo behind whatever the focused field measures, in the view that shows it: the widths in

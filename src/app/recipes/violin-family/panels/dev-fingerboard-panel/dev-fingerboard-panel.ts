@@ -6,6 +6,7 @@ import { intersectionFromTwoPaths } from '../../../../helpers/math/pathVibes';
 import {
   renderDashedLine, renderFilledPath, renderGuideKnot, renderPath, renderPointHalo, renderSegmentHalo, renderSolveFailures, renderText, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
+import { DRAWING_TEXT, SHEET_SCREEN_FONT } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures, SolveFailure } from '../../../../helpers/validators';
 import { readWorkingState, writeWorkingState } from '../../../../helpers/workingStorage';
 import { DEFAULT_LAYER_ID, Layer } from '../../../../draft-canvas/tools/layer';
@@ -99,7 +100,6 @@ export const DEFAULT_FACE_CUT: FaceCut = { kind: 'follow', depth: 1.5, width: 1.
 const STATE_KEY = 'violinFamilyDevFingerboard';
 const CUTS_KEY = 'violinFamilyDevFingerboardCuts';
 const SCOOP_EDGE_SAMPLES = 24;
-const SCOOP_GUIDE_LABEL_SIZE = 4;
 const MARK_HALO_RADIUS = 3;
 
 // a dot's size and its offset toward the bass on the bigger instruments, where the player looks
@@ -120,7 +120,7 @@ type DevFingerboardHighlightKey = 'scoopAt' | 'scoopBass' | 'scoopTreble' | 'mar
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class DevFingerboardPanel extends PanelComponentBase<DevFingerboardHighlightKey> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showFingerboard', 'showFretMarks', 'showScoopGuide'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showFingerboard'];
   protected readonly pal = ThemeService.getPalette('varnish');
 
   markers!: PositionMarker[];
@@ -223,13 +223,13 @@ export class DevFingerboardPanel extends PanelComponentBase<DevFingerboardHighli
       if (board) face.push(renderPath(board, this.pal.ink(0), STROKE_WEIGHT.section));
       front.push(renderPositionMarks(defineFingerboardInPlan(p, s), m, false, this.pal, halo));
       face.push(renderPositionMarks(board, m, true, this.pal, halo));
-      if (this.flags.showScoopGuide) {
-        front.push(renderScoopStation(p, s, k, false, this.pal));
-        face.push(renderScoopStation(p, s, k, true, this.pal));
-        side.push(renderScoopGuide(p, s, k, this.pal));
-      }
+      front.push(renderScoopStation(p, s, k, false, this.pal));
+      face.push(renderScoopStation(p, s, k, true, this.pal));
+      side.push(renderScoopGuide(p, s, k, this.pal));
     }
-    if (this.flags.showFretMarks) side.push(renderFretTicks(s, this.markers.map(marker => marker.semitone), this.pal));
+    if (this.flags.showMeasurements) {
+      side.push(renderFretTicks(s, this.markers.map(marker => marker.semitone), this.pal, this.instrumentScale), renderScoopDepths(p, s, k, this.pal, DRAWING_TEXT.label * this.instrumentScale));
+    }
     if (highlighted && highlighted.key !== 'marks') side.push(renderScoopHighlight(p, s, k, highlighted.key, highlighted.color));
     side.push(renderSolveFailures(this.shownFailures, this.pal.alert));
     let pc = solvedPlateContour(p)!;
@@ -456,35 +456,41 @@ function calcOffPlane(pt: Pt, root: Pt, normal: Vec2): number {
 }
 
 // the text is centred, so each label moves out by half its own width to start past the string
-const renderScoopLabel = (at: Pt, normal: Vec2, up: Vec2, lift: number, stagger: number, text: string, color: string) => (g: any, ui: any): void => {
-  let raised = stepAlong(at, normal, lift + text.length * SCOOP_GUIDE_LABEL_SIZE * 0.28);
-  renderText(stepAlong(raised, up, stagger), text, color, SCOOP_GUIDE_LABEL_SIZE)(g, ui);
+const renderScoopLabel = (at: Pt, normal: Vec2, up: Vec2, lift: number, stagger: number, text: string, color: string, size: number) => (g: any, ui: any): void => {
+  let raised = stepAlong(at, normal, lift + text.length * size * 0.22);
+  renderText(stepAlong(raised, up, stagger), text, color, size, 0, { family: SHEET_SCREEN_FONT })(g, ui);
 };
 
-// the scoop at scale under the straight top string setup draws: the bass and treble edges, knots on
-// their deepest points and the depths written above. A hair at scale, but the true shape
+// the scoop at scale under the straight top string setup draws: the bass and treble edges, and knots
+// on their deepest points. A hair at scale, but the true shape
 const renderScoopGuide = (p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+  let guide = calcScoopGuideGeometry(p, s, k);
+  if (!guide) return;
+  renderPath(pathFromPolyline(guide.bass), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
+  renderPath(pathFromPolyline(guide.treble), pal.ink(0).faint(-3), STROKE_WEIGHT.guide)(g, ui);
+  renderGuideKnot(guide.station[0], pal.ink(0))(g, ui);
+  renderGuideKnot(guide.deepestTreble, pal.ink(0).faint(-3))(g, ui);
+};
+
+// the two depths the scoop is planed to, written over its deepest station
+const renderScoopDepths = (p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, pal: PanelPalette, size: number) => (g: any, ui: any): void => {
   let guide = calcScoopGuideGeometry(p, s, k);
   if (!guide) return;
   let ss = p.stringSetup!;
   let normal = vecAtAngle(p.neck!.angle * TURN.degree);
   let up = vecAtAngle(p.neck!.angle * TURN.degree + TURN.quarter);
-  renderPath(pathFromPolyline(guide.bass), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
-  renderPath(pathFromPolyline(guide.treble), pal.ink(0).faint(-3), STROKE_WEIGHT.guide)(g, ui);
-  let [deepestBass, onStraightedge] = guide.station;
-  renderGuideKnot(deepestBass, pal.ink(0))(g, ui);
-  renderGuideKnot(guide.deepestTreble, pal.ink(0).faint(-3))(g, ui);
+  let onStraightedge = guide.station[1];
   // the labels sit clear of the string where it passes the station, staggered along the board,
   // treble toward the nut and bass toward the end
-  let gap = SCOOP_GUIDE_LABEL_SIZE * 1.5;
+  let gap = size * 1.5;
   let root = s.neck.root!;
   let lift = gap;
   if (s.nutTop && s.bridgeTop) {
     let share = dist(s.nutTop, onStraightedge) / dist(s.nutTop, s.bridgeTop);
     lift = Math.max(gap, calcOffPlane(s.nutTop, root, normal) + (calcOffPlane(s.bridgeTop, root, normal) - calcOffPlane(s.nutTop, root, normal)) * share - calcOffPlane(onStraightedge, root, normal) + gap);
   }
-  renderScoopLabel(onStraightedge, normal, up, lift, -gap, `bass ${ss.scoopBass} mm`, pal.ink(0))(g, ui);
-  renderScoopLabel(onStraightedge, normal, up, lift, gap, `treble ${ss.scoopTreble} mm`, pal.ink(0).faint(-3))(g, ui);
+  renderScoopLabel(onStraightedge, normal, up, lift, -gap, `bass ${ss.scoopBass} mm`, pal.ink(0), size)(g, ui);
+  renderScoopLabel(onStraightedge, normal, up, lift, gap, `treble ${ss.scoopTreble} mm`, pal.ink(0).faint(-3), size)(g, ui);
 };
 
 // the deepest station across the board, in the front view or on the face

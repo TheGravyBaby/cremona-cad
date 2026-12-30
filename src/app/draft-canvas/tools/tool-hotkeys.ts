@@ -21,6 +21,7 @@ export const HOTKEY_TOOL_CYCLE: Record<string, string[]> = {
   KeyB: ['freehand'],
   KeyE: ['eraser'],
   KeyO: ['offset'],
+  KeyM: ['move']
 };
 
 // Reverse of the above (tool id -> its group's letter), for tooltip hints.

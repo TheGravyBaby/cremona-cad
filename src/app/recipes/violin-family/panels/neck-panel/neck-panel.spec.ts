@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { dot, lineFromTwoPoints, pointOnCircle, shortestDistanceFromPtToLine, subVec, vecAtAngle, TURN } from '../../../../helpers/math/simpleGeometry';
+import { expandMarks, formatMm } from '../../../../helpers/sheetDraft';
 import { Pt } from '../../../../models/types';
-import { calcMortiseFloorY, NeckPanel, neckHalfWidthAt, solveNeck } from './neck-panel';
+import { buildNeckMeasures, buildNeckWidthMeasures, calcMortiseFloorY, NeckPanel, neckHalfWidthAt, solveNeck } from './neck-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { FlutingPanel } from '../fluting-panel/fluting-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
@@ -264,5 +265,18 @@ describe('the neck wood', () => {
     const cross = (a: Pt, b: Pt, c: Pt) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     expect(cross(s.backNut!, s.lowerThickness![1], s.backRoot!)).toBeCloseTo(0, 9);
     expect(under(p, s, s.backRoot!)).toBeGreaterThan(16);
+  });
+});
+
+describe('the measurements over the neck', () => {
+  it('read back what was typed', () => {
+    const p = seeded();
+    const n = solved(p);
+    const { length, upperThickness, lowerThickness, angle, heelAngle, heelRadius, topWidth, rootWidth } = p.neck!;
+    const side = expandMarks(buildNeckMeasures(p, n), 3).texts.map(t => t.text);
+    for (const text of [formatMm(length), formatMm(upperThickness), formatMm(lowerThickness), `${formatMm(angle, 2)}°`, `${formatMm(heelAngle, 2)}°`, `R ${formatMm(heelRadius, 2)}`]) {
+      expect(side).toContain(text);
+    }
+    expect(expandMarks(buildNeckWidthMeasures(p, n), 3).texts.map(t => t.text)).toEqual([formatMm(topWidth), formatMm(rootWidth)]);
   });
 });

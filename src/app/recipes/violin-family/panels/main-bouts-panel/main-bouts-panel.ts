@@ -2,7 +2,8 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections } from '../../../../helpers/math/draftMath';
 import { angleFromCenter, flipArcAboutY, lineCircleIntersection, offsetArcRadius, pointOnCircle, spanArcAboutY, TURN } from '../../../../helpers/math/simpleGeometry';
-import { renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderMirroredArc, renderMirroredArcFancy, renderRect, renderSegment, renderSolveFailures } from '../../../../helpers/renderFuncs';
+import { renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderMirroredArc, renderMirroredArcFancy, renderRect, renderSegment, renderSheetMarks, renderSolveFailures } from '../../../../helpers/renderFuncs';
+import { SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { needsAboveZero, tooFarFromZero, tooLarge, tooSmall, violNeckTooWide } from '../../../../docs/messages';
 import { Arc, Pt, Rectangle } from '../../../../models/types';
@@ -32,7 +33,7 @@ type MainBoutArcKey = 'U0' | 'U1' | 'U2' | 'L0' | 'L1' | 'L2' | 'V0';
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFamilyRatios> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showAllArcs', 'showModuleCircles', 'showAllCircles', 'showModuleGuides', 'renderOuterPath'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showAllArcs', 'showModuleCircles', 'showAllCircles', 'showBounds', 'renderOuterPath'];
   protected readonly pal = ThemeService.getPalette('classicCremona');
 
   // runs on every edit too, so the viol neck is seeded the first time it's turned on
@@ -92,7 +93,7 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
     let arc = this.highlightedPart ? { ...m, ...joins }[this.highlightedPart.key] : null;
     let layers: RenderLayer[] = [];
 
-    if (this.flags.showModuleGuides) layers.push(renderBoutBounds(p, this.pal));
+    if (this.flags.showBounds) layers.push(renderBoutBounds(p, this.pal));
     if (this.flags.showModuleCircles || this.flags.showAllCircles) layers.push(renderMainBoutCircles(m, this.pal));
     if (this.flags.showAllCircles && c) layers.push(renderCornerCircles(p, c, this.pal));
     if (c) layers.push(renderCorners(p, c, this.pal, this.flags, false, null));
@@ -100,6 +101,7 @@ export class MainBoutsPanel extends PanelComponentBase<MainBoutArcKey, ViolinFam
       renderMainBouts(p, { ...m, ...joins }, this.pal, this.flags, true, arc ? { arc, color: this.highlightedPart!.color } : null),
       renderSolveFailures(m.failures, this.pal.alert, true),
     );
+    if (this.flags.showMeasurements) layers.push(renderSheetMarks(buildMainBoutMeasures(p, m), this.pal.neutral, this.bodyScale));
     return layers;
   }
 }
@@ -287,6 +289,16 @@ function calcNeckSeat(V0: Arc, r: number, y: number, corner: Pt): Pt | null {
   let root = Math.sqrt(span);
   let x = Math.abs(V0.x - root - corner.x) <= Math.abs(V0.x + root - corner.x) ? V0.x - root : V0.x + root;
   return new Pt(x, y);
+}
+
+// the body's length down its left, and each bout's width across it at its widest
+export function buildMainBoutMeasures(p: ViolinFamilyParams, m: MainBoutsSolve): SheetMark[] {
+  let { height, width } = p.body;
+  let UBW = p.bouts!.UBW;
+  let marks: SheetMark[] = [{ kind: 'dimension', from: new Pt(0, 0), to: new Pt(0, height), through: new Pt(-width / 2, 0), offset: 5 }];
+  if (m.L1) marks.push({ kind: 'dimension', from: new Pt(-width / 2, m.L1.y), to: new Pt(width / 2, m.L1.y) });
+  if (m.U1) marks.push({ kind: 'dimension', from: new Pt(-UBW / 2, m.U1.y), to: new Pt(UBW / 2, m.U1.y) });
+  return marks;
 }
 
 // the body's box with the rib line's inside it, and a square on each bout's width

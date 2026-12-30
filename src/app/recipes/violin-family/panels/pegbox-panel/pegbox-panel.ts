@@ -22,7 +22,7 @@ import {
 } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
 import { ScrollSolve } from '../../violin-family-solves';
-import { buildVoluteMeasures, isLongArc, renderScrollNeck, renderVolute, calcScrollExtent, solveVolute } from '../volute-panel/volute-panel';
+import { buildScrollSideMeasures, isLongArc, renderScrollBounds, renderScrollNeck, renderVolute, calcScrollExtent, solveVolute } from '../volute-panel/volute-panel';
 import { calcNeckTaper } from '../neck-panel/neck-panel';
 import { needsAboveZero, needsValue, needsZeroOrMore, outOfRange, tooFarFromZero, tooLarge, tooSmall } from '../../../../docs/messages';
 
@@ -46,7 +46,7 @@ export type ScrollLine = 'B3' | 'B5' | 'F0' | 'F2';
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class PegboxPanel extends PanelComponentBase<PegboxHighlightKey> {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showModuleGuides', 'showScrollMeasurements'];
+  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showBounds'];
   protected readonly pal = ThemeService.getPalette('stones');
   protected readonly nearestFraction = nearestFraction;
 
@@ -72,13 +72,14 @@ export class PegboxPanel extends PanelComponentBase<PegboxHighlightKey> {
     // the volute as plain profile, so only what this panel edits is in colour. The profile needs
     // the whole scroll solved, so a miss falls back to the volute's own render
     let layers = [
-      renderScrollNeck(p, s, this.pal, this.flags.showModuleGuides),
+      renderScrollNeck(p, s, this.pal),
       s.failures.length
         ? renderVolute(p, s, this.pal, this.flags, false, null)
         : renderPath(defineSideScrollPath(p, s), this.pal.neutral, STROKE_WEIGHT.trace),
       renderPegbox(p, s, this.pal, this.flags, true, arc ? { arc, color } : null, line ? { line, color } : null),
     ];
-    if (this.flags.showScrollMeasurements && !s.failures.length) layers.push(renderSheetMarks(buildVoluteMeasures(p, s), this.pal.neutral));
+    if (this.flags.showBounds && s.B2) layers.push(renderScrollBounds(s, this.pal));
+    if (this.flags.showMeasurements && !s.failures.length) layers.push(renderSheetMarks(buildScrollSideMeasures(p, s), this.pal.neutral, this.headScale));
     layers.push(renderSolveFailures(s.failures, this.pal.alert));
     return layers;
   }
