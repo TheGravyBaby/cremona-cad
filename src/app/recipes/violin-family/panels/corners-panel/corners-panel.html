@@ -13,10 +13,12 @@
                 [style.borderColor]="pal.ink(4).faint(5)" title="Arrow keys move the corner from either box">
                 <input type="number" class="basic-input" step="1" data-xy="x" aria-label="Upper corner X"
                     [(ngModel)]="k.UCr.x" (input)="recordEditAndRedraw()"
-                    (focus)="highlightPart('UCr', pal.ink(4).faint(5))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('UCr', pal.ink(4).faint(5))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.UCr.x')" />
                 <input type="number" class="basic-input" step="1" data-xy="y" aria-label="Upper corner Y"
                     [(ngModel)]="k.UCr.y" (input)="recordEditAndRedraw()"
-                    (focus)="highlightPart('UCr', pal.ink(4).faint(5))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('UCr', pal.ink(4).faint(5))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.UCr.y')" />
             </div>
         </div>
         <div class="field-cell">
@@ -34,7 +36,8 @@
                 <span class="field-title">U3 Corner Radius</span>
                 <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.U3R" (input)="recordEditAndRedraw()"
                     [style.borderColor]="pal.ink(4)"
-                    (focus)="highlightPart('U3', pal.ink(4))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('U3', pal.ink(4))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.U3R')" />
             </label>
             <label class="field-cell">
                 <div class="toggle">
@@ -54,12 +57,14 @@
                     <span class="field-title">U31 Radius</span>
                     <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.U31R" (input)="recordEditAndRedraw()"
                         [style.borderColor]="pal.ink(4)"
-                        (focus)="highlightPart('U31', pal.ink(4))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('U31', pal.ink(4))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.U31R')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">U31 Sweep <span class="unit-label">°</span></span>
                     <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="k.U31Sweep" (input)="recordEditAndRedraw()"
-                        (focus)="highlightPart('U31', pal.ink(4))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('U31', pal.ink(4))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.U31Sweep')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">U31 to LBW</span>
@@ -75,7 +80,8 @@
                 <span class="field-title">C2 Corner Radius</span>
                 <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.C2R" (input)="recordEditAndRedraw()"
                     [style.borderColor]="pal.ink(4)"
-                    (focus)="highlightPart('C2', pal.ink(4))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('C2', pal.ink(4))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.C2R')" />
             </label>
             <label class="field-cell">
                 <div class="toggle">
@@ -94,12 +100,14 @@
                     <span class="field-title">C21 Radius</span>
                     <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.C21R" (input)="recordEditAndRedraw()"
                         [style.borderColor]="pal.ink(4)"
-                        (focus)="highlightPart('C21', pal.ink(4))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('C21', pal.ink(4))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.C21R')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">C21 Sweep <span class="unit-label">°</span></span>
                     <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="k.C21Sweep" (input)="recordEditAndRedraw()"
-                        (focus)="highlightPart('C21', pal.ink(4))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('C21', pal.ink(4))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.C21Sweep')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">C21 to LBW</span>
@@ -128,7 +136,8 @@
             @if (bouts.useKellyC0) {
             <div class="basic-display" aria-label="Fitted center bout width">{{ c.CBW?.toFixed(1) ?? '–' }}</div>
             } @else {
-            <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.CBW" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.CBW" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('bouts.CBW')" />
             }
         </label>
         <button type="button" class="ghost-button" (click)="showFieldHelp('centerBoutWidth')" title="More information"
@@ -145,7 +154,8 @@
                 <span class="field-title">C0 Radius</span>
                 <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="bouts.C0R" (input)="recordEditAndRedraw()"
                     [style.borderColor]="pal.ink(3)"
-                    (focus)="highlightPart('C0', pal.ink(3))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('C0', pal.ink(3))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('bouts.C0R')" />
             </label>
             <label class="field-cell">
                 <span class="field-title">C0 Y</span>
@@ -154,7 +164,8 @@
                 } @else {
                 <input type="number" class="basic-input" step="1" [(ngModel)]="bouts.C0Y" (input)="recordEditAndRedraw()"
                     [style.borderColor]="pal.ink(3)"
-                    (focus)="highlightPart('C0', pal.ink(3))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('C0', pal.ink(3))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('bouts.C0Y')" />
                 }
             </label>
             <label class="field-cell">
@@ -184,10 +195,12 @@
                 [style.borderColor]="pal.ink(2).faint(5)" title="Arrow keys move the corner from either box">
                 <input type="number" class="basic-input" step="1" data-xy="x" aria-label="Lower corner X"
                     [(ngModel)]="k.LCr.x" (input)="recordEditAndRedraw()"
-                    (focus)="highlightPart('LCr', pal.ink(2).faint(5))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('LCr', pal.ink(2).faint(5))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.LCr.x')" />
                 <input type="number" class="basic-input" step="1" data-xy="y" aria-label="Lower corner Y"
                     [(ngModel)]="k.LCr.y" (input)="recordEditAndRedraw()"
-                    (focus)="highlightPart('LCr', pal.ink(2).faint(5))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('LCr', pal.ink(2).faint(5))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.LCr.y')" />
             </div>
         </div>
         <div class="field-cell">
@@ -204,7 +217,8 @@
                 <span class="field-title">C1 Corner Radius</span>
                 <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.C1R" (input)="recordEditAndRedraw()"
                     [style.borderColor]="pal.ink(2)"
-                    (focus)="highlightPart('C1', pal.ink(2))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('C1', pal.ink(2))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.C1R')" />
             </label>
             <label class="field-cell">
                 <div class="toggle">
@@ -223,12 +237,14 @@
                     <span class="field-title">C11 Radius</span>
                     <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.C11R" (input)="recordEditAndRedraw()"
                         [style.borderColor]="pal.ink(2)"
-                        (focus)="highlightPart('C11', pal.ink(2))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('C11', pal.ink(2))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.C11R')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">C11 Sweep <span class="unit-label">°</span></span>
                     <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="k.C11Sweep" (input)="recordEditAndRedraw()"
-                        (focus)="highlightPart('C11', pal.ink(2))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('C11', pal.ink(2))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.C11Sweep')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">C11 to LBW</span>
@@ -245,7 +261,8 @@
                 <span class="field-title">L3 Corner Radius</span>
                 <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.L3R" (input)="recordEditAndRedraw()"
                     [style.borderColor]="pal.ink(2)"
-                    (focus)="highlightPart('L3', pal.ink(2))" (blur)="clearHighlight()" />
+                    (focus)="highlightPart('L3', pal.ink(2))" (blur)="clearHighlight()"
+                    [attr.aria-invalid]="isFailed('corners.L3R')" />
             </label>
             <label class="field-cell">
                 <div class="toggle">
@@ -265,12 +282,14 @@
                     <span class="field-title">L31 Radius</span>
                     <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="k.L31R" (input)="recordEditAndRedraw()"
                         [style.borderColor]="pal.ink(2)"
-                        (focus)="highlightPart('L31', pal.ink(2))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('L31', pal.ink(2))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.L31R')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">L31 Sweep <span class="unit-label">°</span></span>
                     <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="k.L31Sweep" (input)="recordEditAndRedraw()"
-                        (focus)="highlightPart('L31', pal.ink(2))" (blur)="clearHighlight()" />
+                        (focus)="highlightPart('L31', pal.ink(2))" (blur)="clearHighlight()"
+                        [attr.aria-invalid]="isFailed('corners.L31Sweep')" />
                 </label>
                 <label class="field-cell">
                     <span class="field-title">L31 to LBW</span>

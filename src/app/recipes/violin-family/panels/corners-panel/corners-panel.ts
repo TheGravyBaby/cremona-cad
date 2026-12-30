@@ -1,29 +1,32 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { circleCircleIntersections, interceptCirclesAndPoint, interceptCirclesAndPointCompoundBySweep } from '../../../../helpers/math/draftMath';
-import { angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersection, lineFromPointAndSlope, offsetArcRadius, pointOnCircle, signedArcSweep, TURN } from '../../../../helpers/math/simpleGeometry';
+import { angleFromCenter, dist, flipArcAboutY, flipPointAboutY, lineCircleIntersection, lineFromPointAndSlope, normalizeRadians, offsetArcRadius, pointOnCircle, signedArcSweep, signedRadianDelta, TURN } from '../../../../helpers/math/simpleGeometry';
 import { renderArcHalo, renderCircle, renderCrosshair, renderDashedLine, renderMirroredArc, renderMirroredArcFancy, renderPointHalo, renderSolveFailures } from '../../../../helpers/renderFuncs';
-import { buildBlankMiss, buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
-import { drawFirst, tooSmall } from '../../../../docs/messages';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
+import { centerCornersOverlap, cornerInLine, cornerRadiiMatch, drawFirst, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 import { Arc, arcFromCircle, arcFromCircleAndPoints, Circle, Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, ViolinFamilyViewFlags } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
-import { CornerFailure, CornerKey, CornersSolve, MainBoutsSolve } from '../../violin-family-solves';
+import { CornersSolve, MainBoutsSolve } from '../../violin-family-solves';
 import { SEED_RATIOS, ViolinFamilyRatios } from '../../violin-family-seed';
 import { updateSolved } from '../../violin-family-solved';
 import { renderBoutBounds, renderMainBoutCircles, renderMainBouts, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { IconDirective } from '../../../../icons/icon.directive';
 
-// The corners and the C bout. Each bout's join arc (U2, L2, the main bouts' own) is ended by a
-// corner arc (U3, L3) that runs onto the typed corner tip, or through a compound pair (U3 then U31)
-// where one arc can't make the turn, or in one sweep (U4, L4) for a viol. C0, the C's own arc, is
-// placed by its width and height or fitted to touch both join arcs (Kelly's four circles), and the
-// corner arcs C2 and C1 turn it onto the same tips, each plain or compound. C0's numbers live with
-// the bouts. Panel and renders, then solve and ratios.
-type CornerHighlightKey = CornerKey | 'UCr' | 'LCr';
+// The corners and the C bout, the right-hand half, mirrored across the centreline:
+//   U3, L3    the corner arcs, off the main bouts' join arcs (U2, L2) and onto the corner's tip
+//   U31, L31  a compound corner's second arc, which finishes the turn
+//   U4, L4    a viol corner, one arc from the bout to the tip in place of the rest
+//   C0        the C's own arc, placed by hand or fitted to touch U2 and L2
+//   C2, C1    the corner arcs off C0, onto the same two tips
+//   C21, C11  their second arcs, when compound
+
+type CornerArcKey = 'U2' | 'U3' | 'U31' | 'U4' | 'L2' | 'L3' | 'L31' | 'L4' | 'C0' | 'C1' | 'C11' | 'C2' | 'C21';
+type CornerHighlightKey = CornerArcKey | 'UCr' | 'LCr';
 
 @Component({
   selector: 'app-vf-corners-panel',
@@ -35,9 +38,7 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showAllArcs', 'showModuleCircles', 'showAllCircles', 'showModuleGuides', 'renderOuterPath'];
   protected readonly pal = ThemeService.getPalette('classicCremona');
 
-  // the first draft of the corners: the tips on their guide circles and every radius off the seed
-  // ratios, the compound ones included, so a toggle only reveals fields that already have values.
-  // The shell runs this as the panel opens and on every edit, so undo back past a seed seeds again
+  // the compound and viol fields are seeded too, so a toggle reveals fields that already have values
   static seed(p: ViolinFamilyParams): void {
     if (p.corners) return;
     let tips = calcDefaultCornerTips(p);
@@ -69,7 +70,7 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
     };
   }
 
-  // what the last draw solved; the template and reportSolveFailures() read these rather than solving again
+  // what the last draw solved
   m!: MainBoutsSolve;
   c!: CornersSolve;
 
@@ -101,6 +102,7 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
     let p = this.params;
     let m = this.m = solveMainBouts(p)!;
     let c = this.c = solveCorners(p)!;
+    this.shownFailures = c.failures;
     this.ratios = calcCornersRatios(p);
     let layers: RenderLayer[] = [];
 
@@ -121,6 +123,390 @@ export class CornersPanel extends PanelComponentBase<CornerHighlightKey, ViolinF
     );
     return layers;
   }
+}
+
+export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
+  if (!p.corners || !p.bouts) return null;
+  let m = solveMainBouts(p)!;
+  let s: CornersSolve = {
+    U1: m.U1, U2: null, U3: null, U31: null, U4: null,
+    L1: m.L1, L2: null, L3: null, L31: null, L4: null,
+    C0: null, C2: null, C21: null, C1: null, C11: null, CBW: null,
+    failures: [],
+  };
+  let { useViolCornerUC, useViolCornerLC } = p.corners;
+
+  // a viol corner still has the one it replaces solved beneath it, but its boxes are switched off, so
+  // it can't be failed by them
+  try { solveUpperCorner(p, m, s); } catch (e) { if (!useViolCornerUC) s.failures.push(readFailure(e, 'Upper corner')); }
+  if (useViolCornerUC) try { solveUpperViolCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Upper corner')); }
+  try { solveLowerCorner(p, m, s); } catch (e) { if (!useViolCornerLC) s.failures.push(readFailure(e, 'Lower corner')); }
+  if (useViolCornerLC) try { solveLowerViolCorner(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Lower corner')); }
+
+  // C2 and C1 stand on C0's circle, and C0 then runs from one to the other
+  let C0: Circle | null = null;
+  try { C0 = solveCenterCircle(p, m, s); } catch (e) { s.failures.push(readFailure(e, 'Center bout')); }
+  if (!C0) return s;
+  try { solveUpperCenterCorner(p, C0, s); } catch (e) { s.failures.push(readFailure(e, 'Upper corner')); }
+  try { solveLowerCenterCorner(p, C0, s); } catch (e) { s.failures.push(readFailure(e, 'Lower corner')); }
+  if (!s.C2 || !s.C1) return s;
+  try { s.C0 = solveCenterArc(p, C0, s.C2, s.C1); } catch (e) { s.failures.push(readFailure(e, 'Center bout')); }
+  return s;
+}
+
+function solveUpperCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
+  let { UCr, U3R, U31DoubleArc, U31R, U31Sweep } = p.corners!;
+  let { U1, U2 } = m;
+  if (!U1 || !U2) throw new DraftError(drawFirst('Upper corner', 'upper bout'), 'bouts');
+  needFields('Upper corner', 'corners.UCr', { x: UCr.x, y: UCr.y });
+  needFields('Upper corner', 'corners', { U3R });
+  if (!(U3R > 0)) throw new DraftError(needsAboveZero('Upper corner', 'U3 corner radius'), 'corners.U3R');
+  // from a tip inside U2's circle, the corner would turn in with the bout rather than out from it
+  if (dist(U2, UCr) < U2.r) {
+    let h = UCr.y - U2.y;
+    throw new DraftError(tooSmall('Upper corner', 'corner X', U2.x + Math.sqrt(U2.r * U2.r - h * h)), 'corners.UCr.x', [U2], [], [UCr]);
+  }
+
+  if (!U31DoubleArc) {
+    // of the two circles, the first leaves U2 before it reaches the tip
+    let U3 = interceptCirclesAndPoint(U2, UCr, U3R)[0];
+    if (!U3) throw buildRadiusMiss('Upper corner', 'U3', U2, UCr, U3R);
+    let U3start = circleCircleIntersections(U2, U3)[0];
+
+    s.U2 = arcFromCircle(U2, U2.start, angleFromCenter(U2, U3start));
+    s.U3 = arcFromCircleAndPoints(U3, U3start, UCr);
+  }
+  else {
+    needFields('Upper corner', 'corners', { U31R, U31Sweep });
+    if (!(U31R > 0)) throw new DraftError(needsAboveZero('Upper corner', 'U31 radius'), 'corners.U31R');
+    if (!(U31Sweep > 0 && U31Sweep < 180)) throw new DraftError(outOfRange('Upper corner', 'U31 sweep', 0, 180, '°'), 'corners.U31Sweep');
+    if (Math.abs(U31R - U3R) < 1e-9) throw new DraftError(cornerRadiiMatch('Upper corner', 'U31', 'U3'), 'corners.U31R');
+
+    // both corner arcs turn back against the bout; U31 turns through the typed sweep onto the tip
+    let pair = interceptCirclesAndPointCompoundBySweep(U2, UCr, U3R, U31R, U31Sweep * TURN.degree)[0];
+    if (!pair) throw buildCompoundMiss('Upper corner', 'U3', 'U31', U2, UCr, U3R, U31R, U31Sweep);
+    let U3start = circleCircleIntersections(pair.C1, U2)[0];
+    let U31start = circleCircleIntersections(pair.C1, pair.C2)[0];
+    let U3 = arcFromCircleAndPoints(pair.C1, U3start, U31start);
+    // U31 has made more than the whole turn, and U3 runs backwards to meet it
+    if (signedArcSweep(U3) < 0) throw buildSweepMiss('Upper corner', 'U31', U2, UCr, U31R, U31Sweep);
+
+    s.U2 = arcFromCircle(U2, U2.start, angleFromCenter(U2, U3start));
+    s.U3 = U3;
+    s.U31 = arcFromCircleAndPoints(pair.C2, U31start, UCr);
+  }
+
+  // U2 runs down from the widest point, so the corner has to leave it below there
+  if (signedArcSweep(s.U2) > 0) {
+    s.U2 = s.U3 = s.U31 = null;
+    throw new DraftError(tooLarge('Upper corner', 'corner Y'), 'corners.UCr.y', [U2], [], [UCr]);
+  }
+}
+
+// one arc from the bout to the tip, in place of U2, U3 and U31
+function solveUpperViolCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
+  let { UCr } = p.corners!;
+  let { U1, U2 } = m;
+  if (!U1 || !U2) throw new DraftError(drawFirst('Upper corner', 'upper bout'), 'bouts');
+  needFields('Upper corner', 'corners.UCr', { x: UCr.x, y: UCr.y });
+
+  // one arc leaving U1's end the way U1 was heading, through the tip: its centre is on U1's
+  // own radius there, beyond the bout where the tip lies outside that heading
+  let U1EndPt = pointOnCircle(U1, U1.end);
+  let a = UCr.y - U1EndPt.y;
+  let b = U1EndPt.x - UCr.x;
+  // a tip behind that heading would take more than half a turn to reach
+  if (a * Math.cos(U1.end) + b * Math.sin(U1.end) >= 0)
+    throw new DraftError(tooLarge('Upper corner', 'corner Y', U1EndPt.y - b * Math.tan(U1.end)), 'corners.UCr.y', [U1], [], [UCr]);
+  let across = b * Math.cos(U1.end) - a * Math.sin(U1.end);
+  if (Math.abs(across) < 1e-6) throw new DraftError(cornerInLine('Upper corner'), 'corners.UCr.x', [U1], [], [UCr]);
+  let U4r = (a * a + b * b) / (2 * across);
+
+  let U4 = new Circle(U1EndPt.x - U4r * Math.cos(U1.end), U1EndPt.y - U4r * Math.sin(U1.end), Math.abs(U4r));
+  s.U4 = arcFromCircleAndPoints(U4, U1EndPt, UCr);
+  // the mould's windows need U2, which runs level with the tip when the corner beneath didn't solve
+  s.U2 ??= arcFromCircle(U2, U2.start, angleFromCenter(U2, UCr));
+}
+
+function solveLowerCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
+  let { LCr, L3R, L31DoubleArc, L31R, L31Sweep } = p.corners!;
+  let { L1, L2 } = m;
+  if (!L1 || !L2) throw new DraftError(drawFirst('Lower corner', 'lower bout'), 'bouts');
+  needFields('Lower corner', 'corners.LCr', { x: LCr.x, y: LCr.y });
+  needFields('Lower corner', 'corners', { L3R });
+  if (!(L3R > 0)) throw new DraftError(needsAboveZero('Lower corner', 'L3 corner radius'), 'corners.L3R');
+  // from a tip inside L2's circle, the corner would turn in with the bout rather than out from it
+  if (dist(L2, LCr) < L2.r) {
+    let h = LCr.y - L2.y;
+    throw new DraftError(tooSmall('Lower corner', 'corner X', L2.x + Math.sqrt(L2.r * L2.r - h * h)), 'corners.LCr.x', [L2], [], [LCr]);
+  }
+
+  if (!L31DoubleArc) {
+    // of the two circles, the second leaves L2 before it reaches the tip
+    let L3 = interceptCirclesAndPoint(L2, LCr, L3R)[1];
+    if (!L3) throw buildRadiusMiss('Lower corner', 'L3', L2, LCr, L3R);
+    let L3start = circleCircleIntersections(L2, L3)[0];
+
+    s.L2 = arcFromCircle(L2, L2.start, angleFromCenter(L2, L3start));
+    s.L3 = arcFromCircleAndPoints(L3, L3start, LCr);
+  }
+  else {
+    needFields('Lower corner', 'corners', { L31R, L31Sweep });
+    if (!(L31R > 0)) throw new DraftError(needsAboveZero('Lower corner', 'L31 radius'), 'corners.L31R');
+    if (!(L31Sweep > 0 && L31Sweep < 180)) throw new DraftError(outOfRange('Lower corner', 'L31 sweep', 0, 180, '°'), 'corners.L31Sweep');
+    if (Math.abs(L31R - L3R) < 1e-9) throw new DraftError(cornerRadiiMatch('Lower corner', 'L31', 'L3'), 'corners.L31R');
+
+    // both corner arcs turn back against the bout; L31 turns through the typed sweep onto the tip
+    let pair = interceptCirclesAndPointCompoundBySweep(L2, LCr, L3R, L31R, -L31Sweep * TURN.degree)[1];
+    if (!pair) throw buildCompoundMiss('Lower corner', 'L3', 'L31', L2, LCr, L3R, L31R, L31Sweep);
+    let L3start = circleCircleIntersections(pair.C1, L2)[0];
+    let L31start = circleCircleIntersections(pair.C1, pair.C2)[0];
+    let L3 = arcFromCircleAndPoints(pair.C1, L3start, L31start);
+    // L31 has made more than the whole turn, and L3 runs backwards to meet it
+    if (signedArcSweep(L3) > 0) throw buildSweepMiss('Lower corner', 'L31', L2, LCr, L31R, L31Sweep);
+
+    s.L2 = arcFromCircle(L2, L2.start, angleFromCenter(L2, L3start));
+    s.L3 = L3;
+    s.L31 = arcFromCircleAndPoints(pair.C2, L31start, LCr);
+  }
+
+  // L2 runs up from the widest point, so the corner has to leave it above there
+  if (signedArcSweep(s.L2) < 0) {
+    s.L2 = s.L3 = s.L31 = null;
+    throw new DraftError(tooSmall('Lower corner', 'corner Y'), 'corners.LCr.y', [L2], [], [LCr]);
+  }
+}
+
+// one arc from the bout to the tip, in place of L2, L3 and L31
+function solveLowerViolCorner(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): void {
+  let { LCr } = p.corners!;
+  let { L1, L2 } = m;
+  if (!L1 || !L2) throw new DraftError(drawFirst('Lower corner', 'lower bout'), 'bouts');
+  needFields('Lower corner', 'corners.LCr', { x: LCr.x, y: LCr.y });
+
+  // one arc leaving L1's end the way L1 was heading, through the tip: its centre is on L1's
+  // own radius there, beyond the bout where the tip lies outside that heading
+  let L1EndPt = pointOnCircle(L1, L1.end);
+  let a = LCr.y - L1EndPt.y;
+  let b = L1EndPt.x - LCr.x;
+  // a tip behind that heading would take more than half a turn to reach
+  if (a * Math.cos(L1.end) + b * Math.sin(L1.end) <= 0)
+    throw new DraftError(tooSmall('Lower corner', 'corner Y', L1EndPt.y - b * Math.tan(L1.end)), 'corners.LCr.y', [L1], [], [LCr]);
+  let across = b * Math.cos(L1.end) - a * Math.sin(L1.end);
+  if (Math.abs(across) < 1e-6) throw new DraftError(cornerInLine('Lower corner'), 'corners.LCr.x', [L1], [], [LCr]);
+  let L4r = (a * a + b * b) / (2 * across);
+
+  let L4 = new Circle(L1EndPt.x - L4r * Math.cos(L1.end), L1EndPt.y - L4r * Math.sin(L1.end), Math.abs(L4r));
+  s.L4 = arcFromCircleAndPoints(L4, L1EndPt, LCr);
+  // the mould's windows need L2, which runs level with the tip when the corner beneath didn't solve
+  s.L2 ??= arcFromCircle(L2, L2.start, angleFromCenter(L2, LCr));
+}
+
+// C0's whole circle, which C2 and C1 then stand on
+function solveCenterCircle(p: ViolinFamilyParams, m: MainBoutsSolve, s: CornersSolve): Circle {
+  let { overhang, rib } = p.body;
+  let { useKellyC0, CBW, C0R, C0Y } = p.bouts!;
+  let inset = overhang + rib;
+  needFields('Center bout', 'bouts', { C0R });
+  if (!(C0R > 0)) throw new DraftError(needsAboveZero('Center bout', 'C0 radius'), 'bouts.C0R');
+
+  if (!useKellyC0) {
+    needFields('Center bout', 'bouts', { CBW, C0Y });
+    if (CBW <= 2 * inset) throw new DraftError(tooSmall('Center bout', 'total width', 2 * inset), 'bouts.CBW');
+    s.CBW = CBW;
+    return new Circle(CBW / 2 - inset + C0R, C0Y, C0R);
+  }
+
+  let { U2, L2 } = m;
+  if (!U2 || !L2) throw new DraftError(drawFirst('Center bout', 'upper and lower bouts'), 'bouts');
+
+  let UtoL = dist(U2, L2);  // these joining circles are the ones that must intercept with C0, modified kelly theory
+  let UtoC = U2.r + C0R;
+  let LtoC = L2.r + C0R;
+  // the smallest C0 that spans the gap between the two bouts' circles
+  let fitMin = (UtoL - U2.r - L2.r) / 2;
+  if (C0R < fitMin) throw new DraftError(tooSmall('Center bout', 'C0 radius', fitMin), 'bouts.C0R', [U2, L2]);
+
+  let theta = Math.acos((UtoL * UtoL + UtoC * UtoC - LtoC * LtoC) / (2 * UtoL * UtoC));  // angle off U2 to C0, but with the Y axis as the line from U2 to L2
+
+  // now we need to begin converting this to the proper coordinate space
+  // first, the above theta needs to be referenced added to 3/2 pi, as it is pointing down
+  theta = theta + 3 * TURN.quarter; // angle from U2 to C0, with the line from U2 to L2 as reference
+
+  // now we need to convert the angle to the standard xy plane
+  let angleFromU2toL2 = Math.atan2(L2.y - U2.y, L2.x - U2.x);
+  let diffFromYAxis = TURN.quarter + angleFromU2toL2; // angle from the line U2 to L2, to the Y axis
+  theta = theta + diffFromYAxis; // angle from U2 to C0, with the standard xy plane as reference
+
+  // cos(finalAngle) = o / r = (C0.x - U2.x) / (C0.r + U2.r)
+  // sin(finalAngle) = a / r = (U2.y - C0.y) / (C0.r + U2.r)
+  let C0 = new Circle(U2.x + Math.cos(theta) * UtoC, U2.y + Math.sin(theta) * UtoC, C0R);
+  // a C0 that small nestles in between the bouts, past the centreline
+  if (C0.x - C0.r <= 0) throw new DraftError(tooSmall('Center bout', 'C0 radius'), 'bouts.C0R', [U2, L2]);
+
+  // makes sense to recalculate center bout width here
+  s.CBW = (C0.x - C0.r + inset) * 2;
+  return C0;
+}
+
+function solveUpperCenterCorner(p: ViolinFamilyParams, C0: Circle, s: CornersSolve): void {
+  let { UCr, C2R, C21DoubleArc, C21R, C21Sweep } = p.corners!;
+  needFields('Upper corner', 'corners.UCr', { x: UCr.x, y: UCr.y });
+  needFields('Upper corner', 'corners', { C2R });
+  if (!(C2R > 0)) throw new DraftError(needsAboveZero('Upper corner', 'C2 corner radius'), 'corners.C2R');
+
+  if (!C21DoubleArc) {
+    // going up the C, the first of the two circles leaves C0 before it reaches the tip
+    let C2 = interceptCirclesAndPoint(C0, UCr, C2R)[0];
+    if (!C2) throw buildRadiusMiss('Upper corner', 'C2', C0, UCr, C2R);
+    let C2start = circleCircleIntersections(C0, C2)[0];
+
+    s.C2 = arcFromCircleAndPoints(C2, C2start, UCr);
+    return;
+  }
+
+  needFields('Upper corner', 'corners', { C21R, C21Sweep });
+  if (!(C21R > 0)) throw new DraftError(needsAboveZero('Upper corner', 'C21 radius'), 'corners.C21R');
+  if (!(C21Sweep > 0 && C21Sweep < 180)) throw new DraftError(outOfRange('Upper corner', 'C21 sweep', 0, 180, '°'), 'corners.C21Sweep');
+  if (Math.abs(C21R - C2R) < 1e-9) throw new DraftError(cornerRadiiMatch('Upper corner', 'C21', 'C2'), 'corners.C21R');
+
+  // drawn from C0 out to its tip, the upper corner turns clockwise, on round the C. With the tip
+  // outside C0 the corner inverts (a Prescott corner), and turns counterclockwise
+  let turn = dist(C0, UCr) < C0.r ? -1 : 1;
+  let pair = interceptCirclesAndPointCompoundBySweep(C0, UCr, C2R, C21R, turn * C21Sweep * TURN.degree)[0];
+  if (!pair) throw buildCompoundMiss('Upper corner', 'C2', 'C21', C0, UCr, C2R, C21R, C21Sweep);
+  let C2start = circleCircleIntersections(pair.C1, C0)[0];
+  let C21start = circleCircleIntersections(pair.C1, pair.C2)[0];
+  let C2 = arcFromCircleAndPoints(pair.C1, C2start, C21start);
+  if (signedArcSweep(C2) * turn < 0) throw buildSweepMiss('Upper corner', 'C21', C0, UCr, C21R, C21Sweep);
+
+  s.C2 = C2;
+  s.C21 = arcFromCircleAndPoints(pair.C2, C21start, UCr);
+}
+
+function solveLowerCenterCorner(p: ViolinFamilyParams, C0: Circle, s: CornersSolve): void {
+  let { LCr, C1R, C11DoubleArc, C11R, C11Sweep } = p.corners!;
+  needFields('Lower corner', 'corners.LCr', { x: LCr.x, y: LCr.y });
+  needFields('Lower corner', 'corners', { C1R });
+  if (!(C1R > 0)) throw new DraftError(needsAboveZero('Lower corner', 'C1 corner radius'), 'corners.C1R');
+
+  if (!C11DoubleArc) {
+    // going down the C, the second of the two circles leaves C0 before it reaches the tip
+    let C1 = interceptCirclesAndPoint(C0, LCr, C1R)[1];
+    if (!C1) throw buildRadiusMiss('Lower corner', 'C1', C0, LCr, C1R);
+    let C1start = circleCircleIntersections(C0, C1)[0];
+
+    s.C1 = arcFromCircleAndPoints(C1, C1start, LCr);
+    return;
+  }
+
+  needFields('Lower corner', 'corners', { C11R, C11Sweep });
+  if (!(C11R > 0)) throw new DraftError(needsAboveZero('Lower corner', 'C11 radius'), 'corners.C11R');
+  if (!(C11Sweep > 0 && C11Sweep < 180)) throw new DraftError(outOfRange('Lower corner', 'C11 sweep', 0, 180, '°'), 'corners.C11Sweep');
+  if (Math.abs(C11R - C1R) < 1e-9) throw new DraftError(cornerRadiiMatch('Lower corner', 'C11', 'C1'), 'corners.C11R');
+
+  // the lower corner turns counterclockwise, on round the C, and clockwise when it inverts
+  let turn = dist(C0, LCr) < C0.r ? 1 : -1;
+  let pair = interceptCirclesAndPointCompoundBySweep(C0, LCr, C1R, C11R, turn * C11Sweep * TURN.degree)[1];
+  if (!pair) throw buildCompoundMiss('Lower corner', 'C1', 'C11', C0, LCr, C1R, C11R, C11Sweep);
+  let C1start = circleCircleIntersections(pair.C1, C0)[0];
+  let C11start = circleCircleIntersections(pair.C1, pair.C2)[0];
+  let C1 = arcFromCircleAndPoints(pair.C1, C1start, C11start);
+  if (signedArcSweep(C1) * turn < 0) throw buildSweepMiss('Lower corner', 'C11', C0, LCr, C11R, C11Sweep);
+
+  s.C1 = C1;
+  s.C11 = arcFromCircleAndPoints(pair.C2, C11start, LCr);
+}
+
+// C0 runs counterclockwise down the C, from where C2 leaves it to where C1 does
+function solveCenterArc(p: ViolinFamilyParams, C0: Circle, C2: Arc, C1: Arc): Arc {
+  let { UCr, LCr } = p.corners!;
+  let C2start = pointOnCircle(C2, C2.start);
+  let C1start = pointOnCircle(C1, C1.start);
+  let sweep = normalizeRadians(angleFromCenter(C0, C1start) - angleFromCenter(C0, C2start));
+
+  if (sweep > TURN.half) {
+    // each corner arc leaves C0 before its tip, so C0 turns less than the tips stand apart, unless
+    // the two corner arcs have passed each other
+    let betweenTips = normalizeRadians(angleFromCenter(C0, LCr) - angleFromCenter(C0, UCr));
+    if (sweep <= betweenTips) throw new DraftError(tooSmall('Center bout', 'C0 radius'), 'bouts.C0R', [C0], [], [UCr, LCr]);
+    let C2Lead = normalizeRadians(angleFromCenter(C0, C2start) - angleFromCenter(C0, UCr));
+    let C1Lead = normalizeRadians(angleFromCenter(C0, LCr) - angleFromCenter(C0, C1start));
+    throw new DraftError(centerCornersOverlap('Center bout'), C2Lead > C1Lead ? 'corners.C2R' : 'corners.C1R', [C0], [], [UCr, LCr]);
+  }
+  return arcFromCircleAndPoints(C0, C2start, C1start);
+}
+
+// the rib outline's arcs, gathered from the main bouts and the corners, the bout arcs as the
+// corners trimmed them. Null unless every arc the options call for has solved.
+// A later panel stands its own lines off this outline
+export type RibArcs = {
+  U0: Arc; U1: Arc; L0: Arc; L1: Arc; C0: Arc; C2: Arc; C1: Arc;
+  U2: Arc | null; U3: Arc | null; U31: Arc | null; U4: Arc | null;
+  L2: Arc | null; L3: Arc | null; L31: Arc | null; L4: Arc | null;
+  C21: Arc | null; C11: Arc | null;
+  V0: Arc | null;
+};
+
+export function solvedRibArcs(p: ViolinFamilyParams): RibArcs | null {
+  updateSolved(p);
+  let held = p.solved!.ribArcs;
+  if (held.solve === undefined) held.solve = solveRibArcs(p);
+  return held.solve;
+}
+
+export function solveRibArcs(p: ViolinFamilyParams): RibArcs | null {
+  let m = solveMainBouts(p), c = solveCorners(p);
+  if (!m || !c) return null;
+  let k = p.corners!;
+  let rib = {
+    U0: m.U0, U1: c.U1, L0: m.L0, L1: c.L1, C0: c.C0, C2: c.C2, C1: c.C1,
+    U2: c.U2, U3: c.U3, U31: c.U31, U4: c.U4,
+    L2: c.L2, L3: c.L3, L31: c.L31, L4: c.L4,
+    C21: c.C21, C11: c.C11,
+    V0: m.V0,
+  };
+  let needed = [
+    rib.U0, rib.U1, rib.L0, rib.L1, rib.C0, rib.C2, rib.C1,
+    ...(k.useViolCornerUC ? [rib.U4] : [rib.U2, rib.U3, ...(k.U31DoubleArc ? [rib.U31] : [])]),
+    ...(k.useViolCornerLC ? [rib.L4] : [rib.L2, rib.L3, ...(k.L31DoubleArc ? [rib.L31] : [])]),
+    ...(k.C21DoubleArc ? [rib.C21] : []),
+    ...(k.C11DoubleArc ? [rib.C11] : []),
+    ...(p.bouts!.useViolNeck ? [rib.V0] : []),
+  ];
+  return needed.every(arc => !!arc) ? rib as RibArcs : null;
+}
+
+// which way a C corner arc's plate edge offsets. The ordinary corner hooks on round C0, centred
+// inside its circle, and offsets in (-1); an inverted one (a Prescott corner) is centred outside
+// and offsets out (1). A compound corner's second arc follows its first
+export const calcCornerTurn = (arc: Arc | null, C0: Arc | null): 1 | -1 => arc && C0 && dist(arc, C0) > C0.r ? 1 : -1;
+
+// where a corner tip goes before the maker has placed it, courtesy of David Beard: a line at the
+// ratio height of the body, and a guide circle drawn from the bout to that line; where they cross
+// is the default. Null until the main bouts solve, since the circles stand on U1 and L1
+export function calcDefaultCornerTips(p: ViolinFamilyParams): { UCr: Pt; LCr: Pt } | null {
+  if (!p.bouts) return null;
+  let m = solveMainBouts(p)!;
+  if (!m.U1 || !m.L1) return null;
+  let inset = p.body.overhang + p.body.rib;
+  let LBW = p.body.width;
+  let UBW = p.bouts.UBW;
+
+  let lgPt = new Pt(-LBW / 2, m.L1.y);
+  let lgC = new Circle(lgPt.x, lgPt.y, LBW)
+  let lgH = p.body.height * SEED_RATIOS.LCYtoH
+  let LCr = lineCircleIntersection(lineFromPointAndSlope({ x: 0, y: lgH }, 0), lgC).sort((a, b) => a.x - b.x)[1]
+
+  let ugPt = new Pt(-UBW / 2 + inset, m.U1.y);
+  let ugC = new Circle(ugPt.x, ugPt.y, UBW) // scaler to make it a bit wider
+  let ugH = p.body.height * SEED_RATIOS.UCYtoH
+  let UCr = lineCircleIntersection(lineFromPointAndSlope({ x: 0, y: ugH }, 0), ugC).sort((a, b) => a.x - b.x)[1]
+
+  return {
+    UCr: new Pt(Math.round(UCr.x * 10) / 10, Math.round(UCr.y * 10) / 10),
+    LCr: new Pt(Math.round(LCr.x * 10) / 10, Math.round(LCr.y * 10) / 10),
+  };
 }
 
 // each corner and C bout arc carried round to its full circle, in the arc's own ink
@@ -154,7 +540,7 @@ export const renderCornerCircles = (p: ViolinFamilyParams, c: CornersSolve, pal:
 // the corners and C bout in their own colours on this panel, where their fields are; grey under
 // another panel's work unless all arcs are shown. The plate edge offsets out from the bout-side
 // arcs and in from the corner arcs that turn back onto the tip; in from C0, and from a C corner
-// arc whichever way that arc turns (calcCornerTurn). A section that failed isn't drawn; its failure is
+// arc whichever way that arc turns (calcCornerTurn)
 export const renderCorners = (
   p: ViolinFamilyParams,
   c: CornersSolve,
@@ -246,338 +632,7 @@ export const renderCorners = (
   }
 };
 
-// which way a C corner arc's plate edge offsets. C0 is tangent to each corner arc, so one centred
-// further than C0's radius from C0's centre sits outside it and its plate edge is the larger
-// circle (1); one that has inverted into the C offsets the other way (-1). A compound corner's
-// second arc follows its first
-export const calcCornerTurn = (arc: Arc | null, C0: Arc | null): 1 | -1 => arc && C0 && dist(arc, C0) > C0.r ? 1 : -1;
-
-// where a corner tip goes before the maker has placed it, courtesy of David Beard: a line at the
-// ratio height of the body, and a guide circle drawn from the bout to that line; where they cross
-// is the default. Null until the main bouts solve, since the circles stand on U1 and L1
-export function calcDefaultCornerTips(p: ViolinFamilyParams): { UCr: Pt; LCr: Pt } | null {
-  if (!p.bouts) return null;
-  let m = solveMainBouts(p)!;
-  if (!m.U1 || !m.L1) return null;
-  let inset = p.body.overhang + p.body.rib;
-  let LBW = p.body.width;
-  let UBW = p.bouts.UBW;
-
-  let lgPt = new Pt(-LBW / 2, m.L1.y);
-  let lgC = new Circle(lgPt.x, lgPt.y, LBW)
-  let lgH = p.body.height * SEED_RATIOS.LCYtoH
-  let LCr = lineCircleIntersection(lineFromPointAndSlope({ x: 0, y: lgH }, 0), lgC).sort((a, b) => a.x - b.x)[1]
-
-  let ugPt = new Pt(-UBW / 2 + inset, m.U1.y);
-  let ugC = new Circle(ugPt.x, ugPt.y, UBW) // scaler to make it a bit wider
-  let ugH = p.body.height * SEED_RATIOS.UCYtoH
-  let UCr = lineCircleIntersection(lineFromPointAndSlope({ x: 0, y: ugH }, 0), ugC).sort((a, b) => a.x - b.x)[1]
-
-  return {
-    UCr: new Pt(Math.round(UCr.x * 10) / 10, Math.round(UCr.y * 10) / 10),
-    LCr: new Pt(Math.round(LCr.x * 10) / 10, Math.round(LCr.y * 10) / 10),
-  };
-}
-
-// the rib outline's arcs, gathered from the main bouts and the corners, the bout arcs as the
-// corners trimmed them. Null unless every arc the options call for has solved.
-// A later panel stands its own lines off this outline
-export type RibArcs = {
-  U0: Arc; U1: Arc; L0: Arc; L1: Arc; C0: Arc; C2: Arc; C1: Arc;
-  U2: Arc | null; U3: Arc | null; U31: Arc | null; U4: Arc | null;
-  L2: Arc | null; L3: Arc | null; L31: Arc | null; L4: Arc | null;
-  C21: Arc | null; C11: Arc | null;
-  V0: Arc | null;
-};
-
-export function solvedRibArcs(p: ViolinFamilyParams): RibArcs | null {
-  updateSolved(p);
-  let held = p.solved!.ribArcs;
-  if (held.solve === undefined) held.solve = solveRibArcs(p);
-  return held.solve;
-}
-
-export function solveRibArcs(p: ViolinFamilyParams): RibArcs | null {
-  let m = solveMainBouts(p), c = solveCorners(p);
-  if (!m || !c) return null;
-  let k = p.corners!;
-  let rib = {
-    U0: m.U0, U1: c.U1, L0: m.L0, L1: c.L1, C0: c.C0, C2: c.C2, C1: c.C1,
-    U2: c.U2, U3: c.U3, U31: c.U31, U4: c.U4,
-    L2: c.L2, L3: c.L3, L31: c.L31, L4: c.L4,
-    C21: c.C21, C11: c.C11,
-    V0: m.V0,
-  };
-  let needed = [
-    rib.U0, rib.U1, rib.L0, rib.L1, rib.C0, rib.C2, rib.C1,
-    ...(k.useViolCornerUC ? [rib.U4] : [rib.U2, rib.U3, ...(k.U31DoubleArc ? [rib.U31] : [])]),
-    ...(k.useViolCornerLC ? [rib.L4] : [rib.L2, rib.L3, ...(k.L31DoubleArc ? [rib.L31] : [])]),
-    ...(k.C21DoubleArc ? [rib.C21] : []),
-    ...(k.C11DoubleArc ? [rib.C11] : []),
-    ...(p.bouts!.useViolNeck ? [rib.V0] : []),
-  ];
-  return needed.every(arc => !!arc) ? rib as RibArcs : null;
-}
-
-// a later panel reads the corners and the C bout by calling this; it returns and never writes to
-// the params. The main bouts are solved again here rather than passed in, so every stage is a
-// function of params
-export function solveCorners(p: ViolinFamilyParams): CornersSolve | null {
-  if (!p.corners || !p.bouts) return null;
-  let m = solveMainBouts(p)!;
-  let b = p.bouts;
-  let k = p.corners;
-  let inset = p.body.overhang + p.body.rib;
-
-  let s: CornersSolve = {
-    U1: m.U1, U2: null, U3: null, U31: null, U4: null,
-    L1: m.L1, L2: null, L3: null, L31: null, L4: null,
-    C0: null, C2: null, C21: null, C1: null, C11: null, CBW: null,
-    failures: [],
-  };
-
-  solveSection(s.failures, 'Upper corner', ['U2', 'U3', 'U31', 'U4'], () => {
-    let missing = buildBlankCornerMiss('Upper corner', ['U2', 'U3', 'U31', 'U4'], 'upper bout', m.U2, [k.UCr.x, k.UCr.y, k.U3R, ...(k.U31DoubleArc ? [k.U31R, k.U31Sweep] : [])]);
-    if (missing) return missing;
-    let U1 = m.U1!;
-    let U2 = m.U2!;
-    let UCr = k.UCr;
-
-    if (k.U31DoubleArc) {
-      // both corner arcs turn back against the bout; U31 turns through the typed sweep onto the tip
-      let sweep = -Math.sign(signedArcSweep(U1)) * k.U31Sweep * TURN.degree;
-      let compoundCircles = interceptCirclesAndPointCompoundBySweep(U2, UCr, k.U3R, k.U31R, sweep).sort((a, b) => a.C1.y - b.C1.y)[1];
-      if (!compoundCircles)
-        return buildCornerMiss('Upper corner', U2, 'U3', UCr, true, ['U2', 'U3', 'U31', 'U4'])
-      let U3start = circleCircleIntersections(compoundCircles.C1, U2)[0]
-      let U31start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
-
-      s.U2 = arcFromCircle(U2, U2.start, angleFromCenter(U2, U3start));
-      s.U3 = arcFromCircleAndPoints(compoundCircles.C1, U3start, U31start);
-      s.U31 = arcFromCircleAndPoints(compoundCircles.C2, U31start, UCr);
-    }
-    else {
-      let U3R = k.U3R;
-      let U3Circle = interceptCirclesAndPoint(U2, UCr, U3R).sort((a, b) => a.y - b.y)[1];
-      if (!U3Circle)
-        return buildCornerMiss('Upper corner', U2, 'U3', UCr, false, ['U2', 'U3', 'U31', 'U4'])
-      let U3 = arcFromCircle(U3Circle);
-
-      let U2Intersect = circleCircleIntersections(U2, U3).sort((a, b) => a.y - b.y);
-      let U2Angle = angleFromCenter(U2, U2Intersect[1]);
-      s.U2 = arcFromCircle(U2, U2.start, U2Angle);
-      s.U3 = arcFromCircleAndPoints(U3, U2Intersect[1], UCr);
-    }
-    if (k.useViolCornerUC) {
-      // one arc leaving U1's end the way U1 was heading, through the tip: its centre is on U1's
-      // own radius there, beyond the bout where the tip lies outside that heading
-      let U1EndPt = pointOnCircle(U1, U1.end);
-      let a = UCr.y - U1EndPt.y
-      let b = U1EndPt.x - UCr.x
-      let U4r = (a * a + b * b) / (2 * (b * Math.cos(U1.end) - a * Math.sin(U1.end)))
-
-      let u4 = new Circle(U1EndPt.x - U4r * Math.cos(U1.end), U1EndPt.y - U4r * Math.sin(U1.end), Math.abs(U4r));
-      s.U4 = arcFromCircleAndPoints(u4, U1EndPt, UCr);
-    }
-    return null
-  });
-
-  solveSection(s.failures, 'Lower corner', ['L2', 'L3', 'L31', 'L4'], () => {
-    let missing = buildBlankCornerMiss('Lower corner', ['L2', 'L3', 'L31', 'L4'], 'lower bout', m.L2, [k.LCr.x, k.LCr.y, k.L3R, ...(k.L31DoubleArc ? [k.L31R, k.L31Sweep] : [])]);
-    if (missing) return missing;
-    let L1 = m.L1!;
-    let L2 = m.L2!;
-    let LCr = k.LCr;
-
-    // L4 lands on the result only once the corner has solved, so a failed corner draws nothing
-    let L4: Arc | null = null;
-    if (k.useViolCornerLC) {
-      let L1EndPt = pointOnCircle(L1, L1.end);
-      let a = LCr.y - L1EndPt.y
-      let b = L1EndPt.x - LCr.x
-      let L4r = (a * a + b * b) / (2 * (b * Math.cos(L1.end) - a * Math.sin(L1.end)))
-
-      let l4 = new Circle(L1EndPt.x - L4r * Math.cos(L1.end), L1EndPt.y - L4r * Math.sin(L1.end), Math.abs(L4r));
-      L4 = arcFromCircleAndPoints(l4, L1EndPt, LCr);
-    }
-    if (k.L31DoubleArc) {
-      let sweep = -Math.sign(signedArcSweep(L1)) * k.L31Sweep * TURN.degree;
-      let compoundCircles = interceptCirclesAndPointCompoundBySweep(L2, LCr, k.L3R, k.L31R, sweep).sort((a, b) => a.C1.y - b.C1.y)[0];
-      if (!compoundCircles)
-        return buildCornerMiss('Lower corner', L2, 'L3', LCr, true, ['L2', 'L3', 'L31', 'L4'])
-      let L3start = circleCircleIntersections(compoundCircles.C1, L2)[0]
-      let L31start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
-
-      s.L2 = arcFromCircle(L2, L2.start, angleFromCenter(L2, L3start));
-      s.L3 = arcFromCircleAndPoints(compoundCircles.C1, L3start, L31start);
-      s.L31 = arcFromCircleAndPoints(compoundCircles.C2, L31start, LCr);
-    }
-    else {
-      let L3R = k.L3R;
-      let L3Circle = interceptCirclesAndPoint(L2, LCr, L3R).sort((a, b) => a.y - b.y)[0];
-      if (!L3Circle)
-        return buildCornerMiss('Lower corner', L2, 'L3', LCr, false, ['L2', 'L3', 'L31', 'L4'])
-      let L3 = arcFromCircle(L3Circle);
-
-      let L2Intersect = circleCircleIntersections(L2, L3).sort((a, b) => a.y - b.y)[0];
-      let L2Angle = angleFromCenter(L2, L2Intersect);
-
-      s.L2 = arcFromCircle(L2, L2.start, L2Angle);
-      s.L3 = arcFromCircleAndPoints(L3, L2Intersect, LCr);
-    }
-    s.L4 = L4;
-    return null
-  });
-
-  // C0's circle once it is placed, by hand or by the fit; the C corner arcs stand on it
-  let placed: Arc | null = null;
-  solveSection(s.failures, 'Center bout', ['C0', 'C2', 'C21', 'C1', 'C11'], () => {
-    let missing = buildBlankMiss('Center bout', ['C0', 'C2', 'C21', 'C1', 'C11'], b.useKellyC0 ? [b.C0R] : [b.C0R, b.C0Y, b.CBW]);
-    if (missing) return missing;
-
-    if (b.useKellyC0) {
-      let U2 = s.U2;
-      let L2 = s.L2;
-      if (!U2 || !L2)
-        return buildMiss(drawFirst('Center bout', 'upper and lower corners'), ['C0', 'C2', 'C21', 'C1', 'C11']);
-      let C0 = new Arc(0, b.C0Y, b.C0R);
-
-      let UtoL = dist(U2, L2);  // these joining circles are the ones that must intercept with C0, modified kelly theory
-      // the smallest C0 that spans the gap between the two bouts' circles
-      let fitMin = (UtoL - U2.r - L2.r) / 2;
-      let kellyMiss: CornerFailure = {
-        message: tooSmall('Center bout', 'C0 radius', fitMin > b.C0R ? fitMin : undefined),
-        unsolved: ['C0', 'C2', 'C21', 'C1', 'C11'],
-        circles: [U2, L2],
-        segments: [],
-      };
-      let UtoC = U2.r + C0.r;
-      let LtoC = L2.r + C0.r;
-
-      let theta = Math.acos((UtoL * UtoL + UtoC * UtoC - LtoC * LtoC) / (2 * UtoL * UtoC));  // angle off U2 to C0, but with the Y axis as the line from U2 to L2
-      // outside acos's domain no triangle closes, and the NaN would sail past the distance check below
-      if (!Number.isFinite(theta))
-        return kellyMiss
-
-      // now we need to begin converting this to the proper coordinate space
-      // first, the above theta needs to be referenced added to 3/2 pi, as it is pointing down
-      theta = theta + 3 * TURN.quarter; // angle from U2 to C0, with the line from U2 to L2 as reference
-
-      // now we need to convert the angle to the standard xy plane
-      let angleFromU2toL2 = Math.atan2(L2.y - U2.y, L2.x - U2.x);
-      let diffFromYAxis = TURN.quarter + angleFromU2toL2; // angle from the line U2 to L2, to the Y axis
-      theta = theta + diffFromYAxis; // angle from U2 to C0, with the standard xy plane as reference
-
-      // cos(finalAngle) = o / r = (C0.x - U2.x) / (C0.r + U2.r)
-      // sin(finalAngle) = a / r = (U2.y - C0.y) / (C0.r + U2.r)
-      C0.x = Math.abs(U2.x + Math.cos(theta) * UtoC);
-      C0.y = Math.abs(U2.y + Math.sin(theta) * UtoC);
-
-      let C0toL2 = dist(C0, L2);
-      let C0toU2 = dist(C0, U2);
-      let C0rU2r = C0.r + L2.r
-      let C0rL2r = C0.r + U2.r
-      let tolerance = .1
-      if (C0toL2 > C0rU2r + tolerance || C0toU2 > C0rL2r + tolerance)
-        return kellyMiss
-
-      // makes sense to recalculate center bout width here
-      s.CBW = (C0.x - C0.r + inset) * 2;
-      placed = C0;
-    }
-    else {
-      placed = new Arc(b.CBW / 2 - inset + b.C0R, b.C0Y, b.C0R);
-      s.CBW = b.CBW;
-    }
-    return null
-  });
-
-  let CUIntercept: Pt | undefined;
-  let CLIntercept: Pt | undefined;
-
-  // the C corner arcs have nothing to stand on until C0 is placed; its failure says so
-  solveSection(s.failures, 'Upper corner', ['C0', 'C2', 'C21'], () => {
-    let C0 = placed;
-    if (!C0) return null;
-    let missing = buildBlankMiss('Upper corner', ['C0', 'C2', 'C21'], [k.UCr.x, k.UCr.y, k.C2R, ...(k.C21DoubleArc ? [k.C21R, k.C21Sweep] : [])]);
-    if (missing) return missing;
-    if (k.C21DoubleArc) {
-      // drawn from C0 out to its tip, the upper corner turns clockwise and the lower
-      // counterclockwise; the second arc turns through the typed sweep onto the tip
-      let sweep = -k.C21Sweep * TURN.degree;
-      let compoundCircles = interceptCirclesAndPointCompoundBySweep(C0, k.UCr, k.C2R, k.C21R, sweep).sort((a, b) => a.C1.y - b.C1.y)[0];
-      if (!compoundCircles)
-        return buildCornerMiss('Upper corner', C0, 'C2', k.UCr, true, ['C0', 'C2', 'C21'])
-      CUIntercept = circleCircleIntersections(compoundCircles.C1, C0)[1]
-      let C21start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
-
-      s.C2 = arcFromCircleAndPoints(compoundCircles.C1, CUIntercept, C21start);
-      s.C21 = arcFromCircleAndPoints(compoundCircles.C2, C21start, k.UCr);
-    }
-    else {
-      let CU = interceptCirclesAndPoint(C0, k.UCr, k.C2R).sort((a, b) => b.y - a.y)[1];
-      if (!CU)
-        return buildCornerMiss('Upper corner', C0, 'C2', k.UCr, false, ['C0', 'C2', 'C21'])
-      CUIntercept = circleCircleIntersections(C0, CU).sort((a, b) => b.y - a.y)[0];
-      s.C2 = arcFromCircleAndPoints(CU, CUIntercept, k.UCr);
-    }
-    return null
-  });
-
-  solveSection(s.failures, 'Lower corner', ['C0', 'C1', 'C11'], () => {
-    let C0 = placed;
-    if (!C0) return null;
-    let missing = buildBlankMiss('Lower corner', ['C0', 'C1', 'C11'], [k.LCr.x, k.LCr.y, k.C1R, ...(k.C11DoubleArc ? [k.C11R, k.C11Sweep] : [])]);
-    if (missing) return missing;
-    if (k.C11DoubleArc) {
-      let sweep = k.C11Sweep * TURN.degree;
-      let compoundCircles = interceptCirclesAndPointCompoundBySweep(C0, k.LCr, k.C1R, k.C11R, sweep).sort((a, b) => a.C1.y - b.C1.y)[1];
-      if (!compoundCircles)
-        return buildCornerMiss('Lower corner', C0, 'C1', k.LCr, true, ['C0', 'C1', 'C11'])
-      CLIntercept = circleCircleIntersections(compoundCircles.C1, C0)[1]
-      let C11start = circleCircleIntersections(compoundCircles.C1, compoundCircles.C2)[0]
-
-      s.C1 = arcFromCircleAndPoints(compoundCircles.C1, CLIntercept, C11start);
-      s.C11 = arcFromCircleAndPoints(compoundCircles.C2, C11start, k.LCr);
-    }
-    else {
-      let CL = interceptCirclesAndPoint(C0, k.LCr, k.C1R).sort((a, b) => a.y - b.y)[1];
-      if (!CL)
-        return buildCornerMiss('Lower corner', C0, 'C1', k.LCr, false, ['C0', 'C1', 'C11'])
-      CLIntercept = circleCircleIntersections(C0, CL).sort((a, b) => a.y - b.y)[1];
-      s.C1 = arcFromCircleAndPoints(CL, CLIntercept, k.LCr);
-    }
-    return null
-  });
-
-  if (placed && CUIntercept && CLIntercept)
-    s.C0 = arcFromCircleAndPoints(placed, CUIntercept, CLIntercept);
-
-  return s;
-}
-
-// a bout that hasn't solved fails its own corner, as a blank field does, rather than drawing NaN
-function buildBlankCornerMiss(section: string, unsolved: CornerKey[], boutName: string, bout: Arc | null, values: number[]): CornerFailure | null {
-  if (!bout) return buildMiss(drawFirst(section, boutName), unsolved);
-  return buildBlankMiss(section, unsolved, values);
-}
-
-// an arc of radius r tangent to `from` and through the corner needs r to span half the gap
-// between them; the compound pair has no closed form, so it goes without a minimum
-function buildCornerMiss(section: string, from: Circle, arcKey: CornerKey, corner: Pt, compound: boolean, unsolved: CornerKey[]): CornerFailure {
-  let needed = Math.abs(dist(from, corner) - from.r) / 2
-  return {
-    message: tooSmall(section, `${arcKey} corner radius`, compound ? undefined : needed),
-    unsolved,
-    circles: [from],
-    segments: [],
-    points: [corner],
-  }
-}
-
-// read off the params every solve, so they can't drift from the instrument. The radius ratios are
-// taken against the inner width, the width less the inset both sides. While the fit is on, the
-// width is the fitted one, since that is what the drawing shows
+// the radii are read against the inner width, the width less the inset both sides
 export function calcCornersRatios(p: ViolinFamilyParams): Partial<ViolinFamilyRatios> {
   if (!p.corners || !p.bouts) return {};
   let b = p.bouts;
@@ -601,4 +656,28 @@ export function calcCornersRatios(p: ViolinFamilyParams): Partial<ViolinFamilyRa
     C1toLBW: k.C1R / LBWI,
     C11toLBW: k.C11R / LBWI,
   };
+}
+
+// an arc tangent to `from` and through the tip needs a radius that spans half the gap between them.
+// With the tip inside the circle, it can't be so big that it wraps the tip from the far side either
+function buildRadiusMiss(section: string, arc: string, from: Circle, tip: Pt, r: number): DraftError {
+  let min = Math.abs(dist(from, tip) - from.r) / 2;
+  let max = (dist(from, tip) + from.r) / 2;
+  let message = r < min ? tooSmall(section, `${arc} corner radius`, min) : tooLarge(section, `${arc} corner radius`, max);
+  return new DraftError(message, `corners.${arc}R`, [from], [], [tip]);
+}
+
+// no pair reaches the tip: the first arc's radius is out of reach, or the second arc turns too far
+function buildCompoundMiss(section: string, first: string, second: string, from: Circle, tip: Pt, r1: number, r2: number, sweep: number): DraftError {
+  let min = Math.abs(dist(from, tip) - from.r) / 2;
+  let max = (dist(from, tip) + from.r) / 2;
+  if (r1 < min || (dist(from, tip) < from.r && r1 > max)) return buildRadiusMiss(section, first, from, tip, r1);
+  return buildSweepMiss(section, second, from, tip, r2, sweep);
+}
+
+// the most the second arc can turn is what it would turn on its own, with nothing left for the first
+function buildSweepMiss(section: string, arc: string, from: Circle, tip: Pt, r: number, sweep: number): DraftError {
+  let alone = interceptCirclesAndPoint(from, tip, r)[0];
+  let max = alone && Math.abs(signedRadianDelta(angleFromCenter(alone, tip) - angleFromCenter(alone, circleCircleIntersections(from, alone)[0]))) / TURN.degree;
+  return new DraftError(tooLarge(section, `${arc} sweep`, max < sweep ? max : undefined, '°'), `corners.${arc}Sweep`, [from], [], [tip]);
 }

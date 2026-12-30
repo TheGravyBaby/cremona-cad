@@ -107,9 +107,6 @@ export interface ViolNeckJoin {
   headroom: number;
 }
 
-export type CornerKey = 'U2' | 'U3' | 'U31' | 'U4' | 'L2' | 'L3' | 'L31' | 'L4' | 'C0' | 'C1' | 'C11' | 'C2' | 'C21';
-export type CornerFailure = SolveFailure<CornerKey>;
-
 // the right-hand corners and C bout; renders mirror them. U1 and L1 are the main bouts' own arcs,
 // and U2 and L2 the main bouts' join arcs ended where the corner arc takes over. C0 runs from where
 // C2 takes over down to where C1 does, and is null until both C corners solve. CBW is the width in
@@ -131,7 +128,7 @@ export interface CornersSolve {
   C1: Arc | null;
   C11: Arc | null;
   CBW: number | null;
-  failures: CornerFailure[];
+  failures: SolveFailure[];
 }
 
 export type PlateContourKey = 'top' | 'back' | 'purfling';

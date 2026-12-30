@@ -82,16 +82,16 @@ export function buildBlankMiss<K extends string>(section: string, unsolved: K[],
   return buildMiss(fillEveryField(section), unsolved);
 }
 
-// thrown by a solver when a part can't be drawn. The circles and segments are what wouldn't meet
+// thrown by a solver when a part can't be drawn. The circles, segments and points are what wouldn't meet
 export class DraftError extends Error {
-  constructor(message: string, readonly field: string, readonly circles: Circle[] = [], readonly segments: [Pt, Pt][] = []) {
+  constructor(message: string, readonly field: string, readonly circles: Circle[] = [], readonly segments: [Pt, Pt][] = [], readonly points: Pt[] = []) {
     super(message);
   }
 }
 
 // what a solver's catch puts on its failures. Anything but a DraftError is a bug, so it is logged
 export function readFailure(e: unknown, part: string): SolveFailure {
-  if (e instanceof DraftError) return { message: e.message, unsolved: [part], field: e.field, circles: e.circles, segments: e.segments };
+  if (e instanceof DraftError) return { message: e.message, unsolved: [part], field: e.field, circles: e.circles, segments: e.segments, points: e.points };
   console.error(e);
   return { message: cannotDraw(part), unsolved: [part], circles: [], segments: [] };
 }

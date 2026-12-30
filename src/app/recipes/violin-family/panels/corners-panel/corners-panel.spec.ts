@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { dist, pointOnCircle, signedArcSweep, TURN } from '../../../../helpers/math/simpleGeometry';
+import { dist, pointOnCircle, signedArcSweep, signedRadianDelta, TURN } from '../../../../helpers/math/simpleGeometry';
 import { recordLayers } from '../../../../helpers/layer-recorder';
 import { Arc } from '../../../../models/types';
 import { ThemeService } from '../../../../theme/theme.service';
-import { CornersPanel, calcDefaultCornerTips, renderCorners, solveCorners, calcCornersRatios } from './corners-panel';
+import { CornersPanel, calcCornerTurn, calcDefaultCornerTips, renderCorners, solveCorners, calcCornersRatios } from './corners-panel';
 import { MainBoutsPanel, solveMainBouts, calcMainBoutsRatios } from '../main-bouts-panel/main-bouts-panel';
 import { calcBodyRatios } from '../base-measurements-panel/base-measurements-panel';
 import { PlateContourPanel, calcPlateContourRatios } from '../plate-contour-panel/plate-contour-panel';
@@ -12,7 +12,7 @@ import { FHolePlacementPanel, calcFholePlacementRatios } from '../fhole-placemen
 import { FHoleContoursPanel, calcFholeContoursRatios } from '../fhole-contours-panel/fhole-contours-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, FHOLE_SEED_RATIOS, SEED_RATIOS } from '../../violin-family-seed';
-import { drawFirst, tooSmall } from '../../../../docs/messages';
+import { centerCornersOverlap, cornerInLine, cornerRadiiMatch, drawFirst } from '../../../../docs/messages';
 
 const blank = (): ViolinFamilyParams => JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
 
@@ -238,6 +238,32 @@ describe('a viol corner', () => {
     expect(c.U3).not.toBeNull();
     expect(c.L3).not.toBeNull();
   });
+
+  it('is not failed by the switched-off fields of the corner beneath', () => {
+    const q = seeded();
+    q.corners!.useViolCornerUC = true;
+    q.corners!.useViolCornerLC = true;
+    q.corners!.U3R = 1;
+    (q.corners as any).L3R = null;
+    expect(solveCorners(q)!.failures).toEqual([]);
+  });
+
+  it('refuses a tip behind the way the bout is heading, and takes the limit it gives', () => {
+    const q = seeded();
+    q.corners!.useViolCornerUC = true;
+    const top = solveMainBouts(q)!.U1!.y;
+    q.corners!.UCr.y = top + 5;
+    const miss = solveCorners(q)!;
+    expect(miss.failures.map(f => f.field)).toEqual(expect.arrayContaining(['corners.UCr.y']));
+    expect(miss.U4).toBeNull();
+  });
+
+  it('refuses a tip dead in line with the bout, which no arc reaches', () => {
+    const q = seeded();
+    q.corners!.useViolCornerLC = true;
+    q.corners!.LCr.x = end(solveMainBouts(q)!.L1!).x;
+    expect(solveCorners(q)!.failures.map(f => f.message)).toContain(cornerInLine('Lower corner'));
+  });
 });
 
 describe('a corner that cannot be reached', () => {
@@ -247,7 +273,7 @@ describe('a corner that cannot be reached', () => {
     const c = solveCorners(p)!;
 
     expect(c.failures).toHaveLength(1);
-    expect(c.failures[0].unsolved).toEqual(['U2', 'U3', 'U31', 'U4']);
+    expect(c.failures[0].field).toBe('corners.U3R');
     expect(c.failures[0].message).toMatch(/U3 corner radius.*at least \d+\.\d mm/);
     expect(c.failures[0].points![0]).toEqual(p.corners!.UCr);
     for (const arc of [c.U2, c.U3, c.U4]) expect(arc).toBeNull();
@@ -259,19 +285,50 @@ describe('a corner that cannot be reached', () => {
     p.corners!.L3R = 1;
     const c = solveCorners(p)!;
     const m = solveMainBouts(p)!;
-    expect(c.failures.map(f => f.unsolved)).toEqual([['L2', 'L3', 'L31', 'L4']]);
+    expect(c.failures.map(f => f.field)).toEqual(['corners.L3R']);
     expect(c.L1).toEqual(m.L1);
   });
 
-  it('gives a compound corner the generic advice, since it has no closed form', () => {
+  it('gives a compound corner out of reach the same least radius as a plain one', () => {
     const p = seeded();
-    p.corners!.L31DoubleArc = true;
-    p.corners!.C11DoubleArc = true;
     p.corners!.LCr.x += 300;
-    const c = solveCorners(p)!;
-    expect(c.failures.map(f => f.unsolved)).toEqual([['L2', 'L3', 'L31', 'L4'], ['C0', 'C1', 'C11']]);
-    expect(c.failures[0].message).toBe(tooSmall('Lower corner', 'L3 corner radius'));
-    expect(c.failures[1].message).toBe(tooSmall('Lower corner', 'C1 corner radius'));
+    const plain = solveCorners(p)!;
+    p.corners!.L31DoubleArc = true;
+    const compound = solveCorners(p)!;
+    expect(compound.failures[0].field).toBe('corners.L3R');
+    expect(compound.failures[0].message).toBe(plain.failures[0].message);
+  });
+
+  it('refuses a second arc that turns too far, and draws it once under the limit it gives', () => {
+    for (const [toggle, sweep] of [['U31DoubleArc', 'U31Sweep'], ['L31DoubleArc', 'L31Sweep'], ['C21DoubleArc', 'C21Sweep'], ['C11DoubleArc', 'C11Sweep']] as const) {
+      const p = seeded();
+      p.corners![toggle] = true;
+      p.corners![sweep] = 175;
+      const miss = solveCorners(p)!.failures;
+      expect(miss.map(f => f.field), sweep).toEqual([`corners.${sweep}`]);
+      const limit = /under ([\d.]+)°/.exec(miss[0].message);
+      expect(limit, sweep).not.toBeNull();
+      p.corners![sweep] = Number(limit![1]) - 1;
+      expect(solveCorners(p)!.failures, sweep).toEqual([]);
+    }
+  });
+
+  it('refuses a compound corner whose two radii match, where one arc hands over to itself', () => {
+    const p = seeded();
+    p.corners!.U31DoubleArc = true;
+    p.corners!.U31R = p.corners!.U3R;
+    expect(solveCorners(p)!.failures.map(f => f.message)).toEqual([cornerRadiiMatch('Upper corner', 'U31', 'U3')]);
+  });
+
+  it('refuses a tip inside the bout, and draws it at the X it asks for', () => {
+    for (const [tip, field] of [['UCr', 'corners.UCr.x'], ['LCr', 'corners.LCr.x']] as const) {
+      const p = seeded();
+      p.corners![tip].x *= 0.6;
+      const miss = solveCorners(p)!.failures;
+      expect(miss.map(f => f.field)).toEqual([field]);
+      p.corners![tip].x = Number(/at least ([\d.]+) mm/.exec(miss[0].message)![1]);
+      expect(solveCorners(p)!.failures.map(f => f.field)).not.toContain(field);
+    }
   });
 
   it('fails only its own corner while one of its fields is cleared, and draws no NaN', () => {
@@ -279,7 +336,7 @@ describe('a corner that cannot be reached', () => {
     (p.corners!.UCr as any).x = null;
     const c = solveCorners(p)!;
 
-    expect(c.failures.map(f => f.unsolved)).toEqual([['U2', 'U3', 'U31', 'U4'], ['C0', 'C2', 'C21']]);
+    expect(c.failures.map(f => f.field)).toEqual(['corners.UCr.x', 'corners.UCr.x']);
     expect(c.failures[0].circles).toEqual([]);
     expect(c.U2).toBeNull();
     for (const arc of [c.U1!, c.L1!, c.L2!, c.L3!]) expect(finite(arc)).toBe(true);
@@ -290,7 +347,7 @@ describe('a corner that cannot be reached', () => {
     (p.corners as any).U31R = null;
     expect(solveCorners(p)!.failures).toEqual([]);
     p.corners!.U31DoubleArc = true;
-    expect(solveCorners(p)!.failures.map(f => f.unsolved)).toEqual([['U2', 'U3', 'U31', 'U4']]);
+    expect(solveCorners(p)!.failures.map(f => f.field)).toEqual(['corners.U31R']);
   });
 
   it('fails a corner whose bout has not solved, without the bout\'s own failure', () => {
@@ -298,8 +355,7 @@ describe('a corner that cannot be reached', () => {
     breakUpperBout(p);
     expect(solveMainBouts(p)!.U1).toBeNull();
     const c = solveCorners(p)!;
-    expect(c.failures.map(f => f.unsolved)).toEqual([['U2', 'U3', 'U31', 'U4']]);
-    expect(c.failures[0].message).toBe(drawFirst('Upper corner', 'upper bout'));
+    expect(c.failures.map(f => f.message)).toEqual([drawFirst('Upper corner', 'upper bout')]);
     expect(c.U1).toBeNull();
     expect(c.L3).not.toBeNull();
   });
@@ -379,7 +435,7 @@ describe('C0 fitted to the bouts', () => {
     const miss = solveCorners(q)!;
     expect(miss.failures).toHaveLength(1);
     expect(miss.failures[0].message).toMatch(/C0 radius.*at least \d+\.\d mm/);
-    expect(miss.failures[0].unsolved).toEqual(['C0', 'C2', 'C21', 'C1', 'C11']);
+    expect(miss.failures[0].field).toBe('bouts.C0R');
     expect(miss.failures[0].circles).toHaveLength(2);
     for (const arc of [miss.C0, miss.C2, miss.C1]) expect(arc).toBeNull();
     expect(q.bouts!.useKellyC0).toBe(true);
@@ -438,7 +494,7 @@ describe('a C bout corner that cannot be reached', () => {
     const c = solveCorners(p)!;
 
     expect(c.failures).toHaveLength(1);
-    expect(c.failures[0].unsolved).toEqual(['C0', 'C2', 'C21']);
+    expect(c.failures[0].field).toBe('corners.C2R');
     expect(c.failures[0].message).toMatch(/C2 corner radius.*at least \d+\.\d mm/);
     expect(c.failures[0].points![0]).toEqual(p.corners!.UCr);
     expect(c.C2).toBeNull();
@@ -452,7 +508,7 @@ describe('a C bout corner that cannot be reached', () => {
     const p = seeded();
     (p.corners as any).C1R = null;
     const c = solveCorners(p)!;
-    expect(c.failures.map(f => f.unsolved)).toEqual([['C0', 'C1', 'C11']]);
+    expect(c.failures.map(f => f.field)).toEqual(['corners.C1R']);
     expect(c.C1).toBeNull();
     expect(finite(c.C2!)).toBe(true);
   });
@@ -462,7 +518,7 @@ describe('a C bout corner that cannot be reached', () => {
     (p.bouts as any).C0R = null;
     const c = solveCorners(p)!;
     expect(c.failures).toHaveLength(1);
-    expect(c.failures[0].unsolved).toEqual(['C0', 'C2', 'C21', 'C1', 'C11']);
+    expect(c.failures[0].field).toBe('bouts.C0R');
     for (const arc of [c.C0, c.C2, c.C1]) expect(arc).toBeNull();
   });
 
@@ -474,13 +530,57 @@ describe('a C bout corner that cannot be reached', () => {
     expect(solveCorners(p)!.failures).toEqual([]);
   });
 
-  it('cannot fit C0 while a corner has not solved', () => {
+  it('fits C0 to the bouts whether or not the corners have solved', () => {
     const p = seeded();
     p.bouts!.useKellyC0 = true;
+    const fitted = solveCorners(p)!;
     p.corners!.U3R = 1;
     const c = solveCorners(p)!;
-    expect(c.failures[1].message).toBe(drawFirst('Center bout', 'upper and lower corners'));
+    expect(c.failures.map(f => f.field)).toEqual(['corners.U3R']);
+    expect(c.C0).toEqual(fitted.C0);
+    breakUpperBout(p);
+    expect(solveCorners(p)!.failures.map(f => f.message)).toContain(drawFirst('Center bout', 'upper and lower bouts'));
+  });
+
+  it('says so when the corner arcs leave C0 no room, rather than running it backwards', () => {
+    const p = seeded();
+    p.corners!.UCr.y = p.corners!.LCr.y + 25;
+    p.corners!.C2R *= 2;
+    p.corners!.C1R *= 1.5;
+    const c = solveCorners(p)!;
+    expect(c.failures.map(f => f.message)).toContain(centerCornersOverlap('Center bout'));
     expect(c.C0).toBeNull();
+  });
+});
+
+describe('an inverted corner, the tips outside a small C0', () => {
+  const travel = (arc: Arc, at: number) => at + Math.sign(signedArcSweep(arc)) * TURN.quarter;
+
+  it('turns back off C0 onto its tip, plain or compound, with no kink along the way', () => {
+    for (const compound of [false, true]) {
+      const p = seeded();
+      const k = p.corners!;
+      // small enough to leave both tips outside, and set midway between them
+      p.bouts!.C0R = (k.UCr.y - k.LCr.y) * 0.4;
+      p.bouts!.C0Y = (k.UCr.y + k.LCr.y) / 2;
+      k.C21DoubleArc = k.C11DoubleArc = compound;
+      k.C21Sweep = k.C11Sweep = 5;
+      const c = solveCorners(p)!;
+      expect(c.failures).toEqual([]);
+      for (const tip of [k.UCr, k.LCr]) expect(dist(c.C0!, tip)).toBeGreaterThan(c.C0!.r);
+      expect(calcCornerTurn(c.C2, c.C0)).toBe(1);
+      expect(calcCornerTurn(c.C1, c.C0)).toBe(1);
+
+      // C0 runs counterclockwise down the C, so both corner arcs turn against it
+      expect(signedArcSweep(c.C0!)).toBeGreaterThan(0);
+      expect(signedArcSweep(c.C2!)).toBeGreaterThan(0);
+      expect(signedArcSweep(c.C1!)).toBeLessThan(0);
+      expect(signedRadianDelta(travel(c.C0!, c.C0!.end) - travel(c.C1!, c.C1!.start))).toBeCloseTo(0, 4);
+      expect(signedRadianDelta(travel(c.C0!, c.C0!.start) + TURN.half - travel(c.C2!, c.C2!.start))).toBeCloseTo(0, 4);
+      if (!compound) continue;
+      expect(signedRadianDelta(travel(c.C2!, c.C2!.end) - travel(c.C21!, c.C21!.start))).toBeCloseTo(0, 4);
+      expect(signedRadianDelta(travel(c.C1!, c.C1!.end) - travel(c.C11!, c.C11!.start))).toBeCloseTo(0, 4);
+    }
   });
 });
 

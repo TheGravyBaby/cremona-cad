@@ -153,6 +153,7 @@ export function interceptCirclesAndPoint(L: Circle, P: Pt, Cr: number): Circle[]
   let thetaSmall = gamma - phi;
 
   // we can then find the two possible centers for C using these angles and the distance CrLr
+  // the first is the one counterclockwise of the line from L to P
   let C1 = { x: L.x + LrCr * Math.cos(thetaBig), y: L.y + LrCr * Math.sin(thetaBig) };
   let C2 = { x: L.x + LrCr * Math.cos(thetaSmall), y: L.y + LrCr * Math.sin(thetaSmall) };
 
@@ -215,12 +216,13 @@ export function interceptCirclesAndPointCompound(L: Circle, P: Pt, Cr1: number, 
 // the compound pair placed by how far C2 turns rather than where it takes over: `sweep` is the
 // signed turn round C2, counterclockwise positive, from its tangency with C1 to P. From C1's
 // centre, C2's centre and then P are two fixed legs that turn together, so C1 sits a fixed
-// distance from P as well as from L: closed form, no search. Equal radii make one circle, with
-// no handover to find
+// distance from P as well as from L: closed form, no search. The first pair is the one with C1
+// counterclockwise of the line from L to P. Equal radii make one circle, with no handover to find
 export function interceptCirclesAndPointCompoundBySweep(L: Circle, P: Pt, Cr1: number, Cr2: number, sweep: number): { C1: Circle; C2: Circle }[] {
   if (Math.abs(Cr1 - Cr2) < 1e-9) return [];
   const pInsideL = dist(L, P) < L.r;
   const R1 = pInsideL ? L.r - Cr1 : L.r + Cr1;
+  if (R1 <= 0) return [];
   const k = Cr1 - Cr2;
   const w: Pt = { x: k + Cr2 * Math.cos(sweep), y: Cr2 * Math.sin(sweep) };
   const rho = Math.hypot(w.x, w.y);

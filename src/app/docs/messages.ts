@@ -49,12 +49,13 @@ export function needsZeroOrMore(section: string, field: string): string {
   return `${section}: ${noun(field)} needs a value of 0 or more.`;
 }
 
+// limits round to the tenth on the side that works when typed back in
 export function tooSmall(section: string, field: string, min?: number, unit: 'mm' | '%' | '°' = 'mm'): string {
-  return `${section}: ${noun(field)} is too small. ` + (min !== undefined ? `Make it at least ${amount(min, unit)}.` : 'Make it larger.');
+  return `${section}: ${noun(field)} is too small. ` + (min !== undefined ? `Make it at least ${amount(Math.ceil(min * 10 - 1e-6) / 10, unit)}.` : 'Make it larger.');
 }
 
 export function tooLarge(section: string, field: string, max?: number, unit: 'mm' | '%' | '°' = 'mm'): string {
-  return `${section}: ${noun(field)} is too large. ` + (max !== undefined ? `Keep it under ${amount(max, unit)}.` : 'Make it smaller.');
+  return `${section}: ${noun(field)} is too large. ` + (max !== undefined ? `Keep it under ${amount(Math.floor(max * 10 + 1e-6) / 10, unit)}.` : 'Make it smaller.');
 }
 
 export function needsWholeNumber(section: string, field: string): string {
@@ -255,6 +256,18 @@ export function openLines(count: number): string {
 
 export function nestedShapes(): string {
   return 'Layer: a shape sits inside another. Move the inner shape to a layer of its own.';
+}
+
+export function centerCornersOverlap(section: string): string {
+  return `${section}: the C2 and C1 corner radii are too large to leave room for C0. Make one of them smaller.`;
+}
+
+export function cornerRadiiMatch(section: string, second: string, first: string): string {
+  return `${section}: the ${second} radius is the same as the ${first} corner radius. Change one of them, or turn Compound off.`;
+}
+
+export function cornerInLine(section: string): string {
+  return `${section}: the corner X leaves the viol corner no curve. Change it slightly.`;
 }
 
 export function boutsOverlap(section: string): string {
