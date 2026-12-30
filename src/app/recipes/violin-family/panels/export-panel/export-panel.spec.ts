@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { describe, expect, it, vi } from 'vitest';
 import { recordLayers } from '../../../../helpers/layer-recorder';
 import { pathsBounds } from '../../../../helpers/math/pathMath';
@@ -6,7 +8,7 @@ import { expandMarks, fitView, formatHeight, formatMm, SheetMark, SheetPageSpec,
 import { nightTheme } from '../../../../theme/theme-fixtures';
 import { ThemeService } from '../../../../theme/theme.service';
 import { setMirrored } from '../../violin-family-sides';
-import { ViolinFamilyParams } from '../../violin-family-types';
+import { DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS, RenderLayer, ViolinFamilyParams } from '../../violin-family-types';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
@@ -18,6 +20,8 @@ import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { NeckPanel } from '../neck-panel/neck-panel';
 import { calcScrollExtent, calcVoluteTurns, VolutePanel } from '../volute-panel/volute-panel';
 import { solveStringSetup, StringSetupPanel } from '../string-setup-panel/string-setup-panel';
+import { Export3dPanel } from '../export-3d-panel/export-3d-panel';
+import { GraduationPanel, gridPoints } from '../graduation-panel/graduation-panel';
 import { MouldPanel } from '../mould-panel/mould-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
 import { buildScrollBackStrip, buildScrollCompassWalk, calcScrollWidthStations } from '../scroll-widths-panel/scroll-widths-panel';
@@ -857,5 +861,54 @@ describe('the cross-arch templates', () => {
     const shapes = crossArchTemplates(p);
     expect(shapes).toHaveLength(7);
     expect(shapes.filter(shape => shape.label.includes(`${y}mm`))).toHaveLength(1);
+  });
+});
+
+describe('the FEM meshes', () => {
+  const mounted = (p: ViolinFamilyParams) => {
+    ThemeService.useTheme(theme);
+    const fixture = TestBed.createComponent(ExportPanel);
+    const draws: RenderLayer[][] = [];
+    fixture.componentInstance.drawn.subscribe(layers => draws.push(layers));
+    fixture.componentRef.setInput('params', p);
+    fixture.componentRef.setInput('flags', { ...DEFAULT_VIOLIN_FAMILY_VIEW_FLAGS });
+    fixture.detectChanges();
+    const meshes = fixture.debugElement.query(By.directive(Export3dPanel))?.componentInstance as Export3dPanel | undefined;
+    return { panel: fixture.componentInstance, meshes, draws };
+  };
+  const pathsOf = (layers: RenderLayer[]) => recordLayers(layers).paths;
+
+  it('are offered once the plates are graduated', () => {
+    expect(mounted(arched()).meshes).toBeUndefined();
+  });
+
+  it('share the canvas with the sheets, whichever was asked for last keeping it', () => {
+    const p = arched();
+    GraduationPanel.seed(p);
+    for (const plate of ['top', 'back'] as const) p.graduation![plate].points = gridPoints(p, 30, plate).map(pt => ({ ...pt, thickness: 3 }));
+    const { panel, meshes, draws } = mounted(p);
+    expect(draws).toHaveLength(1);
+    panel.show('backPlate');
+    const sheet = pathsOf(draws.at(-1)!);
+
+    meshes!.step = 12;
+    meshes!.preview('back');
+    const mesh = pathsOf(draws.at(-1)!);
+    expect(mesh).not.toEqual(sheet);
+    // the shell redraws through the export panel, on a change of theme
+    panel.drawCanvas();
+    expect(pathsOf(draws.at(-1)!)).toEqual(mesh);
+
+    // other options leave it there, through a redraw too, until a mesh is built with them
+    meshes!.step = 14;
+    meshes!.changeOptions();
+    panel.drawCanvas();
+    expect(pathsOf(draws.at(-1)!)).toEqual(mesh);
+    meshes!.preview('back');
+    expect(pathsOf(draws.at(-1)!)).not.toEqual(mesh);
+
+    panel.show('backPlate');
+    expect(meshes!.shown).toBeNull();
+    expect(pathsOf(draws.at(-1)!)).toEqual(sheet);
   });
 });

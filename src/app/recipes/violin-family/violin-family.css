@@ -666,7 +666,7 @@
 .wood-grid > span.field-cell { font-size: 11px; }
 .wood-grid > .basic-input { width: 100%; min-width: 0; }
 
-/* 3D export: a mesh's name shares its line with the toggles that change what goes into it */
+/* FEM meshes: a mesh's name shares its line with the toggles that change what goes into it */
 .export-group__body > .input-group { padding: 0 2px 4px; }
 .export-row__head { display: flex; align-items: center; gap: 4px; }
 .export-row__head .export-row__name { margin-right: auto; }

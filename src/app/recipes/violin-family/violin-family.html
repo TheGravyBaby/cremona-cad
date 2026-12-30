@@ -241,15 +241,6 @@
         </app-vf-export-panel>
         }
 
-        @if (openPanel === 'export3d') {
-        <app-vf-export-3d-panel #panelRef
-            [params]="d.params"
-            [flags]="viewFlags"
-            [fileName]="d.fileName"
-            (drawn)="draftChange.emit($event)">
-        </app-vf-export-3d-panel>
-        }
-
         @if (openPanel === 'devFingerboard') {
         <app-vf-dev-fingerboard-panel #panelRef
             [params]="d.params"

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildCalculixDeck, buildEdgeBand, buildTriangleMesh, FemDeck, isShellFolded } from './femExporter';
+import { buildCalculixDeck, buildEdgeBand, buildTriangleMesh, calcFacesInView, FemDeck, isShellFolded } from './femExporter';
 import { Pt } from '../models/types';
 
 const square = (half: number, cx = 0, cy = 0): Pt[] => [
@@ -194,5 +194,25 @@ describe('the CalculiX deck', () => {
     expect(text).toContain('1, S1');
     expect(text[text.indexOf('*NSET, NSET=JOINT_NODES') + 1]).toBe('1, 2, 3');
     expect(text).toContain('*TIE, NAME=JOINT, POSITION TOLERANCE=1.5');
+  });
+});
+
+describe('the faces in view', () => {
+  // unit cubes stacked up z as bricks, only their corners read, and a shell triangle under them facing up
+  const layer = (z: number) => [{ x: 0, y: 0, z }, { x: 1, y: 0, z }, { x: 1, y: 1, z }, { x: 0, y: 1, z }];
+  const nodes = [...layer(0), ...layer(1), ...layer(2), { x: 0.1, y: 0.1, z: -1 }, { x: 0.9, y: 0.1, z: -1 }, { x: 0.1, y: 0.9, z: -1 }];
+  const brick = (from: number) => [...Array(20).keys()].map(k => from + (k % 8));
+  const parts = [[brick(0), brick(4)], [[12, 13, 14, 12, 13, 14]]];
+  const spun = (q: { x: number; y: number; z: number }) => ({ x: -q.x, y: q.y, z: -q.z });
+
+  it('are the near face from the end, and one to each brick from the side, never the one between them', () => {
+    expect(calcFacesInView(nodes, parts, q => q)[0]).toHaveLength(1);
+    expect(calcFacesInView(nodes, parts, q => ({ x: q.z, y: q.y, z: -q.x }))[0]).toHaveLength(2);
+  });
+
+  it('leave out a shell behind the bricks, and one turned away', () => {
+    expect(calcFacesInView(nodes, [parts[1]], q => q)[0]).toHaveLength(1);
+    expect(calcFacesInView(nodes, parts, q => q)[1]).toHaveLength(0);
+    expect(calcFacesInView(nodes, parts, spun)[1]).toHaveLength(0);
   });
 });

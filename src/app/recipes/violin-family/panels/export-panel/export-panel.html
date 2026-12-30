@@ -20,7 +20,7 @@
     <div class="export-groups">
         @for (group of groups; track group.label) {
             @if (readyCount(group.rows)) {
-                <details class="export-group" [open]="$first">
+                <details class="export-group" name="export-group" [open]="$first">
                     <summary><span class="export-group__chevron">▶</span>{{ group.label }}<span class="export-group__count">{{ readyCount(group.rows) }}</span></summary>
                     <div class="export-group__body">
                         @for (row of group.rows; track row.type) {
@@ -42,5 +42,8 @@
             }
         }
 
+        @if (offersMeshes) {
+        <app-vf-export-3d-panel [params]="params" [flags]="flags" [fileName]="fileName" (drawn)="drawMesh($event)"></app-vf-export-3d-panel>
+        }
     </div>
 </section>

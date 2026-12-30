@@ -55,7 +55,7 @@ export const LANDING = {
 
 // what `mesh` and `modes` both take
 const MESH_OPTIONS = {
-  '--step <mm>': 'The size of the mesh\'s elements, the 3D Export panel\'s unless you say. Compare only results found at the same one.',
+  '--step <mm>': 'The size of the mesh\'s elements, the Export panel\'s unless you say. Compare only results found at the same one.',
   '--modes <n>': 'How many modes to find, `12` unless you say. The six in which the part moves whole aren\'t counted.',
   '--no-bar': 'Leave the bass bar off the top.',
   '--no-post': 'Leave the sound post out of the instrument.',

@@ -1,4 +1,4 @@
-// A part as a CalculiX deck, built and named as the 3D Export panel builds and names it, and the
+// A part as a CalculiX deck, built and named as the Export panel builds and names it, and the
 // sidecar that lets a caller read the results back without the app: each deck node's plan and
 // mid-surface position, the plate's outline and joint, the options, and where the design came from.
 

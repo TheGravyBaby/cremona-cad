@@ -1,51 +1,43 @@
-<section class="ui-group">
-    <div class="export-groups">
-        @if (meshesReady.size) {
-        <details class="export-group" open>
-            <summary><span class="export-group__chevron">▶</span>FEM Meshes<span class="export-group__count">{{ meshesReady.size }}</span></summary>
-            <div class="export-group__body">
-                <div class="input-group basic-row field-row" role="group">
-                    <label class="field-cell">
-                        <span class="field-title">Element Size</span>
-                        <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="step" (input)="changeOptions()"
-                            [attr.aria-invalid]="isFailed('mesh.step')" />
-                    </label>
-                    <label class="field-cell">
-                        <span class="field-title">Modes</span>
-                        <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="modes" (input)="changeOptions()"
-                            [attr.aria-invalid]="isFailed('mesh.modes')" />
-                    </label>
-                </div>
-                @for (mesh of meshes; track mesh.id) {
-                @if (meshesReady.has(mesh.id)) {
-                <div class="export-row">
-                    <div class="export-row__head">
-                        <span class="export-row__name">{{ mesh.name }}</span>
-                        @if ((mesh.id === 'top' || mesh.id === 'instrument') && hasBar) {
-                        <div class="toggle">
-                            <input type="checkbox" [(ngModel)]="bar" (change)="changeOptions()" /><span>Bass Bar</span>
-                        </div>
-                        }
-                        @if (mesh.id === 'instrument' && hasPost) {
-                        <div class="toggle">
-                            <input type="checkbox" [(ngModel)]="post" (change)="changeOptions()" /><span>Sound Post</span>
-                        </div>
-                        }
-                    </div>
-                    <span class="export-row__desc">{{ describeMesh(mesh.id) }}</span>
-                    <span class="export-row__desc">{{ describeBuilt(mesh.id) }}</span>
-                    <div class="export-row__actions">
-                        <button type="button" class="recipe-btn" (click)="preview(mesh.id)">{{ isBuilt(mesh.id) ? 'Preview' : 'Build and Preview' }}</button>
-                        <button type="button" class="recipe-btn recipe-btn--export" (click)="saveDeck(mesh.id)">INP</button>
-                    </div>
+<details class="export-group" name="export-group" (toggle)="readVolumes()">
+    <summary><span class="export-group__chevron">▶</span>Finite Element Meshes<span class="export-group__count">{{ meshesReady.size }}</span></summary>
+    <div class="export-group__body">
+        <div class="input-group basic-row field-row" role="group">
+            <label class="field-cell">
+                <span class="field-title">Element Size</span>
+                <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="step" (input)="changeOptions()"
+                    [attr.aria-invalid]="isFailed('mesh.step')" />
+            </label>
+            <label class="field-cell">
+                <span class="field-title">Modes</span>
+                <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="modes" (input)="changeOptions()"
+                    [attr.aria-invalid]="isFailed('mesh.modes')" />
+            </label>
+        </div>
+        @for (mesh of meshes; track mesh.id) {
+        @if (meshesReady.has(mesh.id)) {
+        <div class="export-row">
+            <div class="export-row__head">
+                <span class="export-row__name">{{ mesh.name }}</span>
+                @if ((mesh.id === 'top' || mesh.id === 'instrument') && hasBar) {
+                <div class="toggle">
+                    <input type="checkbox" [(ngModel)]="bar" (change)="changeOptions()" /><span>Bass Bar</span>
                 </div>
                 }
+                @if (mesh.id === 'instrument' && hasPost) {
+                <div class="toggle">
+                    <input type="checkbox" [(ngModel)]="post" (change)="changeOptions()" /><span>Sound Post</span>
+                </div>
                 }
             </div>
-        </details>
+            <span class="export-row__desc">{{ describeMesh(mesh.id) }}</span>
+            <span class="export-row__desc">{{ describeBuilt(mesh.id) }}</span>
+            <div class="export-row__actions">
+                <button type="button" class="recipe-btn" (click)="preview(mesh.id)">{{ isBuilt(mesh.id) ? 'Preview' : 'Build and Preview' }}</button>
+                <button type="button" class="recipe-btn recipe-btn--export" (click)="saveDeck(mesh.id)">INP</button>
+            </div>
+        </div>
         }
+        }
+        <p class="hint">Meshes are CalculiX decks. Run one with the <code>ccx</code> command.</p>
     </div>
-    @if (meshesReady.size) {
-    <p class="hint">Meshes are CalculiX decks. Run one with the <code>ccx</code> command.</p>
-    }
-</section>
+</details>

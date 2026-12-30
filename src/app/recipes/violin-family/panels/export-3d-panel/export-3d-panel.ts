@@ -1,6 +1,6 @@
 import { Component, Input, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, isShellFolded, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
+import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, calcFacesInView, isShellFolded, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
 import { angleFromCenter, closestPointOnSegment, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, unitVec3, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { distPointToPolyline, makeMonotoneSpline, pointAtPolylineLength, polylineCumulativeLengths, polylineSlice, projectOntoPolyline } from '../../../../helpers/math/vibeMath';
 import { applyMatrix, pathFromPolyline } from '../../../../helpers/math/pathMath';
@@ -11,7 +11,7 @@ import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { Circle, Pt, Pt3D, Vec3 } from '../../../../models/types';
-import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, WoodPart } from '../../violin-family-types';
+import { RenderLayer, ViolinFamilyParams, WoodPart } from '../../violin-family-types';
 import { FemSolve, GarlandFemSolve, GarlandRun, InstrumentFemSolve, NeckFemSolve, NeckSolve, Plate, ScrollSolve, SurfaceRow, WoodConstants, WoodVolumes } from '../../violin-family-solves';
 import { calcWood } from '../material-properties-panel/material-properties-panel';
 import { PanelComponentBase } from '../panel-component-base';
@@ -29,11 +29,11 @@ import { calcPegboxCavity, calcScrollPathWidths, calcScrollWidthStations, pegbox
 import { defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { blockOffRibs, drawFirst, elementFolded, fillEveryField, garlandOpen, graduateFirst, leftOutOfMesh, liningOffBlock, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
-// The instrument as meshes for finite element analysis, offered on localhost only, like the
-// graduation they are built from, each with a CalculiX deck asking for its free modes in the woods
-// Material Properties gives its parts. A plate is shell elements drawn in the thickness each carries,
-// the top's bar a web hanging from it; the rib garland is ribs as shells, linings and blocks as
-// solids; the neck, head and fingerboard are solids; the instrument is all of them glued up. Panel,
+// The instrument as meshes for finite element analysis: a group of rows inside the export panel, which
+// mounts it on localhost only, once there is the graduation they are built from. Each has a CalculiX
+// deck asking for its free modes in the woods Material Properties gives its parts. A plate is shell
+// elements drawn in the thickness each carries, the top's bar a web hanging from it; the rib garland
+// is ribs as shells, linings and blocks as solids; the neck, head and fingerboard are solids; the instrument is all of them glued up. Panel,
 // then the plate's mesh and deck, the garland's, the neck's and the instrument's, then the wood in
 // every part, for its weight, read without a mesh, and the renders. The run's own options are blamed
 // as `mesh.step` and `mesh.modes`, though they are no params.
@@ -118,6 +118,9 @@ export interface FemMeshOptions {
 // by the distance up that line
 interface BarLine { foot: [Pt, Pt]; bottomZAt: (station: number) => number }
 
+// what a mesh is built with, the bar and the post only where they are drafted
+interface MeshRun { step: number; bar: boolean; post: boolean }
+
 // the meshes offered, each with the parts it is built of
 type MeshId = 'instrument' | 'top' | 'back' | 'garland' | 'neck';
 
@@ -141,7 +144,6 @@ const PART_ROLES: Record<WoodPart, string> = {
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
 export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestroy {
-  static readonly renderToggles: readonly ViolinFamilyToggleKey[] = [];
   protected readonly pal = ThemeService.getPalette('lamplight');
   @Input() fileName = '';
 
@@ -155,18 +157,28 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
   modes = 12;
   bar = true;
   post = true;
-  // the mesh drawn on the canvas, or null for the instrument as drafted
+  // the mesh drawn on the canvas, or null while the export panel's own sheet is there
   shown: MeshId | null = null;
-  // what can be exported, read when the canvas is drawn
-  meshesReady = new Set<MeshId>();
-  // the parts' volumes, read once the panel has drawn, since they take about half a second
+  // what it was built with, which the fields may since have left behind
+  private shownRun: MeshRun | null = null;
+  // the parts' volumes, read once the group is opened, since they take about half a second
   readonly volumes = signal<WoodVolumes | null>(null);
   private volumesTimer: ReturnType<typeof setTimeout> | undefined;
 
   override ngOnInit(): void {
+    // nothing drawn yet: the canvas is the export panel's until a mesh is previewed
     this.step = calcSeedStep(this.params);
-    super.ngOnInit();
+  }
+
+  readVolumes(): void {
+    clearTimeout(this.volumesTimer);
     this.volumesTimer = setTimeout(() => this.volumes.set(solvedWoodVolumes(this.params)));
+  }
+
+  get meshesReady(): Set<MeshId> {
+    let p = this.params;
+    let neckDrafted = !!(p.neck && p.scroll && p.stringSetup);
+    return new Set(!p.graduation ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'instrument') || neckDrafted));
   }
 
   ngOnDestroy(): void {
@@ -206,25 +218,30 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     return grams === null ? `${woods}.` : `${woods}. ${grams.toFixed(1)} g.`;
   }
 
-  private plateOptions(plate: Plate): FemMeshOptions {
-    return { plate, step: this.step, bar: plate === 'top' && this.bar && this.hasBar };
+  // the run the fields ask for
+  private get run(): MeshRun {
+    return { step: this.step, bar: this.bar && this.hasBar, post: this.post && this.hasPost };
   }
 
-  isBuilt(id: MeshId): boolean {
+  private plateOptions(plate: Plate, run: MeshRun): FemMeshOptions {
+    return { plate, step: run.step, bar: plate === 'top' && run.bar };
+  }
+
+  isBuilt(id: MeshId, run = this.run): boolean {
     let p = this.params;
-    if (id === 'top' || id === 'back') return isFemBuilt(p, this.plateOptions(id));
-    if (id === 'garland') return isFemGarlandBuilt(p, this.step);
-    if (id === 'neck') return isFemNeckBuilt(p, this.step);
-    return isFemInstrumentBuilt(p, this.step, this.bar && this.hasBar, this.post && this.hasPost);
+    if (id === 'top' || id === 'back') return isFemBuilt(p, this.plateOptions(id, run));
+    if (id === 'garland') return isFemGarlandBuilt(p, run.step);
+    if (id === 'neck') return isFemNeckBuilt(p, run.step);
+    return isFemInstrumentBuilt(p, run.step, run.bar, run.post);
   }
 
   // the mesh as held, built first if it isn't, which takes seconds
-  private buildMesh(id: MeshId): FemSolve | GarlandFemSolve | NeckFemSolve | InstrumentFemSolve | null {
+  private buildMesh(id: MeshId, run = this.run): FemSolve | GarlandFemSolve | NeckFemSolve | InstrumentFemSolve | null {
     let p = this.params;
-    if (id === 'top' || id === 'back') return solvedFem(p, this.plateOptions(id));
-    if (id === 'garland') return solvedFemGarland(p, this.step);
-    if (id === 'neck') return solvedFemNeck(p, this.step);
-    return solvedFemInstrument(p, this.step, this.bar && this.hasBar, this.post && this.hasPost);
+    if (id === 'top' || id === 'back') return solvedFem(p, this.plateOptions(id, run));
+    if (id === 'garland') return solvedFemGarland(p, run.step);
+    if (id === 'neck') return solvedFemNeck(p, run.step);
+    return solvedFemInstrument(p, run.step, run.bar, run.post);
   }
 
   describeBuilt(id: MeshId): string {
@@ -232,23 +249,25 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     let m = this.buildMesh(id)!;
     if (!m.nodes.length) return '';
     let elements = calcFemElements(id, m);
-    return `${m.nodes.length.toLocaleString('en-US')} nodes, ${elements.toLocaleString('en-US')} elements.${this.shown === id ? ' On the canvas now.' : ''}`;
+    return `${m.nodes.length.toLocaleString('en-US')} nodes, ${elements.toLocaleString('en-US')} elements.${this.shown === id && this.isBuilt(id, this.shownRun!) ? ' On the canvas now.' : ''}`;
   }
 
   preview(id: MeshId): void {
     this.buildMesh(id);
     this.shown = id;
+    this.shownRun = this.run;
     this.drawCanvas();
     this.reportSolveFailures();
   }
 
   reportSolveFailures(): void {
-    reportFailures(this.shownFailures, '3D Export');
+    reportFailures(this.shownFailures, 'Export');
   }
 
   saveDeck(id: MeshId): void {
     let built = this.buildMesh(id);
     if (!built) return;
+    if (this.shown) this.drawCanvas();
     this.shownFailures = built.failures;
     if (!this.shownFailures.length && !(this.modes > 0)) {
       this.shownFailures = [readFailure(new DraftError(needsAboveZero('CalculiX deck', 'modes'), 'mesh.modes'), 'CalculiX deck')];
@@ -264,18 +283,29 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     else saveDeckFile(`${name}-${id}.inp`, buildFemDeck(p, built as FemSolve, this.modes, name));
   }
 
-  // the element size, the modes or a toggle has moved: a mesh built with other options comes off the
-  // canvas, and what failed with the old ones is no longer red
+  // the element size, the modes or a toggle has moved: what failed with the old ones is no longer red.
+  // The mesh on the canvas stays as it was built, since another takes seconds, until one is asked for
   changeOptions(): void {
-    this.drawCanvas();
+    this.shownFailures = [];
+  }
+
+  // the export panel is putting a sheet of its own on the canvas
+  clearPreview(): void {
+    this.shown = null;
+    this.shownFailures = [];
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
-    let neckDrafted = !!(p.neck && p.scroll && p.stringSetup);
-    this.meshesReady = new Set(!p.graduation ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'instrument') || neckDrafted));
-    if (this.shown && (!this.meshesReady.has(this.shown) || !this.isBuilt(this.shown))) this.shown = null;
-    this.shownFailures = this.shown ? this.buildMesh(this.shown)!.failures : [];
+    // only the last mesh built is held, so once its deck is saved with other options that one is drawn
+    if (this.shown && !this.isBuilt(this.shown, this.shownRun!)) this.shownRun = this.run;
+    if (this.shown && (!this.meshesReady.has(this.shown) || !this.isBuilt(this.shown, this.shownRun!))) this.shown = null;
+    if (!this.shown) {
+      this.shownFailures = [];
+      return [];
+    }
+    let run = this.shownRun!;
+    this.shownFailures = this.buildMesh(this.shown, run)!.failures;
 
     let pc = solvedPlateContour(p)!;
     let n = p.neck ? solveNeck(p) : null;
@@ -285,23 +315,29 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     // and the board over it; the plates alone before that
     let front: RenderLayer[] = [...(g ? [renderGarland(g, this.pal)] : []), ...(p.stringSetup ? [renderBoardInPlan(p, this.pal)] : [])];
     if (this.shown === 'instrument') {
-      // everything as it was drafted, the post under the top while it is in, and the whole mesh over it all
-      let whole = solvedFemInstrument(p, this.step, this.bar && this.hasBar, this.post && this.hasPost)!;
-      let post = this.post && p.stringSetup ? solveStringSetup(p)?.soundPost : null;
+      // everything as it was drafted, the post under the top while it is in, and over each view the
+      // mesh as it is seen from there
+      let whole = solvedFemInstrument(p, run.step, run.bar, run.post)!;
+      let post = run.post && p.stringSetup ? solveStringSetup(p)?.soundPost : null;
       if (post) front.push(renderCircle(post, this.pal.ink(POST_INK), false, '2 2'));
-      front.push(renderFemInstrument(whole, this.pal), renderSolveFailures(whole.failures, this.pal.alert));
+      front.push(
+        renderFemInstrument(whole, 'front', this.pal),
+        renderTranslatedLayers([renderFemInstrument(whole, 'back', this.pal)], -p.body.width * PLATE_LAYOUT_GAP),
+        renderSolveFailures(whole.failures, this.pal.alert),
+      );
+      if (views) return renderNeckViews(p, n!, pc, this.pal, { ground: true, front, side: [renderFemInstrument(whole, 'side', this.pal)] });
     } else if (this.shown === 'neck') {
       // the board over the neck in plan as it was drafted, and the mesh over the neck's side
-      let neck = solvedFemNeck(p, this.step)!;
+      let neck = solvedFemNeck(p, run.step)!;
       let side = [renderFemNeck(neck, this.pal), renderSolveFailures(neck.failures, this.pal.alert)];
       return views ? renderNeckViews(p, n!, pc, this.pal, { ground: true, front: [renderBoardInPlan(p, this.pal)], side }) : side;
     } else if (this.shown === 'garland') {
-      let mesh = solvedFemGarland(p, this.step)!;
+      let mesh = solvedFemGarland(p, run.step)!;
       return [renderGarland(g!, this.pal), renderFemGarland(mesh, this.pal), renderSolveFailures(mesh.failures, this.pal.alert)];
     } else if (this.shown === 'top' || this.shown === 'back') {
       // a plate alone: the top with its holes, or the back where the plate contour lays it, to the top's left
       let back = this.shown === 'back';
-      let s = solvedFem(p, this.plateOptions(this.shown))!;
+      let s = solvedFem(p, this.plateOptions(this.shown, run))!;
       let outline = back ? [renderBackPlate(p, pc, this.pal, solvedRibArcs(p))] : [renderPlateContour(p, pc, this.pal, this.flags, false, false), renderFholes(p, this.pal)];
       return [
         ...outline,
@@ -1771,11 +1807,22 @@ export const renderFemNeck = (s: NeckFemSolve, pal: PanelPalette) => (g: any, ui
   renderPath(pathFromPolyline(s.board, true), pal.ink(BAR_INK), STROKE_WEIGHT.section)(g, ui);
 };
 
-// the built instrument from above: the top's elements, every node where the garland under it put it
-export const renderFemInstrument = (s: InstrumentFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+// the built instrument as it is seen from one side, in that view's own frame: a plate square on with
+// the neck and the board, or the neck and the board alone from the side, where the body is left as drafted
+export const renderFemInstrument = (s: InstrumentFemSolve, view: 'front' | 'back' | 'side', pal: PanelPalette) => (g: any, ui: any): void => {
   if (!s.top.length) return;
-  let top = s.top.map(tri => pathFromPolyline(tri.slice(0, 3).map(n => new Pt(s.nodes[n].x, s.nodes[n].y)), true)).join(' ');
-  renderPath(top, pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
+  let plate: Pt[][] = [], neck: Pt[][], board: Pt[][];
+  if (view === 'front') [plate, neck, board] = calcFacesInView(s.nodes, [s.top, s.neck, s.board], q => q);
+  else if (view === 'back') [plate, neck, board] = calcFacesInView(s.nodes, [s.back, s.neck, s.board], q => ({ x: -q.x, y: q.y, z: -q.z }));
+  else [neck, board] = calcFacesInView(s.nodes, [s.neck, s.board], q => ({ x: q.z, y: q.y, z: -q.x }));
+  let plateFaces = plate.map(face => pathFromPolyline(face, true)).join(' ');
+  let neckFaces = neck.map(face => pathFromPolyline(face, true)).join(' ');
+  let boardFaces = board.map(face => pathFromPolyline(face, true)).join(' ');
+  if (plateFaces) renderPath(plateFaces, pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
+  renderFilledPath(neckFaces, pal.ink(BLOCK_INK), 0.15, 'nonzero')(g, ui);
+  renderPath(neckFaces, pal.ink(BLOCK_INK), STROKE_WEIGHT.guide, 0.5)(g, ui);
+  if (boardFaces) renderFilledPath(boardFaces, pal.ink(BAR_INK), 0.15, 'nonzero')(g, ui);
+  if (boardFaces) renderPath(boardFaces, pal.ink(BAR_INK), STROKE_WEIGHT.guide, 0.5)(g, ui);
 };
 
 // fails a mesh whose element size is cleared or too fine to build

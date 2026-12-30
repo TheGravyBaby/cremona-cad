@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ViewChild } from '@angular/core';
 import { EXPORT_DESCRIPTIONS } from '../../../../docs/export-descriptions';
 import {
   angleFromCenter, angleWithinSweep, circleOnSide, dist, flipPointAboutY, normalizeRadians, pointOnCircle, ptOnSide, signedArcSweep, TURN,
@@ -13,6 +13,7 @@ import {
   buildMirroredSvg, buildPackedSvg, downloadPdf, downloadSvgFile, pageSizeFor, paginatePieces, PaperPage, paperFor, PdfPage, PieceGroup,
   SvgPathExport, SvgTextExport,
 } from '../../../../helpers/fileExporter';
+import { isLocalHost } from '../../../../helpers/debugDump';
 import { downloadDxfFile } from '../../../../helpers/dxfExporter';
 import { renderFilledPath, renderPath, renderText, renderTranslatedLayers } from '../../../../helpers/renderFuncs';
 import {
@@ -30,6 +31,7 @@ import {
 } from '../../violin-family-types';
 import { leftSide } from '../../violin-family-sides';
 import { PanelComponentBase } from '../panel-component-base';
+import { Export3dPanel } from '../export-3d-panel/export-3d-panel';
 import {
   NeckSolve,
   Plate,
@@ -64,7 +66,8 @@ import { drawFirst } from '../../../../docs/messages';
 // from the earlier panels' solvers, and the preview, the SVG, the PDF and the DXF are all written
 // from that one sheet. The two documents, the scaled drawings and the schematic, are pages of the
 // same paths and texts, so they preview and print the same way. Nothing is typed here, and nothing
-// is written back to the params. Panel, then the sheets, the scaled drawings and the schematic, then
+// is written back to the params. The FEM meshes are the 3D export panel's, mounted here as one more
+// group; all this one knows of them is whose turn it is on the canvas. Panel, then the sheets, the scaled drawings and the schematic, then
 // what exists for the sheets alone: the arch templates, the neck template, the plate solid and the
 // fingerboard solid.
 
@@ -147,7 +150,7 @@ const cutFirst = (d: string, strokeWidth = '.5'): SvgPathExport => ({ ...black(d
 
 @Component({
   selector: 'app-vf-export-panel',
-  imports: [],
+  imports: [Export3dPanel],
   templateUrl: './export-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
@@ -170,6 +173,12 @@ export class ExportPanel extends PanelComponentBase {
   ready = new Set<ExportReady>();
   // what is on the canvas: the schematic until a sheet or a document is picked, or the first sheet there is
   preview: ExportType | ExportDocument = 'schematic';
+  @ViewChild(Export3dPanel) private meshPanel?: Export3dPanel;
+
+  // on trial, so never offered off localhost, whatever the file carries
+  get offersMeshes(): boolean {
+    return isLocalHost() && !!this.params.graduation;
+  }
 
   // nothing is edited here, so an edit settling has nothing to say
   reportSolveFailures(): void {
@@ -178,7 +187,20 @@ export class ExportPanel extends PanelComponentBase {
 
   show(type: ExportType | ExportDocument): void {
     this.preview = type;
+    this.meshPanel?.clearPreview();
     this.drawCanvas();
+  }
+
+  // a mesh being previewed keeps the canvas through a change of theme or an undo
+  override drawCanvas(): void {
+    if (this.offersMeshes && this.meshPanel?.shown) this.meshPanel.drawCanvas();
+    else super.drawCanvas();
+  }
+
+  // the meshes have drawn: with none left to show, the sheet comes back
+  drawMesh(layers: RenderLayer[]): void {
+    if (this.meshPanel?.shown) this.drawn.emit(layers);
+    else super.drawCanvas();
   }
 
   protected buildCanvasLayers(): RenderLayer[] {

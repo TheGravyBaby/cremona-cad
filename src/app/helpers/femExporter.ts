@@ -1,10 +1,11 @@
 // Finite element export: a plan-view triangle mesh of a region with holes, and a CalculiX input deck
 // (.inp, Abaqus syntax) of shell and wedge elements for a frequency step. Neither knows what is being meshed:
-// the caller lifts the plan mesh onto its own surface and names the materials. Mesh, then deck.
+// the caller lifts the plan mesh onto its own surface and names the materials. Mesh, then what is seen
+// of one, then deck.
 
 import { Delaunay } from 'd3';
 import { Pt, Pt3D, Vec3 } from '../models/types';
-import { cross3, dot3, pointInPolygon, signedPolygonArea, stepAlong3 } from './math/simpleGeometry';
+import { cross, cross3, dist, dot3, pointInPolygon, signedPolygonArea, stepAlong3, subVec, subVec3 } from './math/simpleGeometry';
 import { buildPolylineIndex, distPointToPolylineIndexed, pointAtPolylineLength, polylineCumulativeLengths, projectOntoPolyline } from './math/vibeMath';
 
 // six-node triangles over a region in plan. The corner nodes come first, `corners` of them, then one
@@ -291,6 +292,62 @@ function stepAlongLine(line: Pt[], step: number): Pt[] {
   let length = cum[cum.length - 1];
   let n = Math.max(1, Math.round(length / step));
   return Array.from({ length: n + 1 }, (_, k) => pointAtPolylineLength(line, cum, k * length / n));
+}
+
+// how far one face stands in front of another to hide it, as a share of a face's own size: a warped
+// face's middle lies a hair off the triangles it is read as
+const IN_FRONT = 0.05;
+// an element's faces by their corners, each counterclockwise from outside, by how many nodes it has:
+// a six-node shell triangle's outside alone, a fifteen-node wedge's and a twenty-node brick's all round
+const ELEMENT_FACES: Record<number, number[][]> = {
+  6: [[0, 1, 2]],
+  15: [[0, 2, 1], [3, 4, 5], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5]],
+  20: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]],
+};
+
+// the faces of a mesh seen from far off, one list to each list of elements given. `turn` turns a node
+// to face the eye: x across, y up, z toward it. A face two elements share is inside the wood, one
+// turned away is out of sight, and so is one whose middle lies behind another
+export function calcFacesInView(nodes: Vec3[], parts: number[][][], turn: (q: Vec3) => Vec3): Pt[][][] {
+  let turned = nodes.map(turn);
+  let shared = new Map<string, number>();
+  let faces = parts.map(elements => elements.flatMap(element => ELEMENT_FACES[element.length].map(face => {
+    let corners = face.map(k => element[k]);
+    let key = [...corners].sort((a, b) => a - b).join(' ');
+    shared.set(key, (shared.get(key) ?? 0) + 1);
+    return { key, corners: corners.map(n => turned[n]) };
+  })));
+  let toward = faces.map(list => list.filter(f => shared.get(f.key) === 1 && signedPolygonArea(f.corners) > 1e-9).map(f => f.corners));
+
+  // every face as triangles, held by the cells of a grid they reach into
+  let all = toward.flat();
+  let cell = Math.max(1e-6, all.reduce((sum, [a, , c]) => sum + dist(a, c), 0) / (all.length || 1));
+  let grid = new Map<string, Vec3[][]>();
+  for (let corners of all) {
+    for (let k = 2; k < corners.length; k++) {
+      let tri = [corners[0], corners[k - 1], corners[k]];
+      let xs = tri.map(q => Math.floor(q.x / cell)), ys = tri.map(q => Math.floor(q.y / cell));
+      for (let i = Math.min(...xs); i <= Math.max(...xs); i++) {
+        for (let j = Math.min(...ys); j <= Math.max(...ys); j++) {
+          let at = `${i},${j}`;
+          if (grid.has(at)) grid.get(at)!.push(tri);
+          else grid.set(at, [tri]);
+        }
+      }
+    }
+  }
+  let isHidden = (corners: Vec3[]): boolean => {
+    let [x, y, z] = (['x', 'y', 'z'] as const).map(axis => corners.reduce((sum, q) => sum + q[axis], 0) / corners.length);
+    let middle = new Pt(x, y);
+    return (grid.get(`${Math.floor(x / cell)},${Math.floor(y / cell)}`) ?? []).some(tri => {
+      if (!pointInPolygon(middle, tri)) return false;
+      let [a, b, c] = tri;
+      let u = subVec3(b, a), v = subVec3(c, a), w = subVec(middle, a);
+      let area = cross(u, v);
+      return a.z + (cross(w, v) * u.z + cross(u, w) * v.z) / area > z + cell * IN_FRONT;
+    });
+  };
+  return toward.map(list => list.filter(corners => !isHidden(corners)).map(corners => corners.map(q => new Pt(q.x, q.y))));
 }
 
 // an orthotropic material in the deck's units: mm, N, MPa, and so tonnes per cubic mm. The

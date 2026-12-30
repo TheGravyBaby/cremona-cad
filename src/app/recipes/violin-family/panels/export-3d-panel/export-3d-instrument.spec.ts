@@ -8,6 +8,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { FlutingPanel } from '../fluting-panel/fluting-panel';
 import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
 import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
+import { calcFacesInView } from '../../../../helpers/femExporter';
 import { blank, seeded, ownWood } from './export-3d-spec-seeds';
 
 describe('the instrument glued up', () => {
@@ -54,6 +55,19 @@ describe('the instrument glued up', () => {
       expect(foot.z).toBeLessThan(-backEdge / 2 + 0.5);
     }
     expect(Math.min(...[...inTop].map(n => v.nodes[n].z))).toBeGreaterThan(Math.max(...[...inBack].map(n => v.nodes[n].z)));
+  });
+
+  it('shows its plates and its neck from outside, the board only where no plate is in front of it', () => {
+    const [top, neckFront, boardFront] = calcFacesInView(v.nodes, [v.top, v.neck, v.board], q => q);
+    const [back, neckBack, boardBack] = calcFacesInView(v.nodes, [v.back, v.neck, v.board], q => ({ x: -q.x, y: q.y, z: -q.z }));
+    const [neckSide, boardSide] = calcFacesInView(v.nodes, [v.neck, v.board], q => ({ x: q.z, y: q.y, z: -q.x }));
+    for (const faces of [neckFront, neckBack, neckSide, boardFront, boardSide]) expect(faces.length).toBeGreaterThan(0);
+    // nothing stands behind the back, and the board covers some of the top
+    expect(back).toHaveLength(v.back.length);
+    expect(top.length).toBeLessThan(v.top.length);
+    const middle = (face: { y: number }[]) => face.reduce((sum, q) => sum + q.y, 0) / face.length;
+    expect(Math.min(...boardFront.map(middle))).toBeLessThan(0.8 * p.body.height);
+    for (const face of boardBack) expect(middle(face)).toBeGreaterThan(0.95 * p.body.height);
   });
 
   it('stands every element the right way out, the plates\' along their own normals', () => {
