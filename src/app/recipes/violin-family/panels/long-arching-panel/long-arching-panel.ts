@@ -9,10 +9,11 @@ import { combinePathStrings, Matrix2D, pathFromLine, pathFromPolyline, transform
 import {
   renderGuideBaseline, renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { TooltipDirective } from '../../../../docs/tooltips';
 import { Pt } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
+import { warn } from '../../../../shared/message-emitter';
 import { applyRowMove, RowMove, RowReorderDirective, rowsWithMarker } from '../../../../shared/row-reorder';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
@@ -23,14 +24,19 @@ import { familyStandards } from '../../violin-family-seed';
 import { renderFluting, solvedFluting } from '../fluting-panel/fluting-panel';
 import { renderPlateContour, solvedPlateContour } from '../plate-contour-panel/plate-contour-panel';
 import { renderFholes } from '../fhole-contours-panel/fhole-contours-panel';
-import { archKink, drawFirst, fillEveryField, needsAboveZero, outOfRange, ribHeightsTooFarApart, tooLarge, tooSmall } from '../../../../docs/messages';
+import { archKink, drawFirst, needsAboveZero, outOfRange, ribHeightsTooFarApart, tooLarge, tooSmall } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
 
 // The arch along the body. The channel is cut first, at the gouge's own section; the arch is then
 // run from its peak down into the channel's inner flank and stops where it meets it tangentially,
 // so where it starts and ends is solved, not typed. The ribs are here too, since the side view
 // stands the top plate on them: their taper is placement, not carving, and tilts the plate as one
-// piece. Panel and renders, then the ribs, then the arch's landing and the arch.
+// piece. Panel and solve, then the ribs, the arch and its landings, and the side view.
+
+// the top plate takes the warm ink, the back the cold, the channel the one between
+export const TOP_ARCH_INK = 2;
+export const BACK_ARCH_INK = 0;
+export const CHANNEL_INK = 1;
 
 @Component({
   selector: 'app-vf-long-arching-panel',
@@ -60,6 +66,8 @@ export class LongArchingPanel extends PanelComponentBase<{ plate: Plate; source:
 
   reportSolveFailures(): void {
     reportFailures(this.a.failures, 'Long arching');
+    // under a title of its own, or it would take the place of the failures'
+    if (this.a.kinks.length) warn(this.a.kinks.join('\n'), 'Long arching kink');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -67,6 +75,7 @@ export class LongArchingPanel extends PanelComponentBase<{ plate: Plate; source:
     let pc = solvedPlateContour(p)!;
     let f = solvedFluting(p)!;
     let a = this.a = solveLongArching(p, f)!;
+    this.shownFailures = a.failures;
     let sideX = calcSideViewOffsetX(p);
     let side = renderBodySideProfile(p, a, pc, this.pal, true, { highlight: this.highlightedPart?.key ?? null, showGuides: this.flags.showModuleGuides });
     return [
@@ -123,218 +132,55 @@ export class LongArchingPanel extends PanelComponentBase<{ plate: Plate; source:
   }
 }
 
-function seedPlateArch(height: number, thickness: number): PlateArchParams {
-  let points = seedLongArchPoints(height);
-  return {
-    thickness,
-    long: { type: 'catenary' as const, height, peak: 50, peakRow: points.filter(pt => pt.t > 50).length, points },
-    cross: { type: 'cycloid' as const, d: 40, pct: 90, peak: 50, points: [{ x: 83, z: 50, mirror: true }], stations: [] },
-  };
+// a later panel reads the ribs and the arches by calling this; it returns and never writes to the
+// params. An end that found no tangency keeps its closest approach and still draws, since a little
+// sandpaper makes that join at the bench: it is a kink, not a failure
+export function solveLongArching(p: ViolinFamilyParams, f?: FlutingSolve): LongArchingSolve | null {
+  if (!p.arching || !p.fluting) return null;
+  let s: LongArchingSolve = { ribs: null, top: null, back: null, kinks: [], failures: [] };
+  f ??= solvedFluting(p)!;
+
+  try { s.ribs = solveRibs(p); } catch (e) { s.failures.push(readFailure(e, 'Ribs')); }
+  try { solvePlateArch(p, 'top', f, s); } catch (e) { s.failures.push(readFailure(e, 'Top plate')); }
+  try { solvePlateArch(p, 'back', f, s); } catch (e) { s.failures.push(readFailure(e, 'Back plate')); }
+  return s;
 }
 
-// a spline seeded free end to end rather than mirrored: the upper and lower bouts carry different
-// wood, so a long arch is rarely symmetric
-function seedLongArchPoints(height: number): LongArchParams['points'] {
-  return [
-    { t: 75, z: +(height * 0.85).toFixed(1), mirror: false },
-    { t: 25, z: +(height * 0.85).toFixed(1), mirror: false },
-  ];
+function solveRibs(p: ViolinFamilyParams): RibTaper {
+  let { ribHeightLower, ribHeightUpper } = p.arching!;
+  if (!(ribHeightLower > 0)) throw new DraftError(needsAboveZero('Ribs', 'lower rib height'), 'arching.ribHeightLower');
+  if (!(ribHeightUpper > 0)) throw new DraftError(needsAboveZero('Ribs', 'upper rib height'), 'arching.ribHeightUpper');
+  let taper = solveRibTaper(p);
+  if (!taper) throw new DraftError(ribHeightsTooFarApart(calcMaxRibTaper(p)), `arching.${ribHeightLower > ribHeightUpper ? 'ribHeightLower' : 'ribHeightUpper'}`);
+  return taper;
 }
 
-// the top plate takes the warm ink, the back the cold, the channel the one between
-export const TOP_ARCH_INK = 2;
-export const BACK_ARCH_INK = 0;
-export const CHANNEL_INK = 1;
+function solvePlateArch(p: ViolinFamilyParams, plate: Plate, f: FlutingSolve, s: LongArchingSolve): void {
+  let { thickness, long } = p.arching![plate];
+  let { type, height, peak, points } = long;
+  let label = plate === 'top' ? 'Top plate' : 'Back plate';
+  let path = `arching.${plate}.long`;
+  if (!f[plate]) throw new DraftError(drawFirst(label, 'fluting'), 'fluting');
+  if (!(thickness > 0)) throw new DraftError(needsAboveZero(label, 'thickness'), `arching.${plate}.thickness`);
+  if (!(height > 0)) throw new DraftError(needsAboveZero(label, 'arch height'), `${path}.height`);
 
-// right of the plan, where every panel leaves room. The back's gluing plane holds still while the
-// arching is edited, a fixed reference on the canvas, until the back's arch would reach the plan
-export function calcSideViewOffsetX(p: ViolinFamilyParams): number {
-  let a = p.arching!;
-  let clearance = Math.max(0.12 * p.body.height, 20 + a.back.thickness + a.back.long.height);
-  return p.body.width / 2 + p.body.overhang + p.body.rib + clearance;
-}
-
-export interface SideProfileOpts {
-  highlight?: { plate: Plate; source: number } | null;
-  showGuides?: boolean;
-  ground?: boolean;
-  fluting?: boolean;
-  // false for a plate drawn off the ribs, where the gluing face meets nothing
-  gluingFace?: boolean;
-}
-
-// the body's side profile: the rib between the two plates, the top growing up off it and the back
-// down. As the current module it is cut down the centreline, each plate's channel at both caps and
-// its arch running out of them; otherwise it is seen from the side, the plate's edge standing its
-// full length over the channel and the arch below it, crossed where each corner's flat ends. The
-// top plate is drawn flat and tilted onto the rib line by one transform, so the arch, channel and
-// guides know nothing of the taper. Ground, everything draws neutral: for a later panel where the
-// body is what the neck stands on. Fluting cuts the plate down the centreline as the current module
-// does, since the plate's edge standing over the channel would hide it, and keeps the channel in its
-// own ink even on the ground
-export const renderBodySideProfile = (
-  p: ViolinFamilyParams, a: LongArchingSolve, pc: PlateContourSolve, pal: PanelPalette, currentModule: boolean, opts: SideProfileOpts,
-) => (g: any, ui: any): void => {
-  let taper = a.ribs;
-  if (!taper) return;
-  let flatEnds = calcCornerFlatEnds(pc);
-  renderPath(defineRibSideProfile(p, taper), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
-  // the ui layer is Y-flipped, so its transform mirrors
-  let { dx, dy, angleDeg, pivotX, pivotY } = calcTopPlatePlacement(p, taper);
-  let gTop = g.append('g').attr('transform', `translate(${dx},${dy}) rotate(${angleDeg},${pivotX},${pivotY})`);
-  let uiTop = ui.append('g').attr('transform', `translate(${dx},${-dy}) rotate(${-angleDeg},${pivotX},${-pivotY})`);
-  renderPlateSideProfile(p, a, 'top', flatEnds, pal, currentModule, opts)(gTop, uiTop);
-  renderPlateSideProfile(p, a, 'back', flatEnds, pal, currentModule, opts)(g, ui);
-};
-
-// one plate in the side view, flat: the top's tilt is the caller's transform
-export const renderPlateSideProfile = (
-  p: ViolinFamilyParams, a: LongArchingSolve, plate: Plate, flatEnds: number[], pal: PanelPalette, currentModule: boolean, opts: SideProfileOpts,
-) => (g: any, ui: any): void => {
-  let isTop = plate === 'top';
-  let sign: 1 | -1 = isTop ? 1 : -1;
-  let outerZ = (isTop ? a.ribs!.zLower : 0) + sign * p.arching![plate].thickness;
-  let color = opts.ground ? pal.neutral : pal.ink(isTop ? TOP_ARCH_INK : BACK_ARCH_INK);
-  let channel = opts.ground && !opts.fluting ? pal.neutral : pal.ink(CHANNEL_INK);
-  let solved = a[plate];
-  let side = definePlateSideProfile(p, a, plate, flatEnds, !!(currentModule || opts.fluting), opts.gluingFace ?? true);
-
-  renderPath(side.frame, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
-  if (side.edge) renderPath(side.edge, color, STROKE_WEIGHT.section)(g, ui);
-  if (side.channel) renderPath(side.channel, channel, STROKE_WEIGHT.section)(g, ui);
-  if (!solved || !side.arch) return;
-
-  let { span, yStart, lowered, takeoff } = solved;
-  let xBase = outerZ - sign * takeoff.takeoffDepth;
-  // halo behind the point whose field has focus; a mirrored point halos both of its knots
-  if (opts.highlight?.plate === plate && lowered.type === 'spline') {
-    for (let knot of archSplineKnots(lowered.archHeight, lowered.points, lowered.peak)) {
-      if (knot.source === opts.highlight.source) renderPointHalo(new Pt(xBase + sign * knot.z, yStart + knot.t * span), color)(g, ui);
+  if (type === 'spline') {
+    // a cleared field reads as 0 against a range, so it is asked for first
+    needFields(label, path, { peak });
+    for (let [i, { t, z }] of points.entries()) needFields(label, `${path}.points[${i}]`, { t, z });
+    if (!(peak >= 5 && peak <= 95)) throw new DraftError(outOfRange(label, 'peak', 5, 95, '%'), `${path}.peak`);
+    for (let [i, { t, z }] of points.entries()) {
+      if (!(t >= 1 && t <= 99)) throw new DraftError(outOfRange(label, "a point's position", 1, 99, '%'), `${path}.points[${i}].t`);
+      if (!(z <= height)) throw new DraftError(tooLarge(label, "a point's height", height), `${path}.points[${i}].z`);
+      if (!(z >= -thickness)) throw new DraftError(tooSmall(label, "a point's height", -thickness), `${path}.points[${i}].z`);
     }
   }
-  renderPath(side.arch, color, STROKE_WEIGHT.section)(g, ui);
 
-  // the guide takes the arch as typed and the plate's outer surface, not the lowered arch against
-  // its takeoff: the takeoff moves with the channel, and a guide counting from it would label a
-  // height nobody typed
-  if (opts.showGuides) {
-    let authored = calcLongArchCurve(p.arching![plate].long);
-    renderGuideBaseline(new Pt(outerZ, 0), new Pt(outerZ, p.body.height), color)(g, ui);
-    for (let knot of calcArchGuideKnots(authored)) {
-      let y = yStart + knot.t * span;
-      let at = new Pt(outerZ + sign * knot.z, y);
-      renderGuideMeasure(new Pt(outerZ, y), at, color, 0, knot.z)(g, ui);
-      renderGuideKnot(at, color)(g, ui);
-    }
-  }
-};
-
-// where each corner's flat ends along the body, which the plate's edge is crossed at seen from the side
-function calcCornerFlatEnds(pc: PlateContourSolve): number[] {
-  let c = pc.corners;
-  return [c.U31 ?? c.U3, c.C21 ?? c.C2, c.C11 ?? c.C1, c.L31 ?? c.L3].flatMap(arc => arc ? [pointOnCircle(arc, arc.end).y] : []);
-}
-
-// the garland in the side view: the rib between the two gluing planes, crossed at each corner
-function defineRibSideProfile(p: ViolinFamilyParams, taper: RibTaper): string {
-  let rib = calcRibLine(p, taper);
-  return combinePathStrings([
-    `M 0 ${rib.yLow} L ${rib.zLow} ${rib.yLow} L ${rib.zHigh} ${rib.yHigh} L 0 ${rib.yHigh} Z`,
-    ...[p.corners!.UCr, p.corners!.LCr].map(corner => pathFromLine(new Pt(0, corner.y), new Pt(ribHeightAt(p, corner.y, taper), corner.y))),
-  ]);
-}
-
-// one plate's side profile as paths, flat, by what each is: the frame is the gluing face and the
-// plate's ends, the edge its outer face seen from the side, the channel the gouge's section at both
-// caps, the arch the long arch
-export interface PlateSideProfile { frame: string; edge: string | null; channel: string | null; arch: string | null }
-
-// cut down the centreline there's no slab outline: over all but the last few millimetres the
-// plate's outer surface is the arch, and a rectangle at plate level would contradict the curve.
-// Seen from the side, the arch shows only where it stands out past the slab
-export function definePlateSideProfile(
-  p: ViolinFamilyParams, a: LongArchingSolve, plate: Plate, flatEnds: number[], cut: boolean, gluingFace = true,
-): PlateSideProfile {
-  let isTop = plate === 'top';
-  let sign: 1 | -1 = isTop ? 1 : -1;
-  let h = p.body.height;
-  let innerZ = isTop ? a.ribs!.zLower : 0;
-  let outerZ = innerZ + sign * p.arching![plate].thickness;
-  let gouge = p.fluting![plate];
-  let land = p.fluting!.flutingEdge;
-  let solved = a[plate];
-
-  let frame = gluingFace ? [pathFromLine(new Pt(innerZ, 0), new Pt(innerZ, h))] : [];
-  let edge: string | null = null;
-  let channel: string | null = null;
-  if (cut) {
-    frame.push(pathFromPolyline([new Pt(innerZ, 0), new Pt(outerZ, 0), new Pt(outerZ, land)]));
-    frame.push(pathFromPolyline([new Pt(innerZ, h), new Pt(outerZ, h), new Pt(outerZ, h - land)]));
-    // the channel is the tool, not a curve fitted to the arch, so it's the same at both caps
-    channel = combinePathStrings([
-      defineChannelCapPath(p, gouge, outerZ, sign, true, solved?.takeoff.contactS),
-      defineChannelCapPath(p, gouge, outerZ, sign, false, solved?.farTakeoff.contactS),
-    ]);
-  } else {
-    for (let y of [0, h, ...flatEnds]) frame.push(pathFromLine(new Pt(innerZ, y), new Pt(outerZ, y)));
-    edge = pathFromLine(new Pt(outerZ, 0), new Pt(outerZ, h));
-  }
-
-  let arch: string | null = null;
-  if (solved) {
-    let whole = defineArchPath(solved.lowered, solved.span, solved.yStart, outerZ - sign * solved.takeoff.takeoffDepth, sign, solved.farZ);
-    arch = cut ? whole : occludePath(whole, `M ${innerZ} 0 L ${outerZ} 0 L ${outerZ} ${h} L ${innerZ} ${h} Z`).visible;
-  }
-  return { frame: combinePathStrings(frame), edge, channel, arch };
-}
-
-// the body's side profile as paths, the top plate already tilted onto the rib line, where the
-// render tilts its own group: what a sheet draws. The back is on the left
-export interface BodySideProfile { ribs: string; top: PlateSideProfile; back: PlateSideProfile }
-
-export function defineBodySideProfile(p: ViolinFamilyParams, a: LongArchingSolve, pc: PlateContourSolve, cut = false): BodySideProfile | null {
-  if (!a.ribs) return null;
-  let flatEnds = calcCornerFlatEnds(pc);
-  let onRibs = calcTopPlateMatrix(calcTopPlatePlacement(p, a.ribs));
-  let flat = definePlateSideProfile(p, a, 'top', flatEnds, cut);
-  return {
-    ribs: defineRibSideProfile(p, a.ribs),
-    top: {
-      frame: transformPath(flat.frame, onRibs),
-      edge: flat.edge && transformPath(flat.edge, onRibs),
-      channel: flat.channel && transformPath(flat.channel, onRibs),
-      arch: flat.arch && transformPath(flat.arch, onRibs),
-    },
-    back: definePlateSideProfile(p, a, 'back', flatEnds, cut),
-  };
-}
-
-// a spline is its control points, so every knot is marked; a catenary follows from the one height
-function calcArchGuideKnots(arch: LongArchCurve): { t: number; z: number }[] {
-  return arch.type === 'spline' ? archSplineKnots(arch.archHeight, arch.points, arch.peak) : [{ t: 0.5, z: arch.archHeight }];
-}
-
-// the arch over its span in the side view (canvas X = Z, canvas Y = body length)
-export function defineArchPath(arch: LongArchCurve, span: number, yStart: number, xBase: number, sign: 1 | -1, farZ: number): string {
-  return arch.type === 'catenary'
-    ? buildCatenaryPath(arch.archHeight, span, yStart, xBase, sign)
-    : buildSplinePath(arch.archHeight, span, yStart, xBase, sign, arch.points, arch.peak, undefined, farZ);
-}
-
-// the channel's own section at a body cap, in the side view, stopped at the arch's contact when
-// one is given: past it the arch is the surface
-export function defineChannelCapPath(p: ViolinFamilyParams, g: ChannelParams, xBase: number, sign: 1 | -1, atStart: boolean, sEnd?: number, n = 40): string {
-  let w = calcChannelHalfWidth(g.width, g.depth);
-  if (w <= 0) return '';
-  let centerY = p.fluting!.flutingEdge + w;
-  let end = Math.min(sEnd ?? w, w);
-  let pts: string[] = [];
-  for (let i = 0; i <= n; i++) {
-    let s = -w + ((end + w) * i) / n;
-    let y = atStart ? centerY + s : p.body.height - centerY - s;
-    pts.push(`${i === 0 ? 'M' : 'L'} ${xBase + sign * channelProfileZAt(s, g.width, g.depth)} ${y}`);
-  }
-  return pts.join(' ');
+  let arch = solveLongArch(p, calcLongArchCurve(long), p.fluting![plate]);
+  if (!arch) throw new DraftError(tooLarge(label, 'arch height'), `${path}.height`);
+  s[plate] = arch;
+  if (!arch.takeoff.tangent) s.kinks.push(archKink(label, 'lower'));
+  if (!arch.farTakeoff.tangent) s.kinks.push(archKink(label, 'upper'));
 }
 
 // the ribs taper because they are planed down after the back is glued on. The entered heights are
@@ -511,49 +357,211 @@ export function channelCenterlineZAt(p: ViolinFamilyParams, g: ChannelParams, la
   return s <= -w ? 0 : channelProfileZAt(Math.min(s, w), g.width, g.depth);
 }
 
-// a later panel reads the ribs and the arches by calling this; it returns and never writes to the
-// params. An end that found no tangency keeps its closest approach and is reported, since a little
-// sandpaper makes that join at the bench
-export function solveLongArching(p: ViolinFamilyParams, f?: FlutingSolve): LongArchingSolve | null {
-  if (!p.arching || !p.fluting) return null;
-  let a = p.arching;
-  let s: LongArchingSolve = { ribs: null, top: null, back: null, failures: [] };
-  f ??= solvedFluting(p)
-
-  solveSection(s.failures, 'Ribs', ['ribs'], () => {
-    if (!(a.ribHeightLower > 0)) return buildMiss(needsAboveZero('Ribs', 'lower rib height'), ['ribs']);
-    if (!(a.ribHeightUpper > 0)) return buildMiss(needsAboveZero('Ribs', 'upper rib height'), ['ribs']);
-    s.ribs = solveRibTaper(p);
-    if (!s.ribs) return buildMiss(ribHeightsTooFarApart(calcMaxRibTaper(p)), ['ribs']);
-    return null;
-  });
-
-  for (let plate of ['top', 'back'] as const) {
-    let label = plate === 'top' ? 'Top plate' : 'Back plate';
-    let pa = a[plate];
-    let arch = pa.long;
-    solveSection(s.failures, label, [plate], () => {
-      if (!f[plate]) return buildMiss(drawFirst(label, 'fluting'), [plate]);
-      if (!(pa.thickness > 0)) return buildMiss(needsAboveZero(label, 'thickness'), [plate]);
-      if (!(arch.height > 0)) return buildMiss(needsAboveZero(label, 'arch height'), [plate]);
-      if (arch.type === 'spline') {
-        // a cleared field reads as 0 against a range, so it is asked for first
-        if (![arch.peak, ...arch.points.flatMap(pt => [pt.t, pt.z])].every(Number.isFinite)) return buildMiss(fillEveryField(label), [plate]);
-        if (!(arch.peak >= 5 && arch.peak <= 95)) return buildMiss(outOfRange(label, 'peak', 5, 95, '%'), [plate]);
-        for (let pt of arch.points) {
-          if (!(pt.t >= 1 && pt.t <= 99)) return buildMiss(outOfRange(label, "a point's position", 1, 99, '%'), [plate]);
-          if (!(pt.z <= arch.height)) return buildMiss(tooLarge(label, "a point's height", arch.height), [plate]);
-          if (!(pt.z >= -pa.thickness)) return buildMiss(tooSmall(label, "a point's height", -pa.thickness), [plate]);
-        }
-      }
-      let solved = solveLongArch(p, calcLongArchCurve(arch), p.fluting![plate]);
-      if (!solved) return buildMiss(tooLarge(label, 'arch height'), [plate]);
-      s[plate] = solved;
-      for (let [end, where] of [[solved.takeoff, 'lower'], [solved.farTakeoff, 'upper']] as const) {
-        if (!end.tangent) s.failures.push(buildMiss(archKink(label, where), []));
-      }
-      return null;
-    });
-  }
-  return s;
+function seedPlateArch(height: number, thickness: number): PlateArchParams {
+  let points = seedLongArchPoints(height);
+  return {
+    thickness,
+    long: { type: 'catenary' as const, height, peak: 50, peakRow: points.filter(pt => pt.t > 50).length, points },
+    cross: { type: 'cycloid' as const, d: 40, pct: 90, peak: 50, points: [{ x: 83, z: 50, mirror: true }], stations: [] },
+  };
 }
+
+// a spline seeded free end to end rather than mirrored: the upper and lower bouts carry different
+// wood, so a long arch is rarely symmetric
+function seedLongArchPoints(height: number): LongArchParams['points'] {
+  return [
+    { t: 75, z: +(height * 0.85).toFixed(1), mirror: false },
+    { t: 25, z: +(height * 0.85).toFixed(1), mirror: false },
+  ];
+}
+
+// right of the plan, where every panel leaves room. The back's gluing plane holds still while the
+// arching is edited, a fixed reference on the canvas, until the back's arch would reach the plan
+export function calcSideViewOffsetX(p: ViolinFamilyParams): number {
+  let a = p.arching!;
+  let clearance = Math.max(0.12 * p.body.height, 20 + a.back.thickness + a.back.long.height);
+  return p.body.width / 2 + p.body.overhang + p.body.rib + clearance;
+}
+
+// where each corner's flat ends along the body, which the plate's edge is crossed at seen from the side
+function calcCornerFlatEnds(pc: PlateContourSolve): number[] {
+  let c = pc.corners;
+  return [c.U31 ?? c.U3, c.C21 ?? c.C2, c.C11 ?? c.C1, c.L31 ?? c.L3].flatMap(arc => arc ? [pointOnCircle(arc, arc.end).y] : []);
+}
+
+// the garland in the side view: the rib between the two gluing planes, crossed at each corner
+function defineRibSideProfile(p: ViolinFamilyParams, taper: RibTaper): string {
+  let rib = calcRibLine(p, taper);
+  return combinePathStrings([
+    `M 0 ${rib.yLow} L ${rib.zLow} ${rib.yLow} L ${rib.zHigh} ${rib.yHigh} L 0 ${rib.yHigh} Z`,
+    ...[p.corners!.UCr, p.corners!.LCr].map(corner => pathFromLine(new Pt(0, corner.y), new Pt(ribHeightAt(p, corner.y, taper), corner.y))),
+  ]);
+}
+
+// one plate's side profile as paths, flat, by what each is: the frame is the gluing face and the
+// plate's ends, the edge its outer face seen from the side, the channel the gouge's section at both
+// caps, the arch the long arch
+export interface PlateSideProfile { frame: string; edge: string | null; channel: string | null; arch: string | null }
+
+// cut down the centreline there's no slab outline: over all but the last few millimetres the
+// plate's outer surface is the arch, and a rectangle at plate level would contradict the curve.
+// Seen from the side, the arch shows only where it stands out past the slab
+export function definePlateSideProfile(
+  p: ViolinFamilyParams, a: LongArchingSolve, plate: Plate, flatEnds: number[], cut: boolean, gluingFace = true,
+): PlateSideProfile {
+  let isTop = plate === 'top';
+  let sign: 1 | -1 = isTop ? 1 : -1;
+  let h = p.body.height;
+  let innerZ = isTop ? a.ribs!.zLower : 0;
+  let outerZ = innerZ + sign * p.arching![plate].thickness;
+  let gouge = p.fluting![plate];
+  let land = p.fluting!.flutingEdge;
+  let solved = a[plate];
+
+  let frame = gluingFace ? [pathFromLine(new Pt(innerZ, 0), new Pt(innerZ, h))] : [];
+  let edge: string | null = null;
+  let channel: string | null = null;
+  if (cut) {
+    frame.push(pathFromPolyline([new Pt(innerZ, 0), new Pt(outerZ, 0), new Pt(outerZ, land)]));
+    frame.push(pathFromPolyline([new Pt(innerZ, h), new Pt(outerZ, h), new Pt(outerZ, h - land)]));
+    // the channel is the tool, not a curve fitted to the arch, so it's the same at both caps
+    channel = combinePathStrings([
+      defineChannelCapPath(p, gouge, outerZ, sign, true, solved?.takeoff.contactS),
+      defineChannelCapPath(p, gouge, outerZ, sign, false, solved?.farTakeoff.contactS),
+    ]);
+  } else {
+    for (let y of [0, h, ...flatEnds]) frame.push(pathFromLine(new Pt(innerZ, y), new Pt(outerZ, y)));
+    edge = pathFromLine(new Pt(outerZ, 0), new Pt(outerZ, h));
+  }
+
+  let arch: string | null = null;
+  if (solved) {
+    let whole = defineArchPath(solved.lowered, solved.span, solved.yStart, outerZ - sign * solved.takeoff.takeoffDepth, sign, solved.farZ);
+    arch = cut ? whole : occludePath(whole, `M ${innerZ} 0 L ${outerZ} 0 L ${outerZ} ${h} L ${innerZ} ${h} Z`).visible;
+  }
+  return { frame: combinePathStrings(frame), edge, channel, arch };
+}
+
+// the body's side profile as paths, the top plate already tilted onto the rib line, where the
+// render tilts its own group: what a sheet draws. The back is on the left
+export interface BodySideProfile { ribs: string; top: PlateSideProfile; back: PlateSideProfile }
+
+export function defineBodySideProfile(p: ViolinFamilyParams, a: LongArchingSolve, pc: PlateContourSolve, cut = false): BodySideProfile | null {
+  if (!a.ribs) return null;
+  let flatEnds = calcCornerFlatEnds(pc);
+  let onRibs = calcTopPlateMatrix(calcTopPlatePlacement(p, a.ribs));
+  let flat = definePlateSideProfile(p, a, 'top', flatEnds, cut);
+  return {
+    ribs: defineRibSideProfile(p, a.ribs),
+    top: {
+      frame: transformPath(flat.frame, onRibs),
+      edge: flat.edge && transformPath(flat.edge, onRibs),
+      channel: flat.channel && transformPath(flat.channel, onRibs),
+      arch: flat.arch && transformPath(flat.arch, onRibs),
+    },
+    back: definePlateSideProfile(p, a, 'back', flatEnds, cut),
+  };
+}
+
+// a spline is its control points, so every knot is marked; a catenary follows from the one height
+function calcArchGuideKnots(arch: LongArchCurve): { t: number; z: number }[] {
+  return arch.type === 'spline' ? archSplineKnots(arch.archHeight, arch.points, arch.peak) : [{ t: 0.5, z: arch.archHeight }];
+}
+
+// the arch over its span in the side view (canvas X = Z, canvas Y = body length)
+export function defineArchPath(arch: LongArchCurve, span: number, yStart: number, xBase: number, sign: 1 | -1, farZ: number): string {
+  return arch.type === 'catenary'
+    ? buildCatenaryPath(arch.archHeight, span, yStart, xBase, sign)
+    : buildSplinePath(arch.archHeight, span, yStart, xBase, sign, arch.points, arch.peak, undefined, farZ);
+}
+
+// the channel's own section at a body cap, in the side view, stopped at the arch's contact when
+// one is given: past it the arch is the surface
+export function defineChannelCapPath(p: ViolinFamilyParams, g: ChannelParams, xBase: number, sign: 1 | -1, atStart: boolean, sEnd?: number, n = 40): string {
+  let w = calcChannelHalfWidth(g.width, g.depth);
+  if (w <= 0) return '';
+  let centerY = p.fluting!.flutingEdge + w;
+  let end = Math.min(sEnd ?? w, w);
+  let pts: string[] = [];
+  for (let i = 0; i <= n; i++) {
+    let s = -w + ((end + w) * i) / n;
+    let y = atStart ? centerY + s : p.body.height - centerY - s;
+    pts.push(`${i === 0 ? 'M' : 'L'} ${xBase + sign * channelProfileZAt(s, g.width, g.depth)} ${y}`);
+  }
+  return pts.join(' ');
+}
+
+export interface SideProfileOpts {
+  highlight?: { plate: Plate; source: number } | null;
+  showGuides?: boolean;
+  ground?: boolean;
+  fluting?: boolean;
+  // false for a plate drawn off the ribs, where the gluing face meets nothing
+  gluingFace?: boolean;
+}
+
+// the body's side profile: the rib between the two plates, the top growing up off it and the back
+// down. As the current module it is cut down the centreline, each plate's channel at both caps and
+// its arch running out of them; otherwise it is seen from the side, the plate's edge standing its
+// full length over the channel and the arch below it, crossed where each corner's flat ends. The
+// top plate is drawn flat and tilted onto the rib line by one transform, so the arch, channel and
+// guides know nothing of the taper. Ground, everything draws neutral: for a later panel where the
+// body is what the neck stands on. Fluting cuts the plate down the centreline as the current module
+// does, since the plate's edge standing over the channel would hide it, and keeps the channel in its
+// own ink even on the ground
+export const renderBodySideProfile = (
+  p: ViolinFamilyParams, a: LongArchingSolve, pc: PlateContourSolve, pal: PanelPalette, currentModule: boolean, opts: SideProfileOpts,
+) => (g: any, ui: any): void => {
+  let taper = a.ribs;
+  if (!taper) return;
+  let flatEnds = calcCornerFlatEnds(pc);
+  renderPath(defineRibSideProfile(p, taper), pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  // the ui layer is Y-flipped, so its transform mirrors
+  let { dx, dy, angleDeg, pivotX, pivotY } = calcTopPlatePlacement(p, taper);
+  let gTop = g.append('g').attr('transform', `translate(${dx},${dy}) rotate(${angleDeg},${pivotX},${pivotY})`);
+  let uiTop = ui.append('g').attr('transform', `translate(${dx},${-dy}) rotate(${-angleDeg},${pivotX},${-pivotY})`);
+  renderPlateSideProfile(p, a, 'top', flatEnds, pal, currentModule, opts)(gTop, uiTop);
+  renderPlateSideProfile(p, a, 'back', flatEnds, pal, currentModule, opts)(g, ui);
+};
+
+// one plate in the side view, flat: the top's tilt is the caller's transform
+export const renderPlateSideProfile = (
+  p: ViolinFamilyParams, a: LongArchingSolve, plate: Plate, flatEnds: number[], pal: PanelPalette, currentModule: boolean, opts: SideProfileOpts,
+) => (g: any, ui: any): void => {
+  let isTop = plate === 'top';
+  let sign: 1 | -1 = isTop ? 1 : -1;
+  let outerZ = (isTop ? a.ribs!.zLower : 0) + sign * p.arching![plate].thickness;
+  let color = opts.ground ? pal.neutral : pal.ink(isTop ? TOP_ARCH_INK : BACK_ARCH_INK);
+  let channel = opts.ground && !opts.fluting ? pal.neutral : pal.ink(CHANNEL_INK);
+  let solved = a[plate];
+  let side = definePlateSideProfile(p, a, plate, flatEnds, !!(currentModule || opts.fluting), opts.gluingFace ?? true);
+
+  renderPath(side.frame, pal.neutral, STROKE_WEIGHT.guide)(g, ui);
+  if (side.edge) renderPath(side.edge, color, STROKE_WEIGHT.section)(g, ui);
+  if (side.channel) renderPath(side.channel, channel, STROKE_WEIGHT.section)(g, ui);
+  if (!solved || !side.arch) return;
+
+  let { span, yStart, lowered, takeoff } = solved;
+  let xBase = outerZ - sign * takeoff.takeoffDepth;
+  // halo behind the point whose field has focus; a mirrored point halos both of its knots
+  if (opts.highlight?.plate === plate && lowered.type === 'spline') {
+    for (let knot of archSplineKnots(lowered.archHeight, lowered.points, lowered.peak)) {
+      if (knot.source === opts.highlight.source) renderPointHalo(new Pt(xBase + sign * knot.z, yStart + knot.t * span), color)(g, ui);
+    }
+  }
+  renderPath(side.arch, color, STROKE_WEIGHT.section)(g, ui);
+
+  // the guide takes the arch as typed and the plate's outer surface, not the lowered arch against
+  // its takeoff: the takeoff moves with the channel, and a guide counting from it would label a
+  // height nobody typed
+  if (opts.showGuides) {
+    let authored = calcLongArchCurve(p.arching![plate].long);
+    renderGuideBaseline(new Pt(outerZ, 0), new Pt(outerZ, p.body.height), color)(g, ui);
+    for (let knot of calcArchGuideKnots(authored)) {
+      let y = yStart + knot.t * span;
+      let at = new Pt(outerZ + sign * knot.z, y);
+      renderGuideMeasure(new Pt(outerZ, y), at, color, 0, knot.z)(g, ui);
+      renderGuideKnot(at, color)(g, ui);
+    }
+  }
+};

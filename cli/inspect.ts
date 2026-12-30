@@ -27,7 +27,7 @@ import { bassBarAt, calcFholeClearances, solveBassBar } from '../src/app/recipes
 import { calcWood } from '../src/app/recipes/violin-family/panels/material-properties-panel/material-properties-panel';
 import { solvedWoodVolumes } from '../src/app/recipes/violin-family/panels/export-3d-panel/export-3d-panel';
 
-type StageSolve = { failures: { message: string; unsolved: string[] }[] } | null;
+type StageSolve = { failures: { message: string; unsolved: string[] }[]; kinks?: string[] } | null;
 
 type ParamGroup = Exclude<keyof ViolinFamilyParams, 'solved'>;
 
@@ -98,8 +98,11 @@ export function inspectUnweighed(p: ViolinFamilyParams) {
   return { stages, failures, readouts: calcReadouts(p) };
 }
 
+// an arch with a kink still draws, so it leaves nothing unsolved
 function listFailures(stage: string, s: StageSolve): Failure[] {
-  return (s?.failures ?? []).map(f => ({ stage, message: f.message, unsolved: [...f.unsolved] }));
+  let failures = (s?.failures ?? []).map(f => ({ stage, message: f.message, unsolved: [...f.unsolved] }));
+  let kinks = (s?.kinks ?? []).map(message => ({ stage, message, unsolved: [] }));
+  return [...failures, ...kinks];
 }
 
 // the failures of `inspectUnweighed` alone, solving only what `held` has no answer for and adding

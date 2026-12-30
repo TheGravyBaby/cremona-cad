@@ -115,6 +115,15 @@ describe('the failures held between commands', () => {
     expect(own[0].message).toMatch(/^On the left side: /);
   });
 
+  it('report a kink in the long arch, which still draws, as leaving nothing unsolved', () => {
+    const p = blank();
+    p.arching!.top.long.type = 'spline';
+    p.arching!.top.long.points = [{ t: 99, z: -1.9, mirror: false }];
+    const own = inspectUnweighed(p).failures.filter(f => f.stage === 'longArching');
+    expect(own).toHaveLength(1);
+    expect(own[0].unsolved).toEqual([]);
+  });
+
   it('answer as a full solve does, through edits early and late, a break and its repair', () => {
     const held: HeldChecks = {};
     const p = blank();

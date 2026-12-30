@@ -7,6 +7,7 @@ import {
   calcTopPlatePlacement,
 } from './long-arching-panel';
 import { channelProfileSlopeAt, channelProfileZAt } from '../../../../helpers/math/archMath';
+import { archKink } from '../../../../docs/messages';
 import { FlutingPanel } from '../fluting-panel/fluting-panel';
 import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
@@ -110,7 +111,7 @@ describe('the rib taper', () => {
     p.arching!.ribHeightLower = p.arching!.ribHeightUpper + calcMaxRibTaper(p) + 0.1;
     let s = solveLongArching(p)!;
     expect(s.ribs).toBeNull();
-    expect(s.failures.some(f => f.unsolved.includes('ribs'))).toBe(true);
+    expect(s.failures.map(f => f.field)).toEqual(['arching.ribHeightLower']);
     expect(s.top).not.toBeNull();
 
     p.arching!.ribHeightLower = p.arching!.ribHeightUpper + calcMaxRibTaper(p) - 0.1;
@@ -119,7 +120,7 @@ describe('the rib taper', () => {
     (p.arching as any).ribHeightLower = null;
     s = solveLongArching(p)!;
     expect(s.ribs).toBeNull();
-    expect(s.failures.some(f => f.unsolved.includes('ribs'))).toBe(true);
+    expect(s.failures.map(f => f.field)).toEqual(['arching.ribHeightLower']);
   });
 
   it('tilts the top plate as one rigid piece and leaves the back alone', () => {
@@ -173,14 +174,15 @@ describe('the long arch', () => {
     expect(one.farTakeoff.contactS).toBeLessThan(0);
   });
 
-  it('keeps the closest landing and reports it where no tangent exists', () => {
+  it('keeps the closest landing where no tangent exists, a kink and not a failure', () => {
     const p = seeded();
     p.arching!.top.long.type = 'spline';
     p.arching!.top.long.points = [{ t: 99, z: -1.9, mirror: false }];
     const s = solveLongArching(p)!;
     expect(s.top).not.toBeNull();
     expect(s.top!.farTakeoff.tangent).toBe(false);
-    expect(s.failures.some(f => f.unsolved.length === 0)).toBe(true);
+    expect(s.failures).toEqual([]);
+    expect(s.kinks).toEqual([archKink('Top plate', 'upper')]);
   });
 
   it('is the same arch whichever end it is solved from', () => {
@@ -208,7 +210,7 @@ describe('the long arch', () => {
     for (let s = 0; s <= 100; s += 5) expect(archZAt(calcLongArchCurve(arch), 100, s)).toBeCloseTo(archZAt(curve, 100, s), 9);
   });
 
-  it('fails a point above the peak, one deeper than the plate, a position off the body, and a cleared height, each naming its plate', () => {
+  it('fails a point above the peak, one deeper than the plate, a position off the body, and a cleared height, each naming its box', () => {
     const bad = (edit: (p: ViolinFamilyParams) => void): string[] => {
       const p = seeded();
       p.arching!.back.long.type = 'spline';
@@ -216,12 +218,13 @@ describe('the long arch', () => {
       const s = solveLongArching(p)!;
       expect(s.back).toBeNull();
       expect(s.top).not.toBeNull();
-      return s.failures.map(f => f.unsolved.join());
+      return s.failures.map(f => f.field!);
     };
-    expect(bad(p => { p.arching!.back.long.points[0].z = p.arching!.back.long.height + 1; })).toEqual(['back']);
-    expect(bad(p => { p.arching!.back.long.points[0].z = -p.arching!.back.thickness - 1; })).toEqual(['back']);
-    expect(bad(p => { p.arching!.back.long.points[0].t = 100; })).toEqual(['back']);
-    expect(bad(p => { (p.arching!.back.long as any).height = null; })).toEqual(['back']);
-    expect(bad(p => { p.arching!.back.long.peak = 3; })).toEqual(['back']);
+    expect(bad(p => { p.arching!.back.long.points[0].z = p.arching!.back.long.height + 1; })).toEqual(['arching.back.long.points[0].z']);
+    expect(bad(p => { p.arching!.back.long.points[0].z = -p.arching!.back.thickness - 1; })).toEqual(['arching.back.long.points[0].z']);
+    expect(bad(p => { p.arching!.back.long.points[0].t = 100; })).toEqual(['arching.back.long.points[0].t']);
+    expect(bad(p => { (p.arching!.back.long as any).height = null; })).toEqual(['arching.back.long.height']);
+    expect(bad(p => { p.arching!.back.long.points[1].t = 100; })).toEqual(['arching.back.long.points[1].t']);
+    expect(bad(p => { p.arching!.back.long.peak = 3; })).toEqual(['arching.back.long.peak']);
   });
 });

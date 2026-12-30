@@ -200,8 +200,6 @@ export interface FholeContoursSolve {
 }
 
 export type Plate = 'top' | 'back';
-export type LongArchingKey = 'ribs' | Plate;
-export type LongArchingFailure = SolveFailure<LongArchingKey>;
 
 // the tilted plane the top plate glues to, from the two rib heights: those heights as vertical rise
 // above the back plane, the tilt in radians, and the most the pair may differ by on this body
@@ -243,7 +241,9 @@ export interface LongArchingSolve {
   ribs: RibTaper | null;
   top: LongArchSolve | null;
   back: LongArchSolve | null;
-  failures: LongArchingFailure[];
+  // what to say of an arch that draws, but meets its channel at an angle
+  kinks: string[];
+  failures: SolveFailure[];
 }
 
 export type CrossArchingKey = Plate;
