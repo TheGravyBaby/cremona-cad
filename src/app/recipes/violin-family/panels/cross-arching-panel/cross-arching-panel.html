@@ -172,14 +172,19 @@
     </div>
     }
 
-    <div class="input-group basic-row field-row" role="group">
-        <div class="toggle">
-            <input type="checkbox" [checked]="view.overlay[plate] === 'contours'" (change)="toggleOverlay(plate, 'contours')" />
-            <span>Contours</span>
-        </div>
-        <div class="toggle">
-            <input type="checkbox" [checked]="view.overlay[plate] === 'wireframe'" (change)="toggleOverlay(plate, 'wireframe')" />
-            <span>Wireframe</span>
+    <div class="input-group basic-row field-row" role="group" aria-label="Renders">
+        <div class="field-cell field-cell--full">
+            <span class="field-title">Renders</span>
+            <div class="input-group basic-row">
+                <div class="toggle">
+                    <input type="checkbox" [checked]="view.overlay[plate] === 'contours'" (change)="toggleOverlay(plate, 'contours')" />
+                    <span>Contours</span>
+                </div>
+                <div class="toggle">
+                    <input type="checkbox" [checked]="view.overlay[plate] === 'wireframe'" (change)="toggleOverlay(plate, 'wireframe')" />
+                    <span>Wireframe</span>
+                </div>
+            </div>
         </div>
     </div>
 

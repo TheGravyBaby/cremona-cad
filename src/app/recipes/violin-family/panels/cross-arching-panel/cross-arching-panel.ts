@@ -9,10 +9,10 @@ import {
   buildCrownProfile, calcChannelHalfWidth, calcChordTrust, calcCrownKnotHeight, calcCrownOffsetTrust, catenarySideZAt, channelProfileZAt,
   CrownEnd, CrownFrame, cycloidZAt, solveArchTakeoff,
 } from '../../../../helpers/math/archMath';
-import { pathFromPolygon, pathFromPolyline, projectedPath, samplePathToPolyline } from '../../../../helpers/math/pathMath';
+import { pathFromPolyline, projectedPath, samplePathToPolyline } from '../../../../helpers/math/pathMath';
 import { buildContourRings, buildWireframe, buildWireframeStrip, RowSampledField, WireframeGeometry, WireframeStrip } from '../../../../helpers/math/pathVibes';
 import {
-  renderCircle, renderDashedLine, renderDragFrame, renderFilledPath, renderPath, renderPointHalo, renderSegment, renderSheetMarks, renderSolveFailures, renderTranslatedLayers,
+  renderCircle, renderDashedLine, renderDragFrame, renderPath, renderPointHalo, renderSegment, renderSheetMarks, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
 import { formatMm, SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
@@ -191,22 +191,24 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
       insides: this.flags.showPlateInside ? this.sliceInsides(s, y) : { top: null, back: null },
     });
 
-    let layers = [
-      renderPlateContour(p, pc, this.pal, this.flags, false),
-      renderFluting(p, f, this.pal, false),
-      renderFholes(p, this.pal),
-      renderTranslatedLayers([side], sideX),
-      stationLine,
-      renderPlanArch(runs.top, 'top', 0, y, this.pal),
-      renderPlanArch(runs.back, 'back', dx, y, this.pal),
-      section,
-    ];
-    for (let plate of this.plates) {
-      let mode = this.view.overlay[plate];
-      let c = this.sampled[plate];
-      if (mode === 'none' || !c) continue;
-      let geometry = mode === 'contours' ? this.contoursOf(plate, c) : this.wireframeOf(c);
-      layers.push(renderSurfaceOverlay(p, plate, c.surface, geometry, this.view, y, this.pal, this.dragging, this.onPointerDown));
+    // an overlay stands where the plan and side views do, the section left under it
+    let plate = this.plates.find(pl => this.view.overlay[pl] !== 'none' && this.sampled[pl]);
+    let layers: RenderLayer[];
+    if (plate) {
+      let c = this.sampled[plate]!;
+      let geometry = this.view.overlay[plate] === 'contours' ? this.contoursOf(plate, c) : this.wireframeOf(c);
+      layers = [section, renderSurfaceOverlay(p, plate, c.surface, geometry, this.view, y, this.pal, this.dragging, this.onPointerDown)];
+    } else {
+      layers = [
+        renderPlateContour(p, pc, this.pal, this.flags, false),
+        renderFluting(p, f, this.pal, false),
+        renderFholes(p, this.pal),
+        renderTranslatedLayers([side], sideX),
+        stationLine,
+        renderPlanArch(runs.top, 'top', 0, y, this.pal),
+        renderPlanArch(runs.back, 'back', dx, y, this.pal),
+        section,
+      ];
     }
     layers.push(renderSolveFailures(s.failures, this.pal.alert));
     return layers;
@@ -1042,16 +1044,13 @@ export function wireframeStripAt(surface: PlateSurface, y: number, sampleStep: n
   return buildWireframeStrip(buildSurfaceField(surface), y, rowAt(surface, y), sampleStep);
 }
 
-// the surface above the body, as a contour map or a wireframe, the cursor's station drawn across
+// the surface in the plan's place, as a contour map or a wireframe, the cursor's station drawn across
 // it; projected on every draw from geometry sampled once. The back's height field folds downward
 export const renderSurfaceOverlay = (
   p: ViolinFamilyParams, plate: Plate, surface: PlateSurface, geometry: SurfaceContours | WireframeGeometry,
   view: { rotX: number; rotY: number; rotZ: number }, y: number, pal: PanelPalette, dragging: boolean, onPointerDown: (event: PointerEvent) => void,
 ) => (g: any, ui: any): void => {
-  // above the plan, over the plate it is the surface of
-  let yOffset = p.body.height + 40;
-  let xOffset = plate === 'top' ? 0 : -p.body.width * PLATE_LAYOUT_GAP;
-  let proj = buildProjection(yOffset, p.body.height / 2, view.rotX, view.rotY, view.rotZ, plate === 'top' ? 1 : -1, xOffset);
+  let proj = buildProjection(0, p.body.height / 2, view.rotX, view.rotY, view.rotZ, plate === 'top' ? 1 : -1);
   let color = pal.ink(plate === 'top' ? TOP_ARCH_INK : BACK_ARCH_INK);
   let { sampleStepMm } = calcWireframeSampleSteps(p);
   let bounds;
@@ -1197,10 +1196,7 @@ export const renderCrossSection = (
     let flatEnd = inside ? inside.flatEnd : glueHalf;
     if (inside) {
       let across = inside.pts.map(pt => new Pt(pt.x, zBase + sign * pt.y));
-      let outer = opts.runs[plate].flatMap(run => run.pts).map(pt => new Pt(pt.x, zBase + sign * pt.y));
-      let wood = [...outer, new Pt(half, innerZ), ...[...across].reverse(), new Pt(-half, innerZ)];
-      parts.push(renderFilledPath(pathFromPolygon(wood), color, 0.15));
-      if (across.length) parts.push(renderPath(pathFromPolyline(across), color, STROKE_WEIGHT.section));
+      if (across.length) parts.push(renderPath(pathFromPolyline(across), pal.neutral, STROKE_WEIGHT.section));
     }
     for (let side of [1, -1]) {
       parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * flatEnd, innerZ), pal.neutral, STROKE_WEIGHT.guide));
