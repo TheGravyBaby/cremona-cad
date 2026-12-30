@@ -129,10 +129,6 @@ export function fourPointRadii(): string {
   return 'Volute: fill in every radius, each at least as large as the one before it.';
 }
 
-export function spiralCannotDraw(style: string): string {
-  return `Volute: the ${style} spiral can't be drawn at this eye radius. Try another radius.`;
-}
-
 export function spiralTooShort(): string {
   return 'Volute: the spiral is too short. Give it more turns.';
 }

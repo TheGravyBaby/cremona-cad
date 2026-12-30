@@ -19,7 +19,8 @@
         <label class="field-cell">
             <span class="field-title">Radius</span>
             <input type="number" class="basic-input" step="0.25" min="0.25" [style.border-color]="pal.ink(2)"
-                [(ngModel)]="v.eye.r" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="v.eye.r" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('scroll.eye.r')" />
         </label>
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
@@ -30,9 +31,11 @@
                 @if (v.fitToNeck) {
                 <input type="number" class="basic-input" data-xy="x" aria-label="Eye X" disabled [ngModel]="s.eye?.x" />
                 } @else {
-                <input type="number" class="basic-input" step="0.25" data-xy="x" aria-label="Eye X" [(ngModel)]="v.eye.x" (input)="recordEditAndRedraw()" />
+                <input type="number" class="basic-input" step="0.25" data-xy="x" aria-label="Eye X" [(ngModel)]="v.eye.x" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('scroll.eye.x')" />
                 }
-                <input type="number" class="basic-input" step="0.25" data-xy="y" aria-label="Eye Y" [(ngModel)]="v.eye.y" (input)="recordEditAndRedraw()" />
+                <input type="number" class="basic-input" step="0.25" data-xy="y" aria-label="Eye Y" [(ngModel)]="v.eye.y" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('scroll.eye.y')" />
             </div>
         </div>
     </div>
@@ -40,13 +43,15 @@
         @if (v.style === 'archimedean') {
         <label class="field-cell">
             <span class="field-title">Pitch</span>
-            <input type="number" class="basic-input" step="0.25" min="0.25" [(ngModel)]="v.pitch" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="0.25" min="0.25" [(ngModel)]="v.pitch" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('scroll.pitch')" />
         </label>
         }
         @if (v.style === 'kelly') {
         <label class="field-cell">
             <span class="field-title">Seed</span>
-            <input type="number" class="basic-input" step="0.25" min="0.25" [(ngModel)]="v.seedLength" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="0.25" min="0.25" [(ngModel)]="v.seedLength" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('scroll.seedLength')" />
         </label>
         }
         <label class="field-cell">
@@ -62,7 +67,8 @@
         <label class="field-cell field-cell--arc">
             <span class="field-title">V{{ i }} Radius</span>
             <input type="number" class="basic-input" step="0.25" min="0.25" [style.border-color]="arcInk(i)"
-                [(ngModel)]="v.arcRadii[i]" (input)="recordEditAndRedraw()" (focus)="highlightPart(i, arcInk(i))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.arcRadii[i]" (input)="recordEditAndRedraw()" (focus)="highlightPart(i, arcInk(i))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.arcRadii[' + i + ']')" />
         </label>
         }
     </div>
@@ -76,12 +82,14 @@
         <label class="field-cell">
             <span class="field-title">B0 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(3)"
-                [(ngModel)]="v.B0R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B0', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B0R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B0', pal.ink(1).faint(3))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.B0R')" />
         </label>
         <label class="field-cell">
             <span class="field-title">Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.B0Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B0', pal.ink(1).faint(3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B0Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B0', pal.ink(1).faint(3))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.B0Sweep')" />
         </label>
           <label class="field-cell">
             <span class="field-title">Height</span>
@@ -92,12 +100,14 @@
         <label class="field-cell">
             <span class="field-title">B1 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1)"
-                [(ngModel)]="v.B1R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B1', pal.ink(1))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B1R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B1', pal.ink(1))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.B1R')" />
         </label>
         <label class="field-cell">
             <span class="field-title">Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.B1Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B1', pal.ink(1))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B1Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B1', pal.ink(1))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.B1Sweep')" />
         </label>
          <label class="field-cell">
             <span class="field-title">Width</span>
@@ -108,12 +118,14 @@
         <label class="field-cell">
             <span class="field-title">B2 Radius</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1).faint(-3)"
-                [(ngModel)]="v.B2R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B2', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B2R" (input)="recordEditAndRedraw()" (focus)="highlightPart('B2', pal.ink(1).faint(-3))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.B2R')" />
         </label>
         <label class="field-cell">
             <span class="field-title">Sweep <span class="unit-label">°</span></span>
             <input type="number" class="basic-input" step="1" min="0" max="360"
-                [(ngModel)]="v.B2Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B2', pal.ink(1).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="v.B2Sweep" (input)="recordEditAndRedraw()" (focus)="highlightPart('B2', pal.ink(1).faint(-3))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('scroll.B2Sweep')" />
         </label>
           <label class="field-cell">
             <span class="field-title">H to W</span>

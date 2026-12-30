@@ -138,18 +138,19 @@ describe.each(STYLES)('the %s volute', style => {
 
 describe('the volute\'s failures', () => {
   it('fails every part for an eye with no radius or no place, and a four point whose radii close in', () => {
-    for (const edit of [
-      (p: ViolinFamilyParams) => { p.scroll!.eye.r = 0; },
-      (p: ViolinFamilyParams) => { p.scroll!.fitToNeck = false; (p.scroll!.eye as any).x = null; },
-      (p: ViolinFamilyParams) => { p.scroll!.style = 'fourPoint'; p.scroll!.arcRadii[3] = 1; },
-      (p: ViolinFamilyParams) => { p.scroll!.style = 'kelly'; p.scroll!.seedLength = 0; },
-    ]) {
+    for (const [blamed, edit] of [
+      ['eye.r', p => { p.scroll!.eye.r = 0; }],
+      ['eye.x', p => { p.scroll!.fitToNeck = false; (p.scroll!.eye as any).x = null; }],
+      ['eye.y', p => { (p.scroll!.eye as any).y = null; }],
+      ['arcRadii[3]', p => { p.scroll!.style = 'fourPoint'; p.scroll!.arcRadii[3] = 1; }],
+      ['pitch', p => { p.scroll!.style = 'archimedean'; p.scroll!.pitch = 0; }],
+      ['seedLength', p => { p.scroll!.style = 'kelly'; p.scroll!.seedLength = 0; }],
+    ] as [string, (p: ViolinFamilyParams) => void][]) {
       const p = seeded();
       edit(p);
       const s = solveVolute(p)!;
       expect(s.spiral).toBeNull();
-      expect(s.failures).toHaveLength(1);
-      expect(s.failures[0].unsolved).toContain('spiral');
+      expect(s.failures.map(f => f.field)).toEqual([`scroll.${blamed}`]);
     }
   });
 
@@ -166,7 +167,7 @@ describe('the volute\'s failures', () => {
     const s = solveVolute(p)!;
     expect(s.B0).not.toBeNull();
     expect(s.B1).toBeNull();
-    expect(s.failures.map(f => f.unsolved[0])).toEqual(['B1']);
+    expect(s.failures.map(f => f.field)).toEqual(['scroll.B1Sweep']);
   });
 
   it('stops the back at B2 when it doesn\'t sweep on past B1, and leaves the pegbox unsolved', () => {
@@ -175,7 +176,7 @@ describe('the volute\'s failures', () => {
     const s = solveVolute(p)!;
     expect(s.B1).not.toBeNull();
     expect(s.B2).toBeNull();
-    expect(s.failures.map(f => f.unsolved[0])).toEqual(['B2']);
+    expect(s.failures.map(f => f.field)).toEqual(['scroll.B2Sweep']);
     expect(solveScroll(p)!.B4).toBeNull();
   });
 

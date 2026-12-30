@@ -83,7 +83,7 @@ describe('the back', () => {
   const s = solved(p);
 
   it('runs the straight on from B2\'s end along its heading', () => {
-    const [a, b] = calcScrollLines(p, s).B3;
+    const [a, b] = calcScrollLines(p, s).B3!;
     meets(a, end(s.B2!));
     expect(dist(a, b)).toBeCloseTo(v.B3Length, 9);
     const h = heading(s.B2!.end);
@@ -91,7 +91,7 @@ describe('the back', () => {
   });
 
   it('turns B4 back the other way from the straight\'s foot, down to the hang below the nut', () => {
-    meets(end(s.B4!), calcScrollLines(p, s).B3[1]);
+    meets(end(s.B4!), calcScrollLines(p, s).B3![1]);
     expect(start(s.B4!).y).toBeCloseTo(-v.hang, 9);
   });
 
@@ -102,7 +102,7 @@ describe('the back', () => {
   });
 
   it('runs square from the duck tail to the neck\'s back, the nape filleting it in', () => {
-    const [a, b] = calcScrollLines(p, s).B5;
+    const [a, b] = calcScrollLines(p, s).B5!;
     meets(a, start(s.B4!));
     expect(b.y).toBeCloseTo(a.y, 9);
     meets(b, end(s.B6!));
@@ -116,7 +116,7 @@ describe('the back', () => {
     const q = tapered();
     q.scroll!.B5Angle = 15;
     const t = solved(q);
-    const [a, b] = calcScrollLines(q, t).B5;
+    const [a, b] = calcScrollLines(q, t).B5!;
     meets(a, start(t.B4!));
     meets(b, end(t.B6!));
     const tilt = 15 * Math.PI / 180;
@@ -132,7 +132,9 @@ describe('the back', () => {
     const t = solveScroll(q)!;
     expect(t.B4).toBeNull();
     expect(t.B6).toBeNull();
-    expect(t.failures.map(f => f.unsolved)).toEqual([['B4', 'B5', 'B6']]);
+    expect(t.failures.map(f => f.field)).toEqual(['scroll.B4R']);
+    // the straight before it still draws
+    expect(calcScrollLines(q, t).B3).not.toBeNull();
   });
 });
 
@@ -142,11 +144,11 @@ describe('the front', () => {
   const s = solved(p);
 
   it('runs up the flat from the nut\'s top, F1 turning back, the straight on, and F3 up into the spiral', () => {
-    const [a, b] = calcScrollLines(p, s).F0;
+    const [a, b] = calcScrollLines(p, s).F0!;
     expect(a.y).toBe(p.neck!.nutHeight);
     expect(b.y - a.y).toBe(v.F0Length);
     meets(start(s.F1!), b);
-    const [c, d] = calcScrollLines(p, s).F2;
+    const [c, d] = calcScrollLines(p, s).F2!;
     meets(c, end(s.F1!));
     meets(end(s.F3!), d);
     // F3 stops on a drawn arc of the spiral
@@ -162,7 +164,7 @@ describe('the front', () => {
     const t = solveScroll(q)!;
     expect(t.F3).toBeNull();
     expect(t.B6).not.toBeNull();
-    expect(t.failures.map(f => f.unsolved)).toEqual([['F3']]);
+    expect(t.failures.map(f => f.field)).toEqual(['scroll.F3R']);
   });
 
   it('stops the front at a cleared flat', () => {
@@ -170,6 +172,7 @@ describe('the front', () => {
     (q.scroll as any).F0Length = null;
     const t = solveScroll(q)!;
     expect(t.F1).toBeNull();
-    expect(t.failures.map(f => f.unsolved)).toEqual([['F0', 'F1', 'F2', 'F3']]);
+    expect(t.failures.map(f => f.field)).toEqual(['scroll.F0Length']);
+    expect(calcScrollLines(q, t).F2).toBeNull();
   });
 });

@@ -843,7 +843,7 @@ export function calcPegboxCavity(p: ViolinFamilyParams, s: ScrollSolve): Pt[] | 
   }
 
   let nutTop = new Pt(0, p.neck!.nutHeight);
-  let frontEnd = calcScrollLines(p, s).F2[1];
+  let frontEnd = calcScrollLines(p, s).F2![1];
   let underNut = rayPolylineIntersection(nutTop, TURN.half - NUT_WALL_LEAN, floor);
   let underThroat = rayPolylineIntersection(frontEnd, TURN.half, floor);
   if (!underNut || !underThroat || underNut.index > underThroat.index) return null;

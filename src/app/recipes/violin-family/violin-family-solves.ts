@@ -327,9 +327,6 @@ export interface CrossArchingSolve {
   failures: SolveFailure[];
 }
 
-export type NeckKey = 'neck' | 'heel';
-export type NeckFailure = SolveFailure<NeckKey>;
-
 // the neck in the side elevation, in the body section's frame (x up off the back's inner face, y up
 // the body). `root` is where the fingerboard plane stands off the plate edge, `bottomFront` where it
 // crosses the mortise floor, `neckTop` the nut's foot; `backNut`/`backRoot` the back line's ends,
@@ -351,7 +348,7 @@ export interface NeckSolve {
   heelCorner: Pt | null;
   heel: Arc | null;
   heelFace: [Pt, Pt] | null;
-  failures: NeckFailure[];
+  failures: SolveFailure[];
 }
 
 export type StringSetupKey = 'bridge' | 'nut' | 'fingerboard' | 'soundPost';
@@ -372,12 +369,9 @@ export interface StringSetupSolve {
   failures: StringSetupFailure[];
 }
 
-export type ScrollKey = 'spiral' | 'B0' | 'B1' | 'B2' | 'B3' | 'B4' | 'B5' | 'B6' | 'F0' | 'F1' | 'F2' | 'F3';
-export type ScrollFailure = SolveFailure<ScrollKey>;
-
 // the scroll's side profile, every arc placed, the spiral (V0 at the eye) held outermost first. The
 // straights between arcs (B3, B5, F0, F2) aren't held: calcScrollLines() reads them off. An arc
-// whose section failed is null, and so is everything solved after it
+// that failed is null, and so is everything solved after it
 export interface ScrollSolve {
   eye: Circle | null;
   spiral: Arc[] | null;
@@ -388,7 +382,7 @@ export interface ScrollSolve {
   B6: Arc | null;
   F1: Arc | null;
   F3: Arc | null;
-  failures: ScrollFailure[];
+  failures: SolveFailure[];
 }
 
 export type ScrollWidthsKey = keyof ScrollWidths | 'hipHeight' | 'duckTailStraight' | 'wall';

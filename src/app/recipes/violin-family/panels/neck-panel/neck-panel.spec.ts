@@ -76,17 +76,17 @@ describe('the neck solve', () => {
     expect(cello.neck!.angle).toBe(p.neck!.angle);
   });
 
-  it('fails a cleared field and a negative mortise rather than drawing, naming the neck', () => {
-    for (const edit of [
-      (p: ViolinFamilyParams) => { (p.neck as any).length = null; },
-      (p: ViolinFamilyParams) => { p.neck!.mortiseDepth = -1; },
-      (p: ViolinFamilyParams) => { (p.plateContour!.button as any).height = null; },
-    ]) {
+  it('fails a cleared field and a negative mortise rather than drawing, naming the field', () => {
+    for (const [blamed, edit] of [
+      ['neck.length', p => { (p.neck as any).length = null; }],
+      ['neck.mortiseDepth', p => { p.neck!.mortiseDepth = -1; }],
+      ['plateContour.button.height', p => { (p.plateContour!.button as any).height = null; }],
+    ] as [string, (p: ViolinFamilyParams) => void][]) {
       const p = seeded();
       edit(p);
       const s = solveNeck(p)!;
       expect(s.root).toBeNull();
-      expect(s.failures.map(f => f.unsolved)).toEqual([['neck', 'heel']]);
+      expect(s.failures.map(f => f.field)).toEqual([blamed]);
     }
   });
 });
@@ -106,7 +106,7 @@ describe('the nut', () => {
     p.neck!.heelRadius = 0;
     const s = solveNeck(p)!;
     expect(s.heel).toBeNull();
-    expect(s.failures.map(f => f.unsolved)).toEqual([['heel']]);
+    expect(s.failures.map(f => f.field)).toEqual(['neck.heelRadius']);
     expect(dist(s.neckTop!, before)).toBeLessThan(1e-9);
   });
 
@@ -226,7 +226,7 @@ describe('the heel', () => {
     const s = solveNeck(p)!;
     expect(s.heel).toBeNull();
     expect(s.backRoot).not.toBeNull();
-    expect(s.failures.map(f => f.unsolved)).toEqual([['heel']]);
+    expect(s.failures.map(f => f.field)).toEqual(['neck.heelAngle']);
   });
 
   it('reports a back run out past the button tip, where no cove reaches, and draws the back straight', () => {
@@ -235,7 +235,7 @@ describe('the heel', () => {
     const s = solveNeck(p)!;
     expect(s.heel).toBeNull();
     expect(s.backRoot).not.toBeNull();
-    expect(s.failures.map(f => f.unsolved)).toEqual([['heel']]);
+    expect(s.failures.map(f => f.field)).toEqual(['neck.lowerThickness']);
   });
 });
 
