@@ -251,7 +251,7 @@ export function renderNeckViews(
   let a = solveLongArching(p)!;
   let w = p.scroll ? solveScrollWidths(p) : null;
   let scroll = w && !w.scroll.failures.length ? w.scroll : undefined;
-  let scrollInPlan = scroll && !w!.failures.some(f => f.unsolved.length) ? scroll : null;
+  let scrollInPlan = scroll && !w!.failures.length ? scroll : null;
   let side = [
     renderBodySideProfile(p, a, pc, pal, false, { ground: true }),
     renderNeck(p, n, pal, { guides: opts.guides, ground: opts.ground, scroll }),

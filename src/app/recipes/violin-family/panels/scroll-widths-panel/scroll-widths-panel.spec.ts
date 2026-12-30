@@ -131,16 +131,16 @@ describe('the scroll widths', () => {
   });
 
   it('report what Ceruti pushed into place: an eye narrower than the turn outside it, a crown past the poll, hips below the duck tail', () => {
-    for (const [edit, keys] of [
-      [(p: ViolinFamilyParams) => { p.scroll!.widths.eye = p.scroll!.widths.turn2Bottom - 1; }, ['turn2Bottom', 'eye']],
-      [(p: ViolinFamilyParams) => { p.scroll!.widths.crown = p.scroll!.widths.poll + 1; }, ['crown', 'poll']],
-      [(p: ViolinFamilyParams) => { p.scroll!.widths.foot = p.scroll!.widths.duckTail - 1; }, ['duckTail', 'foot']],
-      [(p: ViolinFamilyParams) => { p.scroll!.hipHeight = -20; }, ['hipHeight']],
+    for (const [edit, blamed] of [
+      [(p: ViolinFamilyParams) => { p.scroll!.widths.eye = p.scroll!.widths.turn2Bottom - 1; }, 'scroll.widths.eye'],
+      [(p: ViolinFamilyParams) => { p.scroll!.widths.crown = p.scroll!.widths.poll + 1; }, 'scroll.widths.poll'],
+      [(p: ViolinFamilyParams) => { p.scroll!.widths.foot = p.scroll!.widths.duckTail - 1; }, 'scroll.widths.foot'],
+      [(p: ViolinFamilyParams) => { p.scroll!.hipHeight = -20; }, 'scroll.hipHeight'],
     ] as const) {
       const p = seeded();
       edit(p);
       const w = solveScrollWidths(p)!;
-      expect(w.failures.map(f => f.unsolved)).toEqual([keys]);
+      expect(w.failures.map(f => f.field)).toEqual([blamed]);
     }
   });
 
@@ -164,7 +164,7 @@ describe('the scroll widths', () => {
   it('report a cleared width, and nothing past a side that didn\'t solve', () => {
     const p = seeded();
     (p.scroll!.widths as any).eye = null;
-    expect(solveScrollWidths(p)!.failures).toHaveLength(1);
+    expect(solveScrollWidths(p)!.failures.map(f => f.field)).toEqual(['scroll.widths.eye']);
     const q = seeded();
     q.scroll!.hang = 200;
     const w = solveScrollWidths(q)!;

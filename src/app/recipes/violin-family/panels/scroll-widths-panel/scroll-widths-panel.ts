@@ -12,7 +12,7 @@ import { occludePath } from '../../../../helpers/math/pathVibes';
 import {
   renderCircle, renderCrosshair, renderDashLine, renderPath, renderPointHalo, renderSheetMarks, renderSolveFailures, renderStroke, StrokeShape,
 } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { Arc, Circle, Pt, Pt3D } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
@@ -24,14 +24,14 @@ import {
   ViolinFamilyToggleKey,
 } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
-import {
-  ScrollSolve,
-  ScrollWidthsFailure,
-  ScrollWidthsSolve,
-} from '../../violin-family-solves';
+import { ScrollSolve, ScrollWidthsSolve } from '../../violin-family-solves';
 import { buildVoluteMeasures, calcNutThickness, renderScrollNeck, calcScrollExtent, calcScrollNeckStub } from '../volute-panel/volute-panel';
 import { defineSideScrollPath, calcScrollLines, solveScroll } from '../pegbox-panel/pegbox-panel';
-import { fillEveryField, needsAboveZero, needsZeroOrMore, spiralTooShort, tooLarge, tooSmall } from '../../../../docs/messages';
+import { needsAboveZero, needsZeroOrMore, spiralTooShort, tooLarge, tooSmall } from '../../../../docs/messages';
+
+// The widths the scroll is sawn and carved to, hung on its side profile: the front's by height, sawn
+// straight, and the back's by distance along its path, over the crown and round the volute in to the
+// eye. Panel and solve, then the views from behind and in front, the widths along the path, and the renders.
 
 export type ScrollStationKey = 'nut' | 'neck' | keyof ScrollWidths;
 export type ScrollStation = { key: ScrollStationKey; at: Pt; width: number };
@@ -45,6 +45,8 @@ const SCROLL_VIEW_WIDTHS: Partial<Record<ScrollStationKey, 'front' | 'back'>> = 
 export const STACK = { first: 3, pitch: 3.8, text: 4 };
 // two widths' levels closer than this on the paper set their figures apart along the line
 const LEVEL_PITCH = 4;
+// the wall under the nut leans in toward the scroll as it drops, by this much off square
+const NUT_WALL_LEAN = 15 * TURN.degree;
 
 @Component({
   selector: 'app-vf-scroll-widths-panel',
@@ -56,130 +58,59 @@ export class ScrollWidthsPanel extends PanelComponentBase<ScrollStationKey> {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showModuleArcs', 'showModuleGuides', 'showScrollMeasurements'];
   protected readonly pal = ThemeService.getPalette('stones');
 
-  // what the last draw solved; reportSolveFailures() reads it
-  w!: ScrollWidthsSolve;
-
   reportSolveFailures(): void {
-    reportFailures([...this.w.scroll.failures, ...this.w.failures], 'Scroll Widths');
+    reportFailures(this.shownFailures, 'Scroll Widths');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
-    let w = this.w = solveScrollWidths(p)!;
+    let w = solveScrollWidths(p)!;
     let s = w.scroll;
-    let whole = !s.failures.length && !w.failures.some(f => f.unsolved.length);
+    this.shownFailures = [...s.failures, ...w.failures];
     return [
       renderScrollNeck(p, s, this.pal, false),
-      ...(whole ? [
+      ...(this.shownFailures.length ? [] : [
         renderPath(defineSideScrollPath(p, s), this.pal.neutral, STROKE_WEIGHT.trace),
         renderScrollWidths(p, s, this.pal, this.highlightedPart, this.flags.showModuleGuides, this.flags.showModuleArcs, this.flags.showScrollMeasurements),
-      ] : []),
-      renderSolveFailures([...s.failures, ...w.failures], this.pal.alert),
+      ]),
+      renderSolveFailures(this.shownFailures, this.pal.alert),
     ];
   }
 }
 
-const renderScrollViewPart = (backView: ScrollView, frontView: ScrollView, part: keyof ScrollView, color: string) => (g: any, ui: any): void => {
-  for (let stroke of [...backView[part], ...frontView[part]]) renderStroke(stroke, color)(g, ui);
-};
+// the scroll's side solved, and the widths checked against it. Returns and never writes
+export function solveScrollWidths(p: ViolinFamilyParams): ScrollWidthsSolve | null {
+  let scroll = solveScroll(p);
+  if (!scroll) return null;
+  let s: ScrollWidthsSolve = { scroll, failures: [] };
+  if (scroll.failures.length) return s;
 
-const renderWidthMark = (stations: ScrollStation[], key: ScrollStationKey, center: number, half: boolean, color: string) => (g: any, ui: any): void => {
-  let station = stations.find(st => st.key === key);
-  if (!station) return;
-  let r = station.width / 2;
-  if (half) renderPath(arcPathData(new Pt(center, station.at.y), r, TURN.half, TURN.full), color, STROKE_WEIGHT.guide)(g, ui);
-  else renderCircle(new Circle(center, station.at.y, r), color)(g, ui);
-};
+  try { checkScrollWidths(p, scroll); } catch (e) { s.failures.push(readFailure(e, 'Scroll widths')); }
+  return s;
+}
 
-const renderWidthCrosshairs = (stations: ScrollStation[], key: ScrollStationKey, center: number, color: string) => (g: any, ui: any): void => {
-  let station = stations.find(st => st.key === key);
-  if (!station) return;
-  renderCrosshair(station.at, color)(g, ui);
-  for (let side of [1, -1]) renderCrosshair(new Pt(center + side * station.width / 2, station.at.y), color)(g, ui);
-};
+// where the Ceruti recipe pushed a width up to the one it has to stand out past, or the hips up to
+// the duck tail, this says so. The turns may narrow as well as widen, but the eye stands out in front
+// of the last turn's back, so it is at least as wide as the second turn's bottom
+function checkScrollWidths(p: ViolinFamilyParams, scroll: ScrollSolve): void {
+  let { widths: w, hipHeight, duckTailStraight, wall } = p.scroll!;
+  needFields('Scroll widths', 'scroll.widths', w);
+  needFields('Scroll widths', 'scroll', { hipHeight, wall, duckTailStraight });
+  let negative = (Object.keys(w) as (keyof ScrollWidths)[]).find(key => w[key] < 0);
+  if (negative) throw new DraftError(needsZeroOrMore('Scroll widths', 'every width'), `scroll.widths.${negative}`);
+  if (duckTailStraight < 0) throw new DraftError(needsZeroOrMore('Scroll widths', 'straight'), 'scroll.duckTailStraight');
+  if (!(wall > 0)) throw new DraftError(needsAboveZero('Scroll widths', 'pegbox wall'), 'scroll.wall');
 
-// the side profile with a crosshair on each width, the back view beside the scroll's furthest reach and the front view beside the nut. Module arcs draw each
-// width in its own view as a circle of that diameter on the centreline at its height, as a maker
-// marks widths on the blank, with a centreline down each view. Everything is worked out here, once
-// a draw; the canvas replays the layer on every pan and zoom
-export const renderScrollWidths = (
-  p: ViolinFamilyParams,
-  s: ScrollSolve,
-  pal: PanelPalette,
-  focused: { key: ScrollStationKey; color: string } | null,
-  showGuides: boolean,
-  showArcs: boolean,
-  showMeasures: boolean,
-): RenderLayer => {
-  let w = p.scroll!.widths;
-  let stations = calcScrollWidthStations(p, s);
-  // the views hold still while the widths are edited, a fixed reference against a photograph, until
-  // the widest would reach the side profile
-  let widest = Math.max(w.eye, w.hip, w.foot, w.poll, p.neck!.nutWidth) / 2;
-  let clearance = Math.max(0.15 * p.body.height, 20 + widest);
-  let extent = calcScrollExtent(s);
-  let back = -extent.width - clearance;
-  let front = calcNutThickness(p) + clearance;
-  let stub = calcScrollNeckStub(p);
-  let backView = buildScrollBackViewStrokes(p, s, (x, y) => new Pt(back + x, y), -stub);
-  let frontView = buildScrollFrontViewStrokes(p, s, (x, y) => new Pt(front + x, y), -stub);
-  // the head page's dimensions: the side's turns, and each view's widths outside its own edge
-  let measures: SheetMark[] = showMeasures ? [
-    ...buildVoluteMeasures(p, s),
-    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'front'), front, pathsBounds([defineScrollViewPath(frontView)]).minX, 'front'),
-    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'back'), back, pathsBounds([defineScrollViewPath(backView)]).maxX, 'back'),
-  ] : [];
+  let duckTail = pointOnCircle(scroll.B4!, scroll.B4!.start).y - p.neck!.nutHeight;
+  if (hipHeight < duckTail) throw new DraftError(tooSmall('Scroll widths', 'hip Y', duckTail), 'scroll.hipHeight');
+  if (w.foot < w.duckTail) throw new DraftError(tooSmall('Scroll widths', 'foot width', w.duckTail), 'scroll.widths.foot');
+  if (w.poll < w.crown) throw new DraftError(tooSmall('Scroll widths', 'poll width', w.crown), 'scroll.widths.poll');
+  if (w.eye < w.turn2Bottom) throw new DraftError(tooSmall('Scroll widths', 'eye width', w.turn2Bottom), 'scroll.widths.eye');
 
-  return (g: any, ui: any): void => {
-    let marked = stations.find(station => station.key === focused?.key);
-    if (marked && focused) {
-      renderPointHalo(marked.at, focused.color)(g, ui);
-      for (let center of [back, front]) {
-        for (let side of [1, -1]) renderPointHalo(new Pt(center + side * marked.width / 2, marked.at.y), focused.color)(g, ui);
-      }
-    }
-
-    // each part on the ink the side views draw it in: everything past the crown on the turns' ink
-    renderScrollViewPart(backView, frontView, 'neck', pal.neutral.faint(5))(g, ui);
-    renderScrollViewPart(backView, frontView, 'back', pal.ink(1))(g, ui);
-    renderScrollViewPart(backView, frontView, 'backLight', pal.ink(1).faint(-3))(g, ui);
-    renderScrollViewPart(backView, frontView, 'front', pal.ink(3))(g, ui);
-    renderScrollViewPart(backView, frontView, 'frontLight', pal.ink(3).faint(-3))(g, ui);
-    renderScrollViewPart(backView, frontView, 'crown', pal.ink(1).faint(5))(g, ui);
-    renderScrollViewPart(backView, frontView, 'turns', pal.ink(2))(g, ui);
-    renderScrollViewPart(backView, frontView, 'nut', pal.ink(0))(g, ui);
-
-    if (showArcs) {
-      // only the widths a maker sets out with compasses: behind, the crown, the poll and the duck
-      // tail; in front, the crown, the throat and the hips. The crown's and the throat's hang as
-      // half circles from the head's top and the pegbox's
-      renderWidthMark(stations, 'crown', back, true, pal.ink(1).faint(5))(g, ui);
-      renderWidthMark(stations, 'poll', back, false, pal.ink(1).faint(-3))(g, ui);
-      renderWidthMark(stations, 'duckTail', back, false, pal.ink(1).faint(3))(g, ui);
-      renderWidthMark(stations, 'crown', front, true, pal.ink(1).faint(5))(g, ui);
-      renderWidthMark(stations, 'throat', front, true, pal.ink(3).faint(1))(g, ui);
-      renderWidthMark(stations, 'hip', front, false, pal.ink(3).faint(-3))(g, ui);
-      renderDashLine(new Pt(back, -stub), new Pt(back, extent.height), pal.ink(1).faint(3), STROKE_WEIGHT.guide)(g, ui);
-      renderDashLine(new Pt(front, -stub), new Pt(front, extent.height), pal.ink(3).faint(3), STROKE_WEIGHT.guide)(g, ui);
-    }
-    // a crosshair on each width's point in the side view, and on both its edges in its own view
-    if (showGuides) {
-      renderWidthCrosshairs(stations, 'neck', front, pal.neutral)(g, ui);
-      renderWidthCrosshairs(stations, 'nut', front, pal.ink(3).faint(-1))(g, ui);
-      renderWidthCrosshairs(stations, 'hip', front, pal.ink(3).faint(-3))(g, ui);
-      renderWidthCrosshairs(stations, 'throat', front, pal.ink(3).faint(1))(g, ui);
-      renderWidthCrosshairs(stations, 'duckTail', back, pal.ink(1).faint(3))(g, ui);
-      renderWidthCrosshairs(stations, 'foot', back, pal.ink(1).faint(-4))(g, ui);
-      renderWidthCrosshairs(stations, 'poll', back, pal.ink(1).faint(-3))(g, ui);
-      renderWidthCrosshairs(stations, 'crown', back, pal.ink(1).faint(5))(g, ui);
-      renderWidthCrosshairs(stations, 'turn1Bottom', back, pal.ink(2).faint(3))(g, ui);
-      renderWidthCrosshairs(stations, 'turn2Top', back, pal.ink(2).faint(-3))(g, ui);
-      renderWidthCrosshairs(stations, 'turn2Bottom', back, pal.ink(2).faint(1))(g, ui);
-      renderWidthCrosshairs(stations, 'eye', back, pal.ink(2).faint(-4))(g, ui);
-    }
-    if (showMeasures) renderSheetMarks(measures, pal.neutral)(g, ui);
-  };
-};
+  let path = buildScrollPath(p, scroll);
+  if (!(path.crown > 1e-6)) throw new DraftError(tooLarge('Scroll widths', 'straight'), 'scroll.duckTailStraight');
+  if (path.turns.length < 4) throw new DraftError(spiralTooShort(), 'scroll.style');
+}
 
 // the half-width of the widest stretch of the path standing nearer the viewer than z at height y,
 // or null where none does. z is the side view's x, so from behind the lesser stands nearer and from
@@ -817,9 +748,6 @@ export function calcScrollWidthStations(p: ViolinFamilyParams, s: ScrollSolve): 
   ];
 }
 
-// the wall under the nut leans in toward the scroll as it drops, by this much off square
-const NUT_WALL_LEAN = 15 * TURN.degree;
-
 // the pegbox's hollow in the side view: from the nut's top down the wall under it, along the floor,
 // and out to the front again along a wall square to the neck, where the front's straight ends.
 // Null where a wall never reaches the floor
@@ -856,38 +784,104 @@ export function calcPegboxCavity(p: ViolinFamilyParams, s: ScrollSolve): Pt[] | 
   ];
 }
 
-// the scroll's side solved, and the widths checked against it. Where the Ceruti recipe pushed a
-// width up to the one it has to stand out past, or the hips up to the duck tail, this says so. The
-// turns may narrow as well as widen, but the eye stands out in front of the last turn's back, so it
-// is at least as wide as the second turn's bottom. Returns and never writes
-export function solveScrollWidths(p: ViolinFamilyParams): ScrollWidthsSolve | null {
-  let scroll = solveScroll(p);
-  if (!scroll) return null;
-  let failures: ScrollWidthsFailure[] = [];
-  if (scroll.failures.length) return { scroll, failures };
-  let v = p.scroll!;
-  let w = v.widths;
-  let keys = Object.keys(w) as (keyof ScrollWidths)[];
+const renderScrollViewPart = (backView: ScrollView, frontView: ScrollView, part: keyof ScrollView, color: string) => (g: any, ui: any): void => {
+  for (let stroke of [...backView[part], ...frontView[part]]) renderStroke(stroke, color)(g, ui);
+};
 
-  if (![...keys.map(k => w[k]), v.hipHeight, v.wall, v.duckTailStraight].every(Number.isFinite))
-    failures.push(buildMiss(fillEveryField('Scroll widths'), [...keys, 'hipHeight', 'duckTailStraight', 'wall']));
-  else if (!keys.every(k => w[k] >= 0)) failures.push(buildMiss(needsZeroOrMore('Scroll widths', 'every width'), keys));
-  else if (!(v.duckTailStraight >= 0)) failures.push(buildMiss(needsZeroOrMore('Scroll widths', 'straight'), ['duckTailStraight']));
-  else if (!(v.wall > 0)) failures.push(buildMiss(needsAboveZero('Scroll widths', 'pegbox wall'), ['wall']));
-  else {
-    let duckTail = pointOnCircle(scroll.B4!, scroll.B4!.start).y - p.neck!.nutHeight;
-    if (v.hipHeight < duckTail) failures.push(buildMiss(tooSmall('Scroll widths', 'hip Y', duckTail), ['hipHeight']));
-    let order: [keyof ScrollWidths, keyof ScrollWidths, string][] = [
-      ['duckTail', 'foot', 'foot width'],
-      ['crown', 'poll', 'poll width'],
-      ['turn2Bottom', 'eye', 'eye width'],
-    ];
-    for (let [lesser, greater, field] of order) if (w[greater] < w[lesser]) failures.push(buildMiss(tooSmall('Scroll widths', field, w[lesser]), [lesser, greater]));
-  }
-  if (!failures.length) {
-    let path = buildScrollPath(p, scroll);
-    if (!(path.crown > 1e-6)) failures.push(buildMiss(tooLarge('Scroll widths', 'straight'), ['duckTailStraight']));
-    else if (path.turns.length < 4) failures.push(buildMiss(spiralTooShort(), keys));
-  }
-  return { scroll, failures };
-}
+const renderWidthMark = (stations: ScrollStation[], key: ScrollStationKey, center: number, half: boolean, color: string) => (g: any, ui: any): void => {
+  let station = stations.find(st => st.key === key);
+  if (!station) return;
+  let r = station.width / 2;
+  if (half) renderPath(arcPathData(new Pt(center, station.at.y), r, TURN.half, TURN.full), color, STROKE_WEIGHT.guide)(g, ui);
+  else renderCircle(new Circle(center, station.at.y, r), color)(g, ui);
+};
+
+const renderWidthCrosshairs = (stations: ScrollStation[], key: ScrollStationKey, center: number, color: string) => (g: any, ui: any): void => {
+  let station = stations.find(st => st.key === key);
+  if (!station) return;
+  renderCrosshair(station.at, color)(g, ui);
+  for (let side of [1, -1]) renderCrosshair(new Pt(center + side * station.width / 2, station.at.y), color)(g, ui);
+};
+
+// the side profile with a crosshair on each width, the back view beside the scroll's furthest reach and the front view beside the nut. Module arcs draw each
+// width in its own view as a circle of that diameter on the centreline at its height, as a maker
+// marks widths on the blank, with a centreline down each view. Everything is worked out here, once
+// a draw; the canvas replays the layer on every pan and zoom
+export const renderScrollWidths = (
+  p: ViolinFamilyParams,
+  s: ScrollSolve,
+  pal: PanelPalette,
+  focused: { key: ScrollStationKey; color: string } | null,
+  showGuides: boolean,
+  showArcs: boolean,
+  showMeasures: boolean,
+): RenderLayer => {
+  let w = p.scroll!.widths;
+  let stations = calcScrollWidthStations(p, s);
+  // the views hold still while the widths are edited, a fixed reference against a photograph, until
+  // the widest would reach the side profile
+  let widest = Math.max(w.eye, w.hip, w.foot, w.poll, p.neck!.nutWidth) / 2;
+  let clearance = Math.max(0.15 * p.body.height, 20 + widest);
+  let extent = calcScrollExtent(s);
+  let back = -extent.width - clearance;
+  let front = calcNutThickness(p) + clearance;
+  let stub = calcScrollNeckStub(p);
+  let backView = buildScrollBackViewStrokes(p, s, (x, y) => new Pt(back + x, y), -stub);
+  let frontView = buildScrollFrontViewStrokes(p, s, (x, y) => new Pt(front + x, y), -stub);
+  // the head page's dimensions: the side's turns, and each view's widths outside its own edge
+  let measures: SheetMark[] = showMeasures ? [
+    ...buildVoluteMeasures(p, s),
+    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'front'), front, pathsBounds([defineScrollViewPath(frontView)]).minX, 'front'),
+    ...buildScrollViewMeasures(calcScrollViewStations(p, s, 'back'), back, pathsBounds([defineScrollViewPath(backView)]).maxX, 'back'),
+  ] : [];
+
+  return (g: any, ui: any): void => {
+    let marked = stations.find(station => station.key === focused?.key);
+    if (marked && focused) {
+      renderPointHalo(marked.at, focused.color)(g, ui);
+      for (let center of [back, front]) {
+        for (let side of [1, -1]) renderPointHalo(new Pt(center + side * marked.width / 2, marked.at.y), focused.color)(g, ui);
+      }
+    }
+
+    // each part on the ink the side views draw it in: everything past the crown on the turns' ink
+    renderScrollViewPart(backView, frontView, 'neck', pal.neutral.faint(5))(g, ui);
+    renderScrollViewPart(backView, frontView, 'back', pal.ink(1))(g, ui);
+    renderScrollViewPart(backView, frontView, 'backLight', pal.ink(1).faint(-3))(g, ui);
+    renderScrollViewPart(backView, frontView, 'front', pal.ink(3))(g, ui);
+    renderScrollViewPart(backView, frontView, 'frontLight', pal.ink(3).faint(-3))(g, ui);
+    renderScrollViewPart(backView, frontView, 'crown', pal.ink(1).faint(5))(g, ui);
+    renderScrollViewPart(backView, frontView, 'turns', pal.ink(2))(g, ui);
+    renderScrollViewPart(backView, frontView, 'nut', pal.ink(0))(g, ui);
+
+    if (showArcs) {
+      // only the widths a maker sets out with compasses: behind, the crown, the poll and the duck
+      // tail; in front, the crown, the throat and the hips. The crown's and the throat's hang as
+      // half circles from the head's top and the pegbox's
+      renderWidthMark(stations, 'crown', back, true, pal.ink(1).faint(5))(g, ui);
+      renderWidthMark(stations, 'poll', back, false, pal.ink(1).faint(-3))(g, ui);
+      renderWidthMark(stations, 'duckTail', back, false, pal.ink(1).faint(3))(g, ui);
+      renderWidthMark(stations, 'crown', front, true, pal.ink(1).faint(5))(g, ui);
+      renderWidthMark(stations, 'throat', front, true, pal.ink(3).faint(1))(g, ui);
+      renderWidthMark(stations, 'hip', front, false, pal.ink(3).faint(-3))(g, ui);
+      renderDashLine(new Pt(back, -stub), new Pt(back, extent.height), pal.ink(1).faint(3), STROKE_WEIGHT.guide)(g, ui);
+      renderDashLine(new Pt(front, -stub), new Pt(front, extent.height), pal.ink(3).faint(3), STROKE_WEIGHT.guide)(g, ui);
+    }
+    // a crosshair on each width's point in the side view, and on both its edges in its own view
+    if (showGuides) {
+      renderWidthCrosshairs(stations, 'neck', front, pal.neutral)(g, ui);
+      renderWidthCrosshairs(stations, 'nut', front, pal.ink(3).faint(-1))(g, ui);
+      renderWidthCrosshairs(stations, 'hip', front, pal.ink(3).faint(-3))(g, ui);
+      renderWidthCrosshairs(stations, 'throat', front, pal.ink(3).faint(1))(g, ui);
+      renderWidthCrosshairs(stations, 'duckTail', back, pal.ink(1).faint(3))(g, ui);
+      renderWidthCrosshairs(stations, 'foot', back, pal.ink(1).faint(-4))(g, ui);
+      renderWidthCrosshairs(stations, 'poll', back, pal.ink(1).faint(-3))(g, ui);
+      renderWidthCrosshairs(stations, 'crown', back, pal.ink(1).faint(5))(g, ui);
+      renderWidthCrosshairs(stations, 'turn1Bottom', back, pal.ink(2).faint(3))(g, ui);
+      renderWidthCrosshairs(stations, 'turn2Top', back, pal.ink(2).faint(-3))(g, ui);
+      renderWidthCrosshairs(stations, 'turn2Bottom', back, pal.ink(2).faint(1))(g, ui);
+      renderWidthCrosshairs(stations, 'eye', back, pal.ink(2).faint(-4))(g, ui);
+    }
+    if (showMeasures) renderSheetMarks(measures, pal.neutral)(g, ui);
+  };
+};

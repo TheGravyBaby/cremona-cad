@@ -468,7 +468,7 @@ function solvedNeck(p: ViolinFamilyParams): NeckSolve | null {
 function solvedScroll(p: ViolinFamilyParams): { s: ScrollSolve; widths: boolean } | null {
   let w = p.scroll && p.neck ? solveScrollWidths(p) : null;
   if (!w || w.scroll.failures.length) return null;
-  return { s: w.scroll, widths: !w.failures.some(f => f.unsolved.length) };
+  return { s: w.scroll, widths: !w.failures.length };
 }
 
 // the neck and scroll template on its own sheet, like the f-hole's

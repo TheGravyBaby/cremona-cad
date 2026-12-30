@@ -2,7 +2,6 @@ import { Arc, Circle, Pt, Pt3D, Rectangle, Side, Vec3 } from '../../models/types
 import { SolveFailure } from '../../helpers/validators';
 import { OutlinePieces } from '../../helpers/math/vibeMath';
 import { ArchTakeoff } from '../../helpers/math/archMath';
-import { ScrollWidths } from './violin-family-types';
 import type { RibArcs } from './panels/corners-panel/corners-panel';
 
 // what each panel's solver derives from the params: arcs, points, failures. Never saved. A later
@@ -385,13 +384,10 @@ export interface ScrollSolve {
   failures: SolveFailure[];
 }
 
-export type ScrollWidthsKey = keyof ScrollWidths | 'hipHeight' | 'duckTailStraight' | 'wall';
-export type ScrollWidthsFailure = SolveFailure<ScrollWidthsKey>;
-
 // the side profile the widths hang on, and what the widths themselves say against it
 export interface ScrollWidthsSolve {
   scroll: ScrollSolve;
-  failures: ScrollWidthsFailure[];
+  failures: SolveFailure[];
 }
 
 
