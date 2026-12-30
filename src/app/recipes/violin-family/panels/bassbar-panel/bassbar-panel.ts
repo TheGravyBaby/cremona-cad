@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import {
   renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo, renderSegment, renderSegmentHalo, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
-import { buildBlankMiss, buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { TooltipDirective } from '../../../../docs/tooltips';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { applyRowMove, RowMove, RowReorderDirective } from '../../../../shared/row-reorder';
@@ -29,7 +29,7 @@ import { IconDirective } from '../../../../icons/icon.directive';
 
 // The bass bar, tried out on localhost only, once the top is graduated: where it sits in plan, and
 // its underside, carved through points given as depths of wood below the inside of the top. Panel
-// and render, then the solve.
+// and solve, then the readings off the bar and the top, and the renders.
 
 // the faces run the bar's length, the ends its width, the underside is carved through the points
 const FACE_INK = 0;
@@ -98,6 +98,7 @@ export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
     let pc = solvedPlateContour(p)!;
     let a = solveLongArching(p)!;
     let b = this.b = solveBassBar(p)!;
+    this.shownFailures = b.failures;
     let highlight = this.highlightedPart?.key ?? null;
     // the top alone, cut down the centreline and flat on its gluing plane, which holds still at the
     // side view's offset whatever the ribs do
@@ -154,149 +155,98 @@ export class BassBarPanel extends PanelComponentBase<BassBarHighlight> {
   }
 }
 
-export const renderBassBar = (b: BassBarSolve, pal: PanelPalette, highlight: BassBarHighlight | null) => (g: any, ui: any): void => {
-  let { upperLeft, upperRight, lowerLeft, lowerRight } = b;
-  if (!upperLeft || !upperRight || !lowerLeft || !lowerRight) return;
-  let face = pal.ink(FACE_INK);
-  let rightFace = face.faint(RIGHT_FAINT);
-  let end = pal.ink(END_INK);
-  let bottom = pal.ink(BOTTOM_INK);
-
-  if (highlight === 'faces') {
-    renderSegmentHalo(lowerLeft, upperLeft, face, STROKE_WEIGHT.focusHalo)(g, ui);
-    renderSegmentHalo(lowerRight, upperRight, rightFace, STROKE_WEIGHT.focusHalo)(g, ui);
-  } else if (highlight === 'ends') {
-    renderSegmentHalo(upperLeft, upperRight, end, STROKE_WEIGHT.focusHalo)(g, ui);
-    renderSegmentHalo(lowerLeft, lowerRight, end, STROKE_WEIGHT.focusHalo)(g, ui);
-  } else if (typeof highlight === 'number') {
-    for (let knot of b.knots) {
-      if (knot.source === highlight) renderPointHalo(knot.plan, bottom)(g, ui);
-    }
-  }
-  renderSegment(upperLeft, upperRight, end)(g, ui);
-  renderSegment(lowerLeft, lowerRight, end)(g, ui);
-  renderSegment(lowerLeft, upperLeft, face)(g, ui);
-  renderSegment(lowerRight, upperRight, rightFace)(g, ui);
-}
-
-// the bar under the top plate's side profile, seen from the bass side: the face nearer the rib hides
-// the other, so only it is drawn, its edge on the inside of the top and the underside below, in the
-// plate's own flat frame as renderPlateSideProfile draws it. Each knot is measured down from the
-// inside of the top on the bar's centreline, where a point's depth is read, so its measure starts a
-// little above the face's edge wherever the top rises toward the joint
-export const renderBassBarSideProfile = (
-  p: ViolinFamilyParams, a: LongArchingSolve, b: BassBarSolve, pal: PanelPalette, showGuides: boolean, highlight: BassBarHighlight | null,
-) => (g: any, ui: any): void => {
-  let { lowerLeft, upperLeft, lowerRight, upperRight } = b;
-  if (!a.ribs || !lowerLeft || !upperLeft || !lowerRight || !upperRight) return;
-  let [f, lower, upper] = isLeftFaceOuter(b) ? [b.left, lowerLeft, upperLeft] : [b.right, lowerRight, upperRight];
-  if (!f) return;
-  let outerZ = a.ribs.zLower + p.arching!.top.thickness;
-  // (z, s) along the face to the side view: s runs up the body by the bar's rise per millimetre
-  let m: Matrix2D = [1, 0, 0, (upper.y - lower.y) / p.bassBar!.length, outerZ, lower.y];
-  let face = pal.ink(FACE_INK);
-  let bottom = pal.ink(BOTTOM_INK);
-
-  for (let knot of b.knots) {
-    if (knot.source === highlight) renderPointHalo(new Pt(outerZ + knot.bottom.x, knot.plan.y), bottom)(g, ui);
-  }
-  renderPath(transformPath(f.edge, m), face, STROKE_WEIGHT.section)(g, ui);
-  renderPath(transformPath(f.bottom, m), bottom, STROKE_WEIGHT.section)(g, ui);
-  if (showGuides) {
-    for (let knot of b.knots) {
-      let at = new Pt(outerZ + knot.bottom.x, knot.plan.y);
-      let top = new Pt(outerZ + knot.topZ, knot.plan.y);
-      renderGuideMeasure(top, at, bottom, 0, knot.topZ - knot.bottom.x)(g, ui);
-      renderGuideKnot(at, bottom)(g, ui);
-    }
-  }
-}
-
 // a later panel reads the bass bar by calling this; it returns and never writes to the params.
 // `step` is the spacing along the bar between surface reads: coarse on screen, fine for export.
 // The screen draws only the face nearer the rib, so the other is read only with `bothFaces`, as a
-// toolpath round the bar wants
+// toolpath round the bar wants. A bar over an f-hole, or too shallow, draws with its failure
 export function solveBassBar(p: ViolinFamilyParams, step = 20, bothFaces = false): BassBarSolve | null {
   if (!p.bassBar) return null;
-  let bb = p.bassBar;
   let b: BassBarSolve = {
     upperLeft: null, upperRight: null, lowerLeft: null, lowerRight: null, left: null, right: null, bottom: [], knots: [], failures: [],
   };
-  let along = vecAtAngle(bb.angle * TURN.degree);
-  let across = vecAtAngle(bb.angle * TURN.degree + TURN.quarter);
-  let midpoint = { x: bb.xOffset, y: p.body.height / 2 };
-
-  solveSection(b.failures, 'Bass bar position', ['bar'], () => {
-    let blank = buildBlankMiss('Bass bar position', ['bar'], [bb.length, bb.width, bb.xOffset, bb.angle]);
-    if (blank) return blank;
-    if (!(bb.length > 0)) return buildMiss(needsAboveZero('Bass bar position', 'length'), ['bar']);
-    if (!(bb.width > 0)) return buildMiss(needsAboveZero('Bass bar position', 'width'), ['bar']);
-
-    let leftMid = stepAlong(midpoint, across, bb.width / 2);
-    let rightMid = stepAlong(midpoint, across, -bb.width / 2);
-    b.upperLeft = stepAlong(leftMid, along, bb.length / 2);
-    b.upperRight = stepAlong(rightMid, along, bb.length / 2);
-    b.lowerLeft = stepAlong(leftMid, along, -bb.length / 2);
-    b.lowerRight = stepAlong(rightMid, along, -bb.length / 2);
-
-    // each hole has to stay wholly on its own side of the bar; the upper eyes hold that even for
-    // a bar too short to reach them
-    let crowding = calcFholeClearances(p).filter(c => c.clearance <= 0).map(c => c.at);
-    if (crowding.length) return buildMiss(barOutsideFholes(), ['bar'], crowding);
-    return null;
-  });
-  if (!b.lowerLeft || !b.lowerRight || !b.upperLeft || !b.upperRight) return b;
-  let { lowerLeft, lowerRight, upperLeft, upperRight } = b;
-
-  // each point's depth is read on the centreline and the underside runs straight across the bar,
-  // so the face the top stands higher on is the taller. The spline runs through the knots in z,
-  // not in depth, so the underside stays a carved curve whatever the graduation does between them
-  solveSection(b.failures, 'Bass bar shape', ['shape'], () => {
-    let blank = buildBlankMiss('Bass bar shape', ['shape'], bb.points.flatMap(pt => [pt.t, pt.h]));
-    if (blank) return blank;
-    if (bb.points.some(pt => pt.t < 0 || pt.t > 100)) return buildMiss(outOfRange('Bass bar shape', "a point's position", 0, 100, '%'), ['shape']);
-
-    let raw = bb.points
-      .flatMap((pt, source) => pt.mirror ? [{ t: pt.t, h: pt.h, source }, { t: 100 - pt.t, h: pt.h, source }] : [{ t: pt.t, h: pt.h, source }])
-      .sort((a, c) => a.t - c.t);
-    let knots = raw.filter((k, i) => i === 0 || k.t - raw[i - 1].t > KNOT_EPS);
-    if (!knots.length || knots[0].t > KNOT_EPS || knots[knots.length - 1].t < 100 - KNOT_EPS) {
-      return buildMiss(barNeedsEnds(), ['shape']);
-    }
-    // a top with no readings has no inside to carve against yet
-    let surface = solvedCrossArching(p)?.top;
-    let field = solvedThicknessField(p, 'top');
-    if (!field) return null;
-
-    let lowerMid = stepAlong(midpoint, along, -bb.length / 2);
-    let offTop: Pt[] = [];
-    for (let k of knots) {
-      let s = bb.length * k.t / 100;
-      let plan = stepAlong(lowerMid, along, s);
-      let topZ = surface ? innerSurfaceZAt(surface, field, plan.x, plan.y) : null;
-      if (topZ === null) offTop.push(plan);
-      else b.knots.push({ bottom: new Pt(topZ - k.h, s), topZ, plan, source: k.source });
-    }
-    if (offTop.length || !surface) return buildMiss(barOffTop(), ['shape'], offTop);
-
-    let bottomZAt = makeMonotoneSpline(b.knots.map(k => k.bottom.y), b.knots.map(k => k.bottom.x));
-    let n = Math.max(1, Math.ceil(bb.length / step));
-    for (let i = 0; i <= n; i++) b.bottom.push(new Pt(bottomZAt(bb.length * i / n), bb.length * i / n));
-
-    let { left, right } = solvedBassBarContact(p, b, surface, field, step, bothFaces);
-    b.left = left && buildBassBarFace(left, bottomZAt);
-    b.right = right && buildBassBarFace(right, bottomZAt);
-
-    // the top falls away toward the rib, so the outer face is where the underside breaks through first
-    let through = [
-      ...(left ?? []).filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerLeft, along, q.y)),
-      ...(right ?? []).filter(q => q.x <= bottomZAt(q.y)).map(q => stepAlong(lowerRight, along, q.y)),
-    ];
-    if (through.length) return buildMiss(barTooShallow(), ['shape'], through);
-    return null;
-  });
-
+  try { solvePosition(p, b); } catch (e) { b.failures.push(readFailure(e, 'Bass bar position')); }
+  if (!b.lowerLeft) return b;
+  try { solveShape(p, b, step, bothFaces); } catch (e) { b.failures.push(readFailure(e, 'Bass bar shape')); }
   return b;
+}
+
+// the bar in plan: a rectangle about its middle, which sits `xOffset` off the joint, halfway up the body
+function solvePosition(p: ViolinFamilyParams, b: BassBarSolve): void {
+  let { length, width, xOffset, angle } = p.bassBar!;
+  needFields('Bass bar position', 'bassBar', { length, width, xOffset, angle });
+  if (!(length > 0)) throw new DraftError(needsAboveZero('Bass bar position', 'length'), 'bassBar.length');
+  if (!(width > 0)) throw new DraftError(needsAboveZero('Bass bar position', 'width'), 'bassBar.width');
+
+  let along = vecAtAngle(angle * TURN.degree);
+  let across = vecAtAngle(angle * TURN.degree + TURN.quarter);
+  let middle = new Pt(xOffset, p.body.height / 2);
+  let leftMiddle = stepAlong(middle, across, width / 2);
+  let rightMiddle = stepAlong(middle, across, -width / 2);
+  b.upperLeft = stepAlong(leftMiddle, along, length / 2);
+  b.upperRight = stepAlong(rightMiddle, along, length / 2);
+  b.lowerLeft = stepAlong(leftMiddle, along, -length / 2);
+  b.lowerRight = stepAlong(rightMiddle, along, -length / 2);
+
+  // each hole has to stay wholly on its own side of the bar; the upper eyes hold that even for
+  // a bar too short to reach them
+  let crowding = calcFholeClearances(p).filter(c => c.clearance <= 0).map(c => c.at);
+  if (crowding.length) throw new DraftError(barOutsideFholes(), 'bassBar.xOffset', [], [], crowding);
+}
+
+// the bar from the side. Each point's depth is read on the centreline and the underside runs
+// straight across the bar, so the face the top stands higher on is the taller. The spline runs
+// through the knots in z, not in depth, so the underside stays a carved curve whatever the
+// graduation does between them
+function solveShape(p: ViolinFamilyParams, b: BassBarSolve, step: number, bothFaces: boolean): void {
+  let { length, xOffset, angle, points } = p.bassBar!;
+  for (let [i, { t, h }] of points.entries()) needFields('Bass bar shape', `bassBar.points[${i}]`, { t, h });
+  for (let [i, { t }] of points.entries()) {
+    if (t < 0 || t > 100) throw new DraftError(outOfRange('Bass bar shape', "a point's position", 0, 100, '%'), `bassBar.points[${i}].t`);
+  }
+
+  let raw = points
+    .flatMap(({ t, h, mirror }, source) => mirror ? [{ t, h, source }, { t: 100 - t, h, source }] : [{ t, h, source }])
+    .sort((a, c) => a.t - c.t);
+  let stations = raw.filter((k, i) => i === 0 || k.t - raw[i - 1].t > KNOT_EPS);
+  if (!stations.length || stations[0].t > KNOT_EPS || stations[stations.length - 1].t < 100 - KNOT_EPS)
+    throw new DraftError(barNeedsEnds(), 'bassBar.points');
+
+  // a top with no readings has no inside to carve against yet
+  let surface = solvedCrossArching(p)?.top;
+  let field = solvedThicknessField(p, 'top');
+  if (!field) return;
+
+  let along = vecAtAngle(angle * TURN.degree);
+  let lowerMiddle = stepAlong(new Pt(xOffset, p.body.height / 2), along, -length / 2);
+  let offTop: Pt[] = [];
+  for (let { t, h, source } of stations) {
+    let s = length * t / 100;
+    let plan = stepAlong(lowerMiddle, along, s);
+    let topZ = surface ? innerSurfaceZAt(surface, field, plan.x, plan.y) : null;
+    if (topZ === null) offTop.push(plan);
+    else b.knots.push({ bottom: new Pt(topZ - h, s), topZ, plan, source });
+  }
+  if (offTop.length || !surface) throw new DraftError(barOffTop(), 'bassBar.length', [], [], offTop);
+
+  let bottomZAt = makeMonotoneSpline(b.knots.map(k => k.bottom.y), b.knots.map(k => k.bottom.x));
+  let n = Math.max(1, Math.ceil(length / step));
+  for (let i = 0; i <= n; i++) b.bottom.push(new Pt(bottomZAt(length * i / n), length * i / n));
+
+  let { left, right } = solvedBassBarContact(p, b, surface, field, step, bothFaces);
+  b.left = left && buildBassBarFace(left, bottomZAt);
+  b.right = right && buildBassBarFace(right, bottomZAt);
+
+  // the top falls away toward the rib, so the outer face is where the underside breaks through first
+  let throughLeft = (left ?? []).filter(q => q.x <= bottomZAt(q.y));
+  let throughRight = (right ?? []).filter(q => q.x <= bottomZAt(q.y));
+  if (!throughLeft.length && !throughRight.length) return;
+  // the depth to blame is the one nearest where the underside comes furthest through
+  let worst = [...throughLeft, ...throughRight].reduce((a, c) => bottomZAt(c.y) - c.x > bottomZAt(a.y) - a.x ? c : a);
+  let nearest = b.knots.reduce((a, c) => Math.abs(c.bottom.y - worst.y) < Math.abs(a.bottom.y - worst.y) ? c : a);
+  throw new DraftError(barTooShallow(), `bassBar.points[${nearest.source}].h`, [], [], [
+    ...throughLeft.map(q => stepAlong(b.lowerLeft!, along, q.y)),
+    ...throughRight.map(q => stepAlong(b.lowerRight!, along, q.y)),
+  ]);
 }
 
 // how near each f-hole comes to the bar, and where: negative where it runs in under it. The bass side
@@ -381,4 +331,62 @@ export function buildBassBarFace(contact: Pt[], bottomZAt: (s: number) => number
     edge: pathFromPolyline(contact),
     bottom: pathFromPolyline([contact[0], ...under, contact[contact.length - 1]]),
   };
+}
+
+export const renderBassBar = (b: BassBarSolve, pal: PanelPalette, highlight: BassBarHighlight | null) => (g: any, ui: any): void => {
+  let { upperLeft, upperRight, lowerLeft, lowerRight } = b;
+  if (!upperLeft || !upperRight || !lowerLeft || !lowerRight) return;
+  let face = pal.ink(FACE_INK);
+  let rightFace = face.faint(RIGHT_FAINT);
+  let end = pal.ink(END_INK);
+  let bottom = pal.ink(BOTTOM_INK);
+
+  if (highlight === 'faces') {
+    renderSegmentHalo(lowerLeft, upperLeft, face, STROKE_WEIGHT.focusHalo)(g, ui);
+    renderSegmentHalo(lowerRight, upperRight, rightFace, STROKE_WEIGHT.focusHalo)(g, ui);
+  } else if (highlight === 'ends') {
+    renderSegmentHalo(upperLeft, upperRight, end, STROKE_WEIGHT.focusHalo)(g, ui);
+    renderSegmentHalo(lowerLeft, lowerRight, end, STROKE_WEIGHT.focusHalo)(g, ui);
+  } else if (typeof highlight === 'number') {
+    for (let knot of b.knots) {
+      if (knot.source === highlight) renderPointHalo(knot.plan, bottom)(g, ui);
+    }
+  }
+  renderSegment(upperLeft, upperRight, end)(g, ui);
+  renderSegment(lowerLeft, lowerRight, end)(g, ui);
+  renderSegment(lowerLeft, upperLeft, face)(g, ui);
+  renderSegment(lowerRight, upperRight, rightFace)(g, ui);
+}
+
+// the bar under the top plate's side profile, seen from the bass side: the face nearer the rib hides
+// the other, so only it is drawn, its edge on the inside of the top and the underside below, in the
+// plate's own flat frame as renderPlateSideProfile draws it. Each knot is measured down from the
+// inside of the top on the bar's centreline, where a point's depth is read, so its measure starts a
+// little above the face's edge wherever the top rises toward the joint
+export const renderBassBarSideProfile = (
+  p: ViolinFamilyParams, a: LongArchingSolve, b: BassBarSolve, pal: PanelPalette, showGuides: boolean, highlight: BassBarHighlight | null,
+) => (g: any, ui: any): void => {
+  let { lowerLeft, upperLeft, lowerRight, upperRight } = b;
+  if (!a.ribs || !lowerLeft || !upperLeft || !lowerRight || !upperRight) return;
+  let [f, lower, upper] = isLeftFaceOuter(b) ? [b.left, lowerLeft, upperLeft] : [b.right, lowerRight, upperRight];
+  if (!f) return;
+  let outerZ = a.ribs.zLower + p.arching!.top.thickness;
+  // (z, s) along the face to the side view: s runs up the body by the bar's rise per millimetre
+  let m: Matrix2D = [1, 0, 0, (upper.y - lower.y) / p.bassBar!.length, outerZ, lower.y];
+  let face = pal.ink(FACE_INK);
+  let bottom = pal.ink(BOTTOM_INK);
+
+  for (let knot of b.knots) {
+    if (knot.source === highlight) renderPointHalo(new Pt(outerZ + knot.bottom.x, knot.plan.y), bottom)(g, ui);
+  }
+  renderPath(transformPath(f.edge, m), face, STROKE_WEIGHT.section)(g, ui);
+  renderPath(transformPath(f.bottom, m), bottom, STROKE_WEIGHT.section)(g, ui);
+  if (showGuides) {
+    for (let knot of b.knots) {
+      let at = new Pt(outerZ + knot.bottom.x, knot.plan.y);
+      let top = new Pt(outerZ + knot.topZ, knot.plan.y);
+      renderGuideMeasure(top, at, bottom, 0, knot.topZ - knot.bottom.x)(g, ui);
+      renderGuideKnot(at, bottom)(g, ui);
+    }
+  }
 }

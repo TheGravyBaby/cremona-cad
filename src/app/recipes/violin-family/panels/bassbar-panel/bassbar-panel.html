@@ -5,23 +5,27 @@
             <span class="field-title">Length</span>
             <input type="number" class="basic-input" step="1" min="1" [style.border-color]="pal.ink(faceInk)"
                 [(ngModel)]="bb.length" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('bassBar.length')"
                 (focus)="highlightPart('faces')" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Width</span>
             <input type="number" class="basic-input" step="0.5" min="0" [style.border-color]="pal.ink(endInk)"
                 [(ngModel)]="bb.width" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('bassBar.width')"
                 (focus)="highlightPart('ends')" (blur)="clearHighlight()" />
         </label>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">XOffset</span>
-            <input type="number" class="basic-input" step="1" [(ngModel)]="bb.xOffset" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="1" [(ngModel)]="bb.xOffset" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('bassBar.xOffset')" />
         </label>
         <label class="field-cell">
             <span class="field-title">Angle <span class="unit-label">°</span></span>
-            <input type="number" class="basic-input" step=".1" [(ngModel)]="bb.angle" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step=".1" [(ngModel)]="bb.angle" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('bassBar.angle')" />
         </label>
     </div>
 </section>
@@ -40,11 +44,13 @@
             <div class="field-cell">
                 <input type="number" class="basic-input" step="0.1" min="0" [style.border-color]="pal.ink(bottomInk)"
                     [(ngModel)]="pt.h" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bassBar.points[' + i + '].h')"
                     (focus)="highlightPart(i)" (blur)="clearHighlight()" />
             </div>
             <span class="field-separator" aria-hidden="true"></span>
             <div class="field-cell">
                 <input type="number" class="basic-input" step="1" min="0" max="100" [(ngModel)]="pt.t" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bassBar.points[' + i + '].t')"
                     (focus)="highlightPart(i)" (blur)="clearHighlight()" />
             </div>
             <div class="toggle">

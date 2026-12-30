@@ -437,9 +437,6 @@ export interface GraduationSolve {
 
 export interface GraduationGround { loop: Pt[]; minX: number; maxX: number; minY: number; maxY: number }
 
-export type BassBarKey = 'bar' | 'shape';
-export type BassBarFailure = SolveFailure<BassBarKey>;
-
 // one face of the bar in the side view, as (z, s), s along the bar from its lower end: where it
 // meets the inside of the top, and the underside it hangs to with the ends that join the two
 export interface BassBarFace {
@@ -469,7 +466,7 @@ export interface BassBarSolve {
   // hang to the one curve
   bottom: Pt[];
   knots: BassBarKnot[];
-  failures: BassBarFailure[];
+  failures: SolveFailure[];
 }
 
 export type FemKey = 'mesh' | 'bar' | 'post' | 'wood';

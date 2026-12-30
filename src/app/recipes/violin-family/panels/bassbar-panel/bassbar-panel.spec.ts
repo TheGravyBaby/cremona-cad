@@ -72,7 +72,7 @@ describe('the bass bar', () => {
       // into the upper eye, past it, and out beyond the whole hole
       for (const x of [UEye.x - UEye.r, UEye.x + UEye.r + p.bassBar!.width, LEye.x * 2]) {
         const b = solveAt(side * x);
-        expect(b.failures.map(f => f.unsolved), `${side * x}`).toContainEqual(['bar']);
+        expect(b.failures.map(f => f.field), `${side * x}`).toContain('bassBar.xOffset');
         expect(b.failures[0].points!.length).toBeGreaterThan(0);
         expect(b.upperLeft).not.toBeNull();
       }
@@ -86,18 +86,18 @@ describe('the bass bar', () => {
     const lean = Math.atan(LEye.x / (UEye.y - LEye.y));
     p.bassBar!.angle = 90 + lean * 180 / Math.PI;
     p.bassBar!.xOffset = (UEye.y - p.body.height / 2) * Math.tan(lean);
-    expect(solveBassBar(p)!.failures.map(f => f.unsolved)).toContainEqual(['bar']);
+    expect(solveBassBar(p)!.failures.map(f => f.field)).toContain('bassBar.xOffset');
   });
 
   it('reports a cleared field rather than drawing it', () => {
     for (const key of ['length', 'width'] as const) {
       const p = seeded();
       (p.bassBar as any)[key] = null;
-      expect(solveBassBar(p)!.failures.length, key).toBeGreaterThan(0);
+      expect(solveBassBar(p)!.failures.map(f => f.field)).toEqual([`bassBar.${key}`]);
     }
     const p = seeded();
     (p.bassBar!.points[0] as any).h = null;
-    expect(solveBassBar(p)!.failures.map(f => f.unsolved)).toEqual([['shape']]);
+    expect(solveBassBar(p)!.failures.map(f => f.field)).toEqual(['bassBar.points[0].h']);
   });
 
   it('traces its left face along the inside of the top, the same curve at any step', () => {
@@ -170,7 +170,7 @@ describe('the bass bar', () => {
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
     p.bassBar!.points = p.bassBar!.points.filter(pt => pt.t > 0);
     const b = solveBassBar(p)!;
-    expect(b.failures.map(f => f.unsolved)).toEqual([['shape']]);
+    expect(b.failures.map(f => f.field)).toEqual(['bassBar.points']);
     expect(b.left).toBeNull();
     expect(b.upperLeft).not.toBeNull();
   });
@@ -178,9 +178,10 @@ describe('the bass bar', () => {
   it('marks where the underside comes up through the top', () => {
     const p = seeded();
     p.graduation!.top.points = gridPoints(p, 30, 'top').map(pt => ({ ...pt, thickness: 3 }));
-    p.bassBar!.points.find(pt => pt.t === 0)!.h = -1;
+    const end = p.bassBar!.points.findIndex(pt => pt.t === 0);
+    p.bassBar!.points[end].h = -1;
     const b = solveBassBar(p, 10, true)!;
-    expect(b.failures.length).toBe(1);
+    expect(b.failures.map(f => f.field)).toEqual([`bassBar.points[${end}].h`]);
     expect(b.failures[0].points!.length).toBeGreaterThan(0);
     expect(b.left).not.toBeNull();
   });
