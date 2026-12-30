@@ -416,9 +416,6 @@ export interface MouldRelief {
   reach: number;
 }
 
-export type GraduationKey = 'lining' | 'edgeInset' | 'blockMargin';
-export type GraduationFailure = SolveFailure<GraduationKey>;
-
 // the ground the plates are graduated on. The neck and end blocks sit inside the rib line, their
 // inner faces flat and the corners of those faces rounded; the corner blocks are the mould's, cut
 // to the rib line, treble then bass, upper then lower. The linings are strips from the rib line to
@@ -427,13 +424,15 @@ export type GraduationFailure = SolveFailure<GraduationKey>;
 // beside the top
 export interface GraduationSolve {
   blocks: { neck: string; end: string; corners: string[] } | null;
+  // a corner block left square, the lining being too thick to trim it to
+  squareBlock: boolean;
   lining: string | null;
   boundary: string | null;
   // the boundary as a polyline with its extent, what the layouts, the field and the map all read
   ground: GraduationGround | null;
   // the top's holes as polylines, treble then bass; empty until the contours close
   holes: Pt[][];
-  failures: GraduationFailure[];
+  failures: SolveFailure[];
 }
 
 export interface GraduationGround { loop: Pt[]; minX: number; maxX: number; minY: number; maxY: number }

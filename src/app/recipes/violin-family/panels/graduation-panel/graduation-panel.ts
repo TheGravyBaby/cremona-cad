@@ -6,11 +6,12 @@ import { pathFromPolygon, pathFromPolyline, pathFromRect, samplePathToPolyline, 
 import { buildPolylineIndex, closestPointToPolylineIndexed, distPointToPolylineIndexed, minCostAssignment, pointAtPolylineLength, polylineCumulativeLengths, Reading, thinPlateSplineFitter } from '../../../../helpers/math/vibeMath';
 import { differenceFromManyPaths, fieldBands, flattenPath, intersectionFromTwoPaths, mirroredLoop, normalOffsetAt } from '../../../../helpers/math/pathVibes';
 import { renderFilledPath, renderPath, renderPointHalo, renderSolveFailures, renderText } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { DraftError, readFailure, reportFailures } from '../../../../helpers/validators';
 import { stepAmountForKey } from '../../../../helpers/stepSize';
 import { DraftTool, DraftToolHost } from '../../../../draft-canvas/tools/draft-tool';
 import { ToolRegistryService } from '../../../../draft-canvas/tools/tool-registry';
 import { IconDirective } from '../../../../icons/icon.directive';
+import { warn } from '../../../../shared/message-emitter';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT, THICKNESS_SCALE } from '../../../../theme/palettes';
 import { PanelPalette, parseHex, ThemeService, toHex } from '../../../../theme/theme.service';
@@ -38,8 +39,8 @@ import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, pickOffBounda
 // thin to thick. Under the map lies the ground: the plates each with the rib line inside their edge,
 // the top with both holes, the back to its left with the button, as the plate contour lays them out,
 // and inside the rib line the six blocks, the linings running between them, and the boundary the
-// graduation starts at. Panel and render first, then the layouts a plate's readings start from, the
-// sidebar's plate map, the field and its contours, and the solve.
+// graduation starts at. Panel, then the solve of that ground, the pick tool and the renders, the
+// layouts a plate's readings start from, the sidebar's plate map, and the field and its contours.
 
 export const GRADUATION_PLATES = ['top', 'back'] as const;
 export type GraduationPlate = typeof GRADUATION_PLATES[number];
@@ -47,11 +48,18 @@ export type GraduationPlate = typeof GRADUATION_PLATES[number];
 const DEFAULT_SPACING = 40;
 // how near an added point may come to one already placed
 const POINT_CLEARANCE = 10;
+// how much of a block's height its inner corners are rounded by
+const BLOCK_FILLET = 0.3;
 // how long the map's solve waits after the last draw that left it unsolved
 const MAP_SETTLE_MS = 400;
 // where each plate is drawn: the top at the origin, the back beside it as the plate contour lays them
 const PLATE_DX: Record<GraduationPlate, (p: ViolinFamilyParams) => number> = { top: () => 0, back: p => -p.body.width * PLATE_LAYOUT_GAP };
 const round = (v: number): number => Math.round(v * 10) / 10;
+
+// what the linings and the boundary are cut by: the neck and end blocks' faces, with any margin held
+// off them, and every block's loop before it is cut to the rib line, since a block's own outer face
+// runs along the rib line and would leave slivers all down it
+interface BlockCut { neckFace: number; endFace: number; loops: string[] }
 
 // the plate's edge thickness, as drafted or as the size class has it
 export function edgeThicknessOf(p: ViolinFamilyParams, plate: GraduationPlate): number {
@@ -369,6 +377,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
 
   reportSolveFailures(): void {
     reportFailures(this.solve.failures, 'Graduation');
+    if (this.solve.squareBlock) warn(liningMissesBlock(), 'Square corner block');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -387,6 +396,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     }
     let rib = solvedRibArcs(p);
     let solve = this.solve = solvedGraduation(p)!;
+    this.shownFailures = solve.failures;
     let pc = solvedPlateContour(p);
     return [
       renderThicknessMap(p, this.shownBands!, this.pal, !fresh),
@@ -397,6 +407,160 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
       renderSolveFailures(solve.failures, this.pal.alert, true),
     ];
   }
+}
+
+// the loops as held on the params, solved first if an edit has cleared them. The points are not
+// among what clears them, so a point edit never re-solves the joins
+export function solvedGraduation(p: ViolinFamilyParams): GraduationSolve | null {
+  updateSolved(p);
+  let held = p.solved!.graduation;
+  if (held.solve === undefined) held.solve = solveGraduation(p);
+  return held.solve;
+}
+
+// the loops from the params, calculated at every call (~90ms, the joins the slow part, as in the
+// fluting) and never writing to them. Everything but a spec reads solvedGraduation() rather than
+// calling this
+export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
+  if (!p.graduation || !p.plateContour || !p.corners || !p.bouts) return null;
+  let s: GraduationSolve = { blocks: null, squareBlock: false, lining: null, boundary: null, ground: null, holes: [], failures: [] };
+
+  let rib = solvedRibArcs(p);
+  let ribLine = rib ? definePurflingPath(p, rib, 0) : null;
+  if (!rib || !ribLine) {
+    s.failures.push(readFailure(new DraftError(drawFirst('Graduation', 'bouts and corners'), 'corners'), 'Graduation'));
+    return s;
+  }
+
+  // without the blocks the linings and the boundary still solve, running past where they would stand
+  let cut: BlockCut | null = null;
+  try { cut = solveBlocks(p, rib, ribLine, s); } catch (e) { s.failures.push(readFailure(e, 'Blocks')); }
+  try { s.lining = solveLining(p, rib, ribLine, cut); } catch (e) { s.failures.push(readFailure(e, 'Lining')); }
+  try { s.boundary = solveBoundary(p, rib, cut); } catch (e) { s.failures.push(readFailure(e, 'Edge inset')); }
+
+  if (s.boundary) {
+    let loop = flattenPath(s.boundary, 0.5, true)[0];
+    let xs = loop.map(q => q.x), ys = loop.map(q => q.y);
+    s.ground = { loop, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  }
+
+  // the holes are the contours panel's, read for the field and the map; the bass hole is sampled
+  // before it is flipped, so a mirrored pair is sampled alike. One that doesn't close leaves both out
+  let treble = solveFholeContours(p)?.path;
+  let bass = solveFholeContours(leftSide(p))?.path;
+  if (treble && bass) {
+    s.holes = [samplePathToPolyline(treble, 0.5, true), samplePathToPolyline(bass, 0.5, true).map(q => new Pt(-q.x, q.y))];
+  }
+  return s;
+}
+
+// the mould's blocks cut to the rib line, the neck and end blocks trimmed by the block margin and
+// the corner blocks to the linings
+function solveBlocks(p: ViolinFamilyParams, rib: RibArcs, ribLine: string, s: GraduationSolve): BlockCut {
+  let { blockMargin, lining } = p.graduation!;
+  // before the mould is drafted they are what its seed would make
+  let q = p.mould ? p : { ...p };
+  MouldPanel.seed(q);
+  let mould = solveMould(q)?.blocks;
+  if (!mould) throw new DraftError(drawFirst('Blocks', 'mould'), 'mould');
+  if (!Number.isFinite(blockMargin)) throw new DraftError(needsValue('Blocks', 'block margin'), 'graduation.blockMargin');
+
+  // a margin below 0 trims the blocks back; one above 0 leaves them and holds the boundary off
+  let trim = Math.max(0, -blockMargin);
+  let hold = Math.max(0, blockMargin);
+  let neck = trimBlock(mould.neck, 1, trim);
+  let end = trimBlock(mould.end, -1, trim);
+  if (!neck || !end) throw new DraftError(tooFarBelowZero('Blocks', 'block margin'), 'graduation.blockMargin');
+  let neckFace = Math.min(neck.Pt1.y, neck.Pt2.y) - hold;
+  let endFace = Math.max(end.Pt1.y, end.Pt2.y) + hold;
+  if (!(endFace < neckFace)) throw new DraftError(tooLarge('Blocks', 'block margin'), 'graduation.blockMargin');
+
+  // a corner block is left square where the linings miss it, or where there are none
+  let { UCr, LCr } = p.corners!;
+  let inner = lining > 0 ? solveOffsetArcs(p, rib, -lining, 'meet') : null;
+  let liningEdge = inner?.corners.length ? [...inner.bouts, ...inner.corners] : [];
+  let upper = calcCornerBlockOutline(mould.upperCorner, UCr, liningEdge);
+  let lower = calcCornerBlockOutline(mould.lowerCorner, LCr, liningEdge);
+  s.squareBlock = !upper || !lower;
+  upper ??= calcCornerBlockOutline(mould.upperCorner, UCr, [])!;
+  lower ??= calcCornerBlockOutline(mould.lowerCorner, LCr, [])!;
+
+  let neckLoop = defineBlockLoop(neck, 1);
+  let endLoop = defineBlockLoop(end, -1);
+  let upperRight = pathFromPolygon(upper), upperLeft = pathFromPolygon(upper.map(flipPointAboutY));
+  let lowerRight = pathFromPolygon(lower), lowerLeft = pathFromPolygon(lower.map(flipPointAboutY));
+  s.blocks = {
+    neck: intersectionFromTwoPaths(ribLine, neckLoop),
+    end: intersectionFromTwoPaths(ribLine, endLoop),
+    corners: [upperRight, upperLeft, lowerRight, lowerLeft].map(d => intersectionFromTwoPaths(ribLine, d)),
+  };
+  return { neckFace, endFace, loops: [neckLoop, endLoop, upperRight, upperLeft, lowerRight, lowerLeft] };
+}
+
+// a block with `trim` taken off its inner face, the face moving toward the ribs; null once nothing
+// of the block is left
+function trimBlock(rect: Rectangle, inward: 1 | -1, trim: number): Rectangle | null {
+  let near = inward > 0 ? Math.max(rect.Pt1.y, rect.Pt2.y) : Math.min(rect.Pt1.y, rect.Pt2.y);
+  let face = inward > 0 ? Math.min(rect.Pt1.y, rect.Pt2.y) + trim : Math.max(rect.Pt1.y, rect.Pt2.y) - trim;
+  if (inward * (near - face) <= 0) return null;
+  return new Rectangle(new Pt(rect.Pt1.x, near), new Pt(rect.Pt2.x, face));
+}
+
+// a corner block as the mould sizes it, trimmed as a maker would on the straight from where one
+// lining's inner edge meets it to where the other's does, keeping the side with the corner's tip.
+// With no inset arcs it comes back square; null when the arcs don't meet it once each side
+function calcCornerBlockOutline(rect: Rectangle, tip: Pt, inset: Arc[]): Pt[] | null {
+  let [x0, x1] = [Math.min(rect.Pt1.x, rect.Pt2.x), Math.max(rect.Pt1.x, rect.Pt2.x)];
+  let [y0, y1] = [Math.min(rect.Pt1.y, rect.Pt2.y), Math.max(rect.Pt1.y, rect.Pt2.y)];
+  let square = [new Pt(x0, y0), new Pt(x1, y0), new Pt(x1, y1), new Pt(x0, y1)];
+  if (!inset.length) return square;
+  let meets = square.flatMap((a, i) => inset.flatMap(arc => segmentArcIntersections(a, square[(i + 1) % 4], arc)));
+  return meets.length === 2 ? clipPolygonToHalfPlane(square, meets[0], meets[1], tip) : null;
+}
+
+// a neck or end block as the mould sizes it, its inner face flat and the face's two corners
+// rounded. `inward` is +1 for a block whose face looks down the body (the neck block), -1 for one
+// looking up (the end block). The loop reaches past the rib line, to be cut to it, so the block's
+// outer face is the ribs' inner face whatever the outline does there
+function defineBlockLoop(rect: Rectangle, inward: 1 | -1): string {
+  let halfWidth = Math.abs(rect.Pt2.x - rect.Pt1.x) / 2;
+  let height = Math.abs(rect.Pt2.y - rect.Pt1.y);
+  let face = inward > 0 ? Math.min(rect.Pt1.y, rect.Pt2.y) : Math.max(rect.Pt1.y, rect.Pt2.y);
+  let beyond = face + inward * (height + 10);
+  let r = Math.min(BLOCK_FILLET * height, halfWidth);
+  let fillet = filletRightAngleCorner(new Pt(halfWidth, face), new Pt(-1, inward), r)!;
+  return mirroredLoop(
+    [[new Pt(halfWidth, beyond), new Pt(halfWidth, face + inward * r)], fillet, [new Pt(halfWidth - r, face), new Pt(0, face)]],
+    [[new Pt(halfWidth, beyond), new Pt(-halfWidth, beyond)]],
+  );
+}
+
+// each lining runs along the ribs into a block and stops where it meets it
+function solveLining(p: ViolinFamilyParams, rib: RibArcs, ribLine: string, cut: BlockCut | null): string {
+  let { lining } = p.graduation!;
+  if (!(lining > 0)) throw new DraftError(needsAboveZero('Lining', 'lining'), 'graduation.lining');
+  let inner = definePurflingPath(p, rib, -lining);
+  if (!inner) throw new DraftError(tooLarge('Lining', 'lining'), 'graduation.lining');
+  return differenceFromManyPaths(ribLine, [inner, ...(cut?.loops ?? [])]);
+}
+
+// the boundary is the channel's construction run from the rib line rather than the fluting edge, and
+// kept inside the rib line itself. The glue flat runs across each block's face as it runs along the linings
+function solveBoundary(p: ViolinFamilyParams, rib: RibArcs, cut: BlockCut | null): string {
+  let { lining, edgeInset } = p.graduation!;
+  if (!Number.isFinite(edgeInset)) throw new DraftError(needsValue('Edge inset', 'flat inset'), 'graduation.edgeInset');
+  let inset = lining + edgeInset;
+  let { path } = defineChannelLoop(p, rib, -inset, -inset);
+  if (!path) throw new DraftError(tooLarge('Edge inset', 'flat inset'), 'graduation.edgeInset');
+  if (!cut) return path;
+
+  let top = cut.neckFace - edgeInset;
+  let bottom = cut.endFace + edgeInset;
+  if (!(bottom < top)) throw new DraftError(tooLarge('Edge inset', 'flat inset'), 'graduation.edgeInset');
+  let between = new Rectangle(new Pt(-p.body.width, bottom), new Pt(p.body.width, top));
+  let boundary = intersectionFromTwoPaths(path, pathFromRect(between));
+  if (!boundary.trim()) throw new DraftError(tooLarge('Edge inset', 'flat inset'), 'graduation.edgeInset');
+  return boundary;
 }
 
 // one click, unsnapped, handed back as a point or refused; the point marked under the pointer, and across
@@ -917,152 +1081,4 @@ export function solveThicknessBands(p: ViolinFamilyParams, plate: GraduationPlat
   // thin point falls below the lowest level and leaves a hole in every band
   let bands = fieldBands((x, y) => Math.max(field.range.lo, field.interpolated(x, y)), box, cell, levels, sampleLoop(field.loop, CLIP_STEP), holes);
   return bands;
-}
-
-// how much of a block's height its inner corners are rounded by
-const BLOCK_FILLET = 0.3;
-
-// a block with `trim` taken off its inner face, the face moving toward the ribs; null once nothing
-// of the block is left
-function trimBlock(rect: Rectangle, inward: 1 | -1, trim: number): Rectangle | null {
-  let near = inward > 0 ? Math.max(rect.Pt1.y, rect.Pt2.y) : Math.min(rect.Pt1.y, rect.Pt2.y);
-  let face = inward > 0 ? Math.min(rect.Pt1.y, rect.Pt2.y) + trim : Math.max(rect.Pt1.y, rect.Pt2.y) - trim;
-  if (inward * (near - face) <= 0) return null;
-  return new Rectangle(new Pt(rect.Pt1.x, near), new Pt(rect.Pt2.x, face));
-}
-
-// a corner block as the mould sizes it, trimmed as a maker would on the straight from where one
-// lining's inner edge meets it to where the other's does, keeping the side with the corner's tip.
-// With no inset arcs it comes back square; null when the arcs don't meet it once each side
-function calcCornerBlockOutline(rect: Rectangle, tip: Pt, inset: Arc[]): Pt[] | null {
-  let [x0, x1] = [Math.min(rect.Pt1.x, rect.Pt2.x), Math.max(rect.Pt1.x, rect.Pt2.x)];
-  let [y0, y1] = [Math.min(rect.Pt1.y, rect.Pt2.y), Math.max(rect.Pt1.y, rect.Pt2.y)];
-  let square = [new Pt(x0, y0), new Pt(x1, y0), new Pt(x1, y1), new Pt(x0, y1)];
-  if (!inset.length) return square;
-  let meets = square.flatMap((a, i) => inset.flatMap(arc => segmentArcIntersections(a, square[(i + 1) % 4], arc)));
-  return meets.length === 2 ? clipPolygonToHalfPlane(square, meets[0], meets[1], tip) : null;
-}
-
-// a neck or end block as the mould sizes it, its inner face flat and the face's two corners
-// rounded. `inward` is +1 for a block whose face looks down the body (the neck block), -1 for one
-// looking up (the end block). The loop reaches past the rib line, to be cut to it, so the block's
-// outer face is the ribs' inner face whatever the outline does there
-function defineBlockLoop(rect: Rectangle, inward: 1 | -1): string {
-  let halfWidth = Math.abs(rect.Pt2.x - rect.Pt1.x) / 2;
-  let height = Math.abs(rect.Pt2.y - rect.Pt1.y);
-  let face = inward > 0 ? Math.min(rect.Pt1.y, rect.Pt2.y) : Math.max(rect.Pt1.y, rect.Pt2.y);
-  let beyond = face + inward * (height + 10);
-  let r = Math.min(BLOCK_FILLET * height, halfWidth);
-  let fillet = filletRightAngleCorner(new Pt(halfWidth, face), new Pt(-1, inward), r)!;
-  return mirroredLoop(
-    [[new Pt(halfWidth, beyond), new Pt(halfWidth, face + inward * r)], fillet, [new Pt(halfWidth - r, face), new Pt(0, face)]],
-    [[new Pt(halfWidth, beyond), new Pt(-halfWidth, beyond)]],
-  );
-}
-
-
-// the loops as held on the params, solved first if an edit has cleared them. The points are not
-// among what clears them, so a point edit never re-solves the joins
-export function solvedGraduation(p: ViolinFamilyParams): GraduationSolve | null {
-  updateSolved(p);
-  let held = p.solved!.graduation;
-  if (held.solve === undefined) held.solve = solveGraduation(p);
-  return held.solve;
-}
-
-// the loops from the params, calculated at every call (~90ms, the joins the slow part, as in the
-// fluting) and never writing to them. Everything but a spec reads solvedGraduation() rather than
-// calling this. The boundary is the channel's construction run from the rib line rather than the
-// fluting edge, and kept inside the rib line itself
-export function solveGraduation(p: ViolinFamilyParams): GraduationSolve | null {
-  let gr = p.graduation;
-  if (!gr || !p.plateContour || !p.corners || !p.bouts) return null;
-  let s: GraduationSolve = { blocks: null, lining: null, boundary: null, ground: null, holes: [], failures: [] };
-
-  let rib = solvedRibArcs(p);
-  let ribLine = rib ? definePurflingPath(p, rib, 0) : null;
-  if (!rib || !ribLine) {
-    s.failures.push(buildMiss(drawFirst('Graduation', 'bouts and corners'), ['lining', 'edgeInset', 'blockMargin']));
-    return s;
-  }
-
-  // the blocks are the mould's; before the mould is drafted they are what its seed would make
-  let q = p.mould ? p : { ...p };
-  MouldPanel.seed(q);
-  let blocks = solveMould(q)?.blocks ?? null;
-  let faces = { neck: Infinity, end: -Infinity };
-  // the blocks before they are cut to the rib line: what the linings are cut back by, since a
-  // block's own outer face runs along the rib line and would leave slivers all down it
-  let uncut: string[] = [];
-  solveSection(s.failures, 'Blocks', ['blockMargin'], () => {
-    if (!blocks) return buildMiss(drawFirst('Blocks', 'mould'), ['blockMargin']);
-    if (!Number.isFinite(gr.blockMargin)) return buildMiss(needsValue('Blocks', 'block margin'), ['blockMargin']);
-    let trim = Math.max(0, -gr.blockMargin);
-    let neck = trimBlock(blocks.neck, 1, trim);
-    let end = trimBlock(blocks.end, -1, trim);
-    if (!neck || !end) return buildMiss(tooFarBelowZero('Blocks', 'block margin'), ['blockMargin']);
-    let hold = Math.max(0, gr.blockMargin);
-    faces.neck = Math.min(neck.Pt1.y, neck.Pt2.y) - hold;
-    faces.end = Math.max(end.Pt1.y, end.Pt2.y) + hold;
-    if (!(faces.end < faces.neck)) return buildMiss(tooLarge('Blocks', 'block margin'), ['blockMargin']);
-    // the corner blocks trimmed to the linings, treble then its bass mirror; left square until a lining solves
-    let off = Number.isFinite(gr.lining) && gr.lining > 0 ? solveOffsetArcs(p, rib!, -gr.lining, 'meet') : null;
-    let corners: Pt[][] = [];
-    for (let [rect, tip] of [[blocks.upperCorner, p.corners!.UCr], [blocks.lowerCorner, p.corners!.LCr]] as const) {
-      let trimmed = off?.corners.length ? calcCornerBlockOutline(rect, tip, [...off.bouts, ...off.corners]) : null;
-      if (off?.corners.length && !trimmed) s.failures.push(buildMiss(liningMissesBlock(), ['lining']));
-      let outline = trimmed ?? calcCornerBlockOutline(rect, tip, [])!;
-      corners.push(outline, outline.map(q => flipPointAboutY(q)));
-    }
-    uncut = [defineBlockLoop(neck, 1), defineBlockLoop(end, -1), ...corners.map(q => pathFromPolygon(q))];
-    let [neckShape, endShape, ...cornerShapes] = uncut.map(d => intersectionFromTwoPaths(ribLine, d));
-    s.blocks = { neck: neckShape, end: endShape, corners: cornerShapes };
-    return null;
-  });
-
-  let loop = (inset: number, key: 'lining' | 'edgeInset'): string | null => {
-    let made = defineChannelLoop(p, rib!, -inset, -inset);
-    if (!made.joined) {
-      s.failures.push(buildMiss(tooLarge('Edge inset', 'flat inset'), [key]));
-      return null;
-    }
-    if (!made.path) s.failures.push(buildMiss(tooLarge('Edge inset', 'flat inset'), [key]));
-    return made.path;
-  };
-
-  solveSection(s.failures, 'Lining', ['lining'], () => {
-    if (!(Number.isFinite(gr.lining) && gr.lining > 0)) return buildMiss(needsAboveZero('Lining', 'lining'), ['lining']);
-    let inset = definePurflingPath(p, rib!, -gr.lining);
-    if (!inset) return buildMiss(tooLarge('Lining', 'lining'), ['lining']);
-    // each lining runs along the ribs into a block and stops where it meets it
-    s.lining = differenceFromManyPaths(ribLine, [inset, ...uncut]);
-    return null;
-  });
-  solveSection(s.failures, 'Edge inset', ['edgeInset'], () => {
-    if (!Number.isFinite(gr.edgeInset)) return buildMiss(needsValue('Edge inset', 'flat inset'), ['edgeInset']);
-    let made = loop(gr.lining + gr.edgeInset, 'edgeInset');
-    if (!made) return null;
-    if (!s.blocks) { s.boundary = made; return null; }
-    // the glue flat runs across each block's face as it runs along the linings
-    let neckFace = faces.neck - gr.edgeInset, endFace = faces.end + gr.edgeInset;
-    if (!(endFace < neckFace)) return buildMiss(tooLarge('Edge inset', 'flat inset'), ['edgeInset']);
-    let between = new Rectangle(new Pt(-p.body.width, endFace), new Pt(p.body.width, neckFace));
-    let cut = intersectionFromTwoPaths(made, pathFromRect(between));
-    if (!cut.trim()) return buildMiss(tooLarge('Edge inset', 'flat inset'), ['edgeInset']);
-    s.boundary = cut;
-    return null;
-  });
-  if (s.boundary) {
-    let loop = flattenPath(s.boundary, 0.5, true)[0];
-    let xs = loop.map(q => q.x), ys = loop.map(q => q.y);
-    s.ground = { loop, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
-  }
-  // the holes are the contours panel's, read for the field and the map; the bass hole is sampled
-  // before it is flipped, so a mirrored pair is sampled alike. One that doesn't close leaves both out
-  let treble = solveFholeContours(p)?.path;
-  let bass = solveFholeContours(leftSide(p))?.path;
-  if (treble && bass) {
-    s.holes = [samplePathToPolyline(treble, 0.5, true), samplePathToPolyline(bass, 0.5, true).map(q => new Pt(-q.x, q.y))];
-  }
-  return s;
 }

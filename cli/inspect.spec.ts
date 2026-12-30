@@ -2,6 +2,7 @@
 import { moveFhole } from '../src/app/recipes/violin-family/panels/fhole-placement-panel/fhole-placement-panel';
 import { setMirrored } from '../src/app/recipes/violin-family/violin-family-sides';
 import { describe, expect, it } from 'vitest';
+import { liningMissesBlock } from '../src/app/docs/messages';
 import { loadDesign } from './design';
 import { checkDesign, HeldChecks, inspectDesign, inspectUnweighed, STAGES } from './inspect';
 
@@ -128,6 +129,14 @@ describe('the failures held between commands', () => {
     const p = blank();
     p.stringSetup!.nutThickness = p.stringSetup!.fingerboardThickness;
     const own = inspectUnweighed(p).failures.filter(f => f.stage === 'stringSetup');
+    expect(own).toHaveLength(1);
+    expect(own[0].unsolved).toEqual([]);
+  });
+
+  it('report corner blocks left square, which still draw, once and as leaving nothing unsolved', () => {
+    const p = blank();
+    p.graduation!.lining = Math.max(p.mould!.upperCornerBlock.width, p.mould!.lowerCornerBlock.width);
+    const own = inspectUnweighed(p).failures.filter(f => f.stage === 'graduation' && f.message === liningMissesBlock());
     expect(own).toHaveLength(1);
     expect(own[0].unsolved).toEqual([]);
   });

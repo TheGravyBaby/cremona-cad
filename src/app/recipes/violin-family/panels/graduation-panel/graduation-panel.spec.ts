@@ -246,7 +246,7 @@ describe('the graduation solve', () => {
   it('refuses a margin that trims a block away', () => {
     const s = solved(seeded(), g => g.blockMargin = -1000).solve;
     expect(s.blocks).toBeNull();
-    expect(s.failures.map(f => f.unsolved)).toEqual([['blockMargin']]);
+    expect(s.failures.map(f => f.field)).toEqual(['graduation.blockMargin']);
     // the loops still solve, uncut
     expect(s.lining).not.toBeNull();
     expect(s.boundary).not.toBeNull();
@@ -256,13 +256,26 @@ describe('the graduation solve', () => {
     const s = solved(seeded(), g => g.edgeInset = NaN).solve;
     expect(s.lining).not.toBeNull();
     expect(s.boundary).toBeNull();
-    expect(s.failures.map(f => f.unsolved)).toEqual([['edgeInset']]);
+    expect(s.failures.map(f => f.field)).toEqual(['graduation.edgeInset']);
   });
 
   it('refuses a lining of no thickness', () => {
     const s = solved(seeded(), g => g.lining = 0).solve;
     expect(s.lining).toBeNull();
-    expect(s.failures.some(f => f.unsolved.includes('lining'))).toBe(true);
+    expect(s.failures.map(f => f.field)).toEqual(['graduation.lining']);
+    // the blocks and the boundary still solve
+    expect(s.blocks).not.toBeNull();
+    expect(s.boundary).not.toBeNull();
+  });
+
+  it('leaves the corner blocks square where the lining is as thick as they are wide, and draws them all the same', () => {
+    const p = seeded();
+    MouldPanel.seed(p);
+    const { upperCornerBlock, lowerCornerBlock } = p.mould!;
+    expect(solved(p).solve.squareBlock).toBe(false);
+    const s = solved(p, g => g.lining = Math.max(upperCornerBlock.width, lowerCornerBlock.width)).solve;
+    expect(s.squareBlock).toBe(true);
+    expect(s.blocks!.corners.every(d => closed(d))).toBe(true);
   });
 });
 

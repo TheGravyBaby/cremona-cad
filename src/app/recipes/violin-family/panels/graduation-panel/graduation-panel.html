@@ -4,7 +4,8 @@
         <label class="field-cell">
             <span class="field-title">Lining Thickness, Height</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(0)"
-                [(ngModel)]="gr.lining" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="gr.lining" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('graduation.lining')" />
         </label>
         <label class="field-cell">
             <input type="number" class="basic-input" step="1" min="0"
@@ -16,12 +17,14 @@
         <label class="field-cell">
             <span class="field-title">Flat Inset</span>
             <input type="number" class="basic-input" step="1" min="0" [style.border-color]="pal.ink(1)"
-                [(ngModel)]="gr.edgeInset" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="gr.edgeInset" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('graduation.edgeInset')" />
         </label>
         <label class="field-cell">
             <span class="field-title">Block Margin</span>
             <input type="number" class="basic-input" step="1" [style.border-color]="pal.ink(2)"
-                [(ngModel)]="gr.blockMargin" (input)="recordEditAndRedraw()" />
+                [(ngModel)]="gr.blockMargin" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('graduation.blockMargin')" />
         </label>
         <button type="button" class="ghost-button" (click)="showFieldHelp('glueFlats')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
