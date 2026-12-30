@@ -15,10 +15,11 @@ import {
   renderCircle, renderDashedLine, renderDragFrame, renderGuideBaseline, renderGuideKnot, renderGuideMeasure, renderPath, renderPointHalo, renderRect,
   renderSegment, renderSolveFailures, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { readWorkingState, writeWorkingState } from '../../../../helpers/workingStorage';
 import { TooltipDirective } from '../../../../docs/tooltips';
 import { Circle, Pt, Pt3D, Rectangle } from '../../../../models/types';
+import { warn } from '../../../../shared/message-emitter';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { applyRowMove, RowMove, RowReorderDirective, rowsWithMarker } from '../../../../shared/row-reorder';
 import { DASH, STROKE_WEIGHT } from '../../../../theme/palettes';
@@ -35,7 +36,6 @@ import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
 import {
   ArchTakeoff,
-  CrossArchingFailure,
   CrossArchingSolve,
   CrossArchKnot,
   CrossArchRow,
@@ -43,6 +43,7 @@ import {
   LongArchingSolve,
   PlateContourSolve,
   Plate,
+  PlateArchingSolve,
   PlateSurface,
   SurfaceGouge,
   SurfaceRow,
@@ -55,7 +56,7 @@ import { solveCorners, solvedRibArcs } from '../corners-panel/corners-panel';
 import {
   BACK_ARCH_INK, calcSideViewOffsetX, CHANNEL_INK, longArchHeightAt, renderBodySideProfile, ribHeightAt, solveLongArching, TOP_ARCH_INK,
 } from '../long-arching-panel/long-arching-panel';
-import { crossArchKink, drawFirst, fillEveryField, needsValue, outOfRange, pointOnJoint, stationsOverlap, tooLarge, tooSmall } from '../../../../docs/messages';
+import { crossArchKink, drawFirst, needsValue, outOfRange, pointOnJoint, stationsOverlap, tooLarge, tooSmall } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
 
 // The crown across the plate, and the surface the whole arching comes to. The maker authors only
@@ -66,8 +67,8 @@ import { IconDirective } from '../../../../icons/icon.directive';
 // arch inboard of where it lands. The wedge of land the channel leaves at each corner stays as cut,
 // for the maker to take down by hand.
 //
-// Panel and renders, then the crown (knots, the ramp between stations, the section at a station),
-// then the surface (rows, heights, sampling), then the solve.
+// Panel and solve, then the crown (knots, the ramp between stations, the section at a station),
+// then the surface (rows, heights, sampling), then the renders.
 
 // a range thumb's width in the px the browser draws it, so a tick sits over the value it names
 const TICK_THUMB_PX = 14;
@@ -135,6 +136,8 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
 
   reportSolveFailures(): void {
     reportFailures(this.s.failures, 'Cross arching');
+    // under a title of its own, or it would take the place of the failures'
+    if (this.s.kinks.length) warn(this.s.kinks.join('\n'), 'Cross arching kink');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -144,6 +147,7 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
     let a = solveLongArching(p)!;
     let sideX = calcSideViewOffsetX(p);
     let s = this.s = solvedCrossArching(p)!;
+    this.shownFailures = s.failures;
     let y = this.cursorY;
     for (let plate of this.plates) {
       let surface = s[plate];
@@ -274,6 +278,17 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
     return y === undefined ? 'the base shape' : `station ${y}mm`;
   }
 
+  // where the shape on show sits in the params, as a failure's field names it
+  shownPath(plate: Plate): string {
+    let i = this.params.arching![plate].cross.stations.indexOf(this.shown(plate) as CrossStationParams);
+    return `arching.${plate}.cross` + (i < 0 ? '' : `.stations[${i}]`);
+  }
+
+  // a station can fail while the fields show another
+  isStationFailed(plate: Plate, index: number): boolean {
+    return this.shownFailures.some(f => f.field?.startsWith(`arching.${plate}.cross.stations[${index}].`));
+  }
+
   // pins the shape shown here as a station, so later edits to the base leave it alone
   setStation(plate: Plate): void {
     let cross = this.params.arching![plate].cross;
@@ -379,127 +394,92 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
   };
 }
 
-// the surface above the body, as a contour map or a wireframe, the cursor's station drawn across
-// it; projected on every draw from geometry sampled once. The back's height field folds downward
-export const renderSurfaceOverlay = (
-  p: ViolinFamilyParams, plate: Plate, surface: PlateSurface, geometry: SurfaceContours | WireframeGeometry,
-  view: { rotX: number; rotY: number; rotZ: number }, y: number, pal: PanelPalette, dragging: boolean, onPointerDown: (event: PointerEvent) => void,
-) => (g: any, ui: any): void => {
-  // above the plan, over the plate it is the surface of
-  let yOffset = p.body.height + 40;
-  let xOffset = plate === 'top' ? 0 : -p.body.width * PLATE_LAYOUT_GAP;
-  let proj = buildProjection(yOffset, p.body.height / 2, view.rotX, view.rotY, view.rotZ, plate === 'top' ? 1 : -1, xOffset);
-  let color = pal.ink(plate === 'top' ? TOP_ARCH_INK : BACK_ARCH_INK);
-  let { sampleStepMm } = calcWireframeSampleSteps(p);
-  let bounds;
-
-  if ('levels' in geometry) {
-    let { levels, outline } = geometry;
-    renderPath(projectedPath(proj, outline, true), pal.neutral, STROKE_WEIGHT.guide, 0.6)(g, ui);
-    for (let { level, rings } of levels) {
-      let d = rings.map(ring => projectedPath(proj, ring, true)).join(' ');
-      renderPath(d, level <= 0 ? pal.ink(CHANNEL_INK) : color, STROKE_WEIGHT.guide, level <= 0 ? 0.9 : 0.7)(g, ui);
-    }
-    bounds = projectedBounds(proj, levels.flatMap(l => l.rings.flat()));
-  } else {
-    let { strips, ribs } = geometry;
-    for (let rib of ribs) renderPath(projectedPath(proj, rib), pal.neutral, STROKE_WEIGHT.guide * 0.6, 0.45)(g, ui);
-    for (let strip of strips) {
-      let channel = strip.maxZ < -0.01;
-      renderPath(projectedPath(proj, strip.pts), channel ? pal.ink(CHANNEL_INK) : color, STROKE_WEIGHT.guide * 0.75, channel ? 0.5 : 0.65)(g, ui);
-    }
-    bounds = projectedBounds(proj, [...strips.flatMap(st => st.pts), ...ribs.flat()]);
-  }
-
-  let cursor = wireframeStripAt(surface, y, sampleStepMm);
-  if (cursor) renderPath(projectedPath(proj, cursor.pts), pal.neutral, STROKE_WEIGHT.section)(g, ui);
-  renderDragFrame(bounds, 4, pal.neutral, dragging, onPointerDown)(g);
-};
-
-export interface CrossSectionOpts {
-  highlight: { plate: Plate; index: number } | null;
-  showGuides: boolean;
-  shown: Record<Plate, CrossShapeParams>;
-  sections: Record<Plate, CrossArchSection | null>;
+// both plates' surfaces from the params, calculated at every call (~30ms a plate, most of it the
+// look for kinks) and never writing
+// to them. Everything but a spec reads solvedCrossArching() rather than calling this
+export function solveCrossArching(p: ViolinFamilyParams): CrossArchingSolve | null {
+  if (!p.arching || !p.fluting) return null;
+  let top = solvePlateArching(p, 'top');
+  let back = solvePlateArching(p, 'back');
+  return { top: top.surface, back: back.surface, kinks: [...top.kinks, ...back.kinks], failures: [...top.failures, ...back.failures] };
 }
 
-// the transverse section at the cursor, both plates on the one rib box, drawn under the top
-// plate. Widths come off each plate's whole edge, its corners' flats and the back's button with
-// the arcs. Split by what carved each
-// run: the land neutral, the channel in the channel's ink, the arch in the plate's own. One
-// continuous surface; the pen changes at the contact
-export const renderCrossSection = (
-  p: ViolinFamilyParams, s: CrossArchingSolve, a: LongArchingSolve, ribPoly: Pt[] | null, y: number, pal: PanelPalette, opts: CrossSectionOpts,
-) => (g: any, ui: any): void => {
-  let arching = p.arching!;
-  let ribs = a.ribs;
-  let ribHalf = ribPoly ? plateHalfChordAtY(ribPoly, y) : null;
-  let halves = { top: s.top ? calcHalfChord(outlineCrossingsAtY(s.top.outlinePieces, y)) : null, back: s.back ? calcHalfChord(outlineCrossingsAtY(s.back.outlinePieces, y)) : null };
-  if (!ribs || (halves.top === null && halves.back === null)) return;
-  let ribZ = ribHeightAt(p, y, ribs);
-  // held still as the cursor scrubs, its top clearing the plate by the tallest the section can stand
-  let dy = -(Math.max(ribs.zLower, ribs.zUpper) + arching.top.thickness + arching.top.long.height + 20);
+function solvePlateArching(p: ViolinFamilyParams, plate: Plate): PlateArchingSolve {
+  let s: PlateArchingSolve = { surface: null, kinks: [], failures: [] };
+  try { solvePlateSurface(p, plate, s); } catch (e) { s.failures.push(readFailure(e, plate === 'top' ? 'Top plate' : 'Back plate')); }
+  return s;
+}
 
-  let parts: RenderLayer[] = [];
-  if (ribHalf !== null) {
-    parts.push(renderRect(new Rectangle(new Pt(-ribHalf, 0), new Pt(ribHalf, ribZ)), pal.neutral, 'none', STROKE_WEIGHT.guide));
-    for (let sx of [-1, 1]) parts.push(renderSegment(new Pt(sx * (ribHalf - p.body.rib), 0), new Pt(sx * (ribHalf - p.body.rib), ribZ), pal.neutral, STROKE_WEIGHT.guide));
-  }
-  for (let plate of ['top', 'back'] as const) {
-    let half = halves[plate];
-    let surface = s[plate];
-    if (half === null || !surface) continue;
-    let isTop = plate === 'top';
-    let sign: 1 | -1 = isTop ? 1 : -1;
-    let innerZ = isTop ? ribZ : 0;
-    let zBase = innerZ + sign * arching[plate].thickness;
-    let color = pal.ink(isTop ? TOP_ARCH_INK : BACK_ARCH_INK);
-    parts.push(renderSegment(new Pt(-half, innerZ), new Pt(half, innerZ), pal.neutral, STROKE_WEIGHT.guide));
-    for (let side of [1, -1]) parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * half, zBase), pal.neutral, STROKE_WEIGHT.guide));
+// one plate's surface from the loops the earlier stages solved, the gouge and the crown; a plate
+// whose crown fields don't make a shape has no surface and says why. A plate whose long arch
+// failed still has its channel, cut before any arching exists
+function solvePlateSurface(p: ViolinFamilyParams, plate: Plate, s: PlateArchingSolve): void {
+  let { thickness, long, cross } = p.arching![plate];
+  let label = plate === 'top' ? 'Top plate' : 'Back plate';
+  let f = solvedFluting(p)!;
+  let pc = solvedPlateContour(p)!;
+  let channel = f[plate];
+  let outline = plate === 'top' ? pc.top : pc.back;
+  let outlinePieces = plate === 'top' ? pc.topPieces : pc.backPieces;
+  if (!channel || !outline || !outlinePieces || !f.flutingEdgePieces) throw new DraftError(drawFirst(label, 'fluting'), 'fluting');
+  if (!(thickness > 0 && long.height > 0)) throw new DraftError(drawFirst(label, 'long arch'), `arching.${plate}.long`);
 
-    for (let run of calcSectionRuns(surface, y)) {
-      let d = run.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${zBase + sign * pt.y}`).join(' ');
-      if (run.part === 'land') parts.push(renderPath(d, pal.neutral, STROKE_WEIGHT.guide));
-      else if (run.part === 'channel') parts.push(renderPath(d, pal.ink(CHANNEL_INK), STROKE_WEIGHT.section));
-      else parts.push(renderPath(d, color, STROKE_WEIGHT.section));
+  let zFloor = calcCrownFloor(thickness, long.height);
+  let pctMax = calcCycloidPctMax(thickness, long.height);
+  // the base shape, then each station's
+  for (let [i, { d, pct, peak, points }] of [cross, ...cross.stations].entries()) {
+    let path = `arching.${plate}.cross` + (i === 0 ? '' : `.stations[${i - 1}]`);
+    // a cleared field reads as 0 against a range, so it is asked for first
+    needFields(label, path, { d, pct, peak });
+    for (let [j, { x, z }] of points.entries()) needFields(label, `${path}.points[${j}]`, { x, z });
+    if (cross.type === 'cycloid') {
+      if (!(d >= 0 && d <= 100)) throw new DraftError(outOfRange(label, 'curtate', 0, 100, '%'), `${path}.d`);
+      if (!(pct >= 5 && pct <= pctMax)) throw new DraftError(outOfRange(label, 'percent', 5, pctMax, '%'), `${path}.pct`);
     }
-    let section = opts.sections[plate];
-    if (!section) continue;
-
-    let shape = opts.shown[plate];
-    let type = arching[plate].cross.type;
-    if (opts.highlight?.plate === plate && type === 'spline') {
-      let pt = shape.points[opts.highlight.index];
-      if (pt) {
-        let side: 1 | -1 = pt.x < 50 ? -1 : 1;
-        let xs = pt.mirror ? [1, -1] as const : [side];
-        for (let sd of xs) {
-          let x = crossArchKnotX(section, sd, Math.abs(pt.x - 50) / 50);
-          parts.push(renderPointHalo(new Pt(x, zBase + sign * section.zAt(x)), color));
-        }
+    if (cross.type === 'spline') {
+      if (!(peak >= 30 && peak <= 70)) throw new DraftError(outOfRange(label, 'peak', 30, 70, '%'), `${path}.peak`);
+      for (let [j, { x, z }] of points.entries()) {
+        if (!(x >= 0 && x <= 100)) throw new DraftError(outOfRange(label, "a point's position", 0, 100, '%'), `${path}.points[${j}].x`);
+        if (Math.abs(x - 50) < 1) throw new DraftError(pointOnJoint(label), `${path}.points[${j}].x`);
+        if (!(z <= 100)) throw new DraftError(tooLarge(label, "a point's height", 100, '%'), `${path}.points[${j}].z`);
+        if (!(z >= zFloor)) throw new DraftError(tooSmall(label, "a point's height", zFloor, '%'), `${path}.points[${j}].z`);
       }
-    }
-    if (opts.showGuides) {
-      // what the crown was built from, points or the cycloid's generating circle, measured up
-      // from plate level, the level the percentages count from
-      let guide = buildCrossArchGuide(calcCrossArchShape(shape, type), section);
-      let toEdge = type === 'spline';
-      for (let b of guide.baselines) {
-        let z = zBase + sign * b.z;
-        parts.push(renderGuideBaseline(new Pt(toEdge ? Math.sign(b.fromX) * half : b.fromX, z), new Pt(b.toX, z), color));
-      }
-      for (let circle of guide.circles) parts.push(renderCircle(new Circle(0, zBase + sign * circle.centerZ, circle.radius), color));
-      for (let k of guide.knots) {
-        let at = new Pt(k.x, zBase + sign * k.z);
-        parts.push(renderGuideMeasure(new Pt(k.x, zBase + sign * k.base), at, color));
-        parts.push(renderGuideKnot(at, color));
-      }
-      parts.push(renderCircle(new Circle(section.xPeak, zBase + sign * guide.peakZ, 1), color));
-      for (let t of guide.takeoffs) parts.push(renderCircle(new Circle(t.x, zBase + sign * t.y, 0.6), color));
     }
   }
-  renderTranslatedLayers(parts, 0, dy)(g, ui);
-};
+  let lastStationY = p.body.height - STATION_MARGIN_MM;
+  for (let [i, { y }] of cross.stations.entries()) {
+    let path = `arching.${plate}.cross.stations[${i}].y`;
+    if (!Number.isFinite(y)) throw new DraftError(needsValue(label, "every station's position"), path);
+    if (!(y >= STATION_MARGIN_MM && y <= lastStationY)) throw new DraftError(outOfRange(label, "a station's position", STATION_MARGIN_MM, lastStationY, 'mm'), path);
+    if (cross.stations.some((other, j) => j !== i && Math.abs(other.y - y) <= STATION_MERGE_EPS_MM)) throw new DraftError(stationsOverlap(label, y), path);
+  }
+
+  let { width, depth, cBoutWidth } = p.fluting![plate];
+  let surface = s.surface = {
+    outline: samplePathToPolyline(outline),
+    outlinePieces,
+    flutingEdgePieces: f.flutingEdgePieces,
+    centerPieces: channel.centerPieces,
+    gouge: { width, depth, cBoutWidth, lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y },
+    resolveCross: buildCrossArchResolver(cross, p.body.height),
+    longArch: solveLongArching(p)![plate],
+  };
+  if (!surface.longArch) return;
+  let { kink, y } = calcSharpestKink(surface, p.body.height);
+  if (kink >= KINK_MIN) s.kinks.push(crossArchKink(label, cross.type, kink / TURN.degree, y));
+}
+
+// both plates' surfaces as held on the params, each solved first if an edit has cleared it. The
+// plates are held apart, so an edit to one's arch leaves the other's surface standing
+export function solvedCrossArching(p: ViolinFamilyParams): CrossArchingSolve | null {
+  if (!p.arching || !p.fluting) return null;
+  updateSolved(p);
+  let top = p.solved!.crossArchingTop;
+  let back = p.solved!.crossArchingBack;
+  if (top.solve === undefined) top.solve = solvePlateArching(p, 'top');
+  if (back.solve === undefined) back.solve = solvePlateArching(p, 'back');
+  return { top: top.solve.surface, back: back.solve.surface, kinks: [...top.solve.kinks, ...back.solve.kinks], failures: [...top.solve.failures, ...back.solve.failures] };
+}
 
 // two stations closer than this are the same station; stations are held this far inside the ends
 export const STATION_MERGE_EPS_MM = 0.5;
@@ -991,90 +971,124 @@ export function wireframeStripAt(surface: PlateSurface, y: number, sampleStep: n
   return buildWireframeStrip(buildSurfaceField(surface), y, rowAt(surface, y), sampleStep);
 }
 
-// both plates' surfaces as held on the params, each solved first if an edit has cleared it. The
-// plates are held apart, so an edit to one's arch leaves the other's surface standing
-export function solvedCrossArching(p: ViolinFamilyParams): CrossArchingSolve | null {
-  if (!p.arching || !p.fluting) return null;
-  updateSolved(p);
-  let top = p.solved!.crossArchingTop;
-  let back = p.solved!.crossArchingBack;
-  if (top.solve === undefined) top.solve = solvePlateSurface(p, 'top');
-  if (back.solve === undefined) back.solve = solvePlateSurface(p, 'back');
-  return { top: top.solve.surface, back: back.solve.surface, failures: [...top.solve.failures, ...back.solve.failures] };
+// the surface above the body, as a contour map or a wireframe, the cursor's station drawn across
+// it; projected on every draw from geometry sampled once. The back's height field folds downward
+export const renderSurfaceOverlay = (
+  p: ViolinFamilyParams, plate: Plate, surface: PlateSurface, geometry: SurfaceContours | WireframeGeometry,
+  view: { rotX: number; rotY: number; rotZ: number }, y: number, pal: PanelPalette, dragging: boolean, onPointerDown: (event: PointerEvent) => void,
+) => (g: any, ui: any): void => {
+  // above the plan, over the plate it is the surface of
+  let yOffset = p.body.height + 40;
+  let xOffset = plate === 'top' ? 0 : -p.body.width * PLATE_LAYOUT_GAP;
+  let proj = buildProjection(yOffset, p.body.height / 2, view.rotX, view.rotY, view.rotZ, plate === 'top' ? 1 : -1, xOffset);
+  let color = pal.ink(plate === 'top' ? TOP_ARCH_INK : BACK_ARCH_INK);
+  let { sampleStepMm } = calcWireframeSampleSteps(p);
+  let bounds;
+
+  if ('levels' in geometry) {
+    let { levels, outline } = geometry;
+    renderPath(projectedPath(proj, outline, true), pal.neutral, STROKE_WEIGHT.guide, 0.6)(g, ui);
+    for (let { level, rings } of levels) {
+      let d = rings.map(ring => projectedPath(proj, ring, true)).join(' ');
+      renderPath(d, level <= 0 ? pal.ink(CHANNEL_INK) : color, STROKE_WEIGHT.guide, level <= 0 ? 0.9 : 0.7)(g, ui);
+    }
+    bounds = projectedBounds(proj, levels.flatMap(l => l.rings.flat()));
+  } else {
+    let { strips, ribs } = geometry;
+    for (let rib of ribs) renderPath(projectedPath(proj, rib), pal.neutral, STROKE_WEIGHT.guide * 0.6, 0.45)(g, ui);
+    for (let strip of strips) {
+      let channel = strip.maxZ < -0.01;
+      renderPath(projectedPath(proj, strip.pts), channel ? pal.ink(CHANNEL_INK) : color, STROKE_WEIGHT.guide * 0.75, channel ? 0.5 : 0.65)(g, ui);
+    }
+    bounds = projectedBounds(proj, [...strips.flatMap(st => st.pts), ...ribs.flat()]);
+  }
+
+  let cursor = wireframeStripAt(surface, y, sampleStepMm);
+  if (cursor) renderPath(projectedPath(proj, cursor.pts), pal.neutral, STROKE_WEIGHT.section)(g, ui);
+  renderDragFrame(bounds, 4, pal.neutral, dragging, onPointerDown)(g);
+};
+
+export interface CrossSectionOpts {
+  highlight: { plate: Plate; index: number } | null;
+  showGuides: boolean;
+  shown: Record<Plate, CrossShapeParams>;
+  sections: Record<Plate, CrossArchSection | null>;
 }
 
-// both plates' surfaces from the params, calculated at every call (~30ms a plate, most of it the
-// look for kinks) and never writing
-// to them. Everything but a spec reads solvedCrossArching() rather than calling this
-export function solveCrossArching(p: ViolinFamilyParams): CrossArchingSolve | null {
-  if (!p.arching || !p.fluting) return null;
-  let top = solvePlateSurface(p, 'top');
-  let back = solvePlateSurface(p, 'back');
-  return { top: top.surface, back: back.surface, failures: [...top.failures, ...back.failures] };
-}
+// the transverse section at the cursor, both plates on the one rib box, drawn under the top
+// plate. Widths come off each plate's whole edge, its corners' flats and the back's button with
+// the arcs. Split by what carved each
+// run: the land neutral, the channel in the channel's ink, the arch in the plate's own. One
+// continuous surface; the pen changes at the contact
+export const renderCrossSection = (
+  p: ViolinFamilyParams, s: CrossArchingSolve, a: LongArchingSolve, ribPoly: Pt[] | null, y: number, pal: PanelPalette, opts: CrossSectionOpts,
+) => (g: any, ui: any): void => {
+  let arching = p.arching!;
+  let ribs = a.ribs;
+  let ribHalf = ribPoly ? plateHalfChordAtY(ribPoly, y) : null;
+  let halves = { top: s.top ? calcHalfChord(outlineCrossingsAtY(s.top.outlinePieces, y)) : null, back: s.back ? calcHalfChord(outlineCrossingsAtY(s.back.outlinePieces, y)) : null };
+  if (!ribs || (halves.top === null && halves.back === null)) return;
+  let ribZ = ribHeightAt(p, y, ribs);
+  // held still as the cursor scrubs, its top clearing the plate by the tallest the section can stand
+  let dy = -(Math.max(ribs.zLower, ribs.zUpper) + arching.top.thickness + arching.top.long.height + 20);
 
-// one plate's surface from the loops the earlier stages solved, the gouge and the crown; a plate
-// whose crown fields don't make a shape has no surface and says why. A plate whose long arch
-// failed still has its channel, cut before any arching exists
-function solvePlateSurface(p: ViolinFamilyParams, plate: Plate): { surface: PlateSurface | null; failures: CrossArchingFailure[] } {
-  let failures: CrossArchingFailure[] = [];
-  let surface: PlateSurface | null = null;
-  let label = plate === 'top' ? 'Top plate' : 'Back plate';
-  solveSection(failures, label, [plate], () => {
-    let pa = p.arching![plate];
-    let cross = pa.cross;
-    let f = solvedFluting(p)!;
-    let pc = solvedPlateContour(p)!;
-    let channel = f[plate];
-    let outline = plate === 'top' ? pc.top : pc.back;
-    let outlinePieces = plate === 'top' ? pc.topPieces : pc.backPieces;
-    if (!channel || !outline || !outlinePieces || !f.flutingEdgePieces) return buildMiss(drawFirst(label, 'fluting'), [plate]);
-    if (!(pa.thickness > 0 && pa.long.height > 0)) return buildMiss(drawFirst(label, 'long arch'), [plate]);
+  let parts: RenderLayer[] = [];
+  if (ribHalf !== null) {
+    parts.push(renderRect(new Rectangle(new Pt(-ribHalf, 0), new Pt(ribHalf, ribZ)), pal.neutral, 'none', STROKE_WEIGHT.guide));
+    for (let sx of [-1, 1]) parts.push(renderSegment(new Pt(sx * (ribHalf - p.body.rib), 0), new Pt(sx * (ribHalf - p.body.rib), ribZ), pal.neutral, STROKE_WEIGHT.guide));
+  }
+  for (let plate of ['top', 'back'] as const) {
+    let half = halves[plate];
+    let surface = s[plate];
+    if (half === null || !surface) continue;
+    let isTop = plate === 'top';
+    let sign: 1 | -1 = isTop ? 1 : -1;
+    let innerZ = isTop ? ribZ : 0;
+    let zBase = innerZ + sign * arching[plate].thickness;
+    let color = pal.ink(isTop ? TOP_ARCH_INK : BACK_ARCH_INK);
+    parts.push(renderSegment(new Pt(-half, innerZ), new Pt(half, innerZ), pal.neutral, STROKE_WEIGHT.guide));
+    for (let side of [1, -1]) parts.push(renderSegment(new Pt(side * half, innerZ), new Pt(side * half, zBase), pal.neutral, STROKE_WEIGHT.guide));
 
-    let shapes: CrossShapeParams[] = [cross, ...cross.stations];
-    let zFloor = calcCrownFloor(pa.thickness, pa.long.height);
-    for (let shape of shapes) {
-      // a cleared field reads as 0 against a range, so it is asked for first
-      let typed = [shape.d, shape.pct, shape.peak, ...shape.points.flatMap(pt => [pt.x, pt.z])];
-      if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField(label), [plate]);
-      if (cross.type === 'cycloid') {
-        if (!(shape.d >= 0 && shape.d <= 100)) return buildMiss(outOfRange(label, 'curtate', 0, 100, '%'), [plate]);
-        if (!(shape.pct >= 5 && shape.pct <= calcCycloidPctMax(pa.thickness, pa.long.height)))
-          return buildMiss(outOfRange(label, 'percent', 5, calcCycloidPctMax(pa.thickness, pa.long.height), '%'), [plate]);
-      }
-      if (cross.type === 'spline') {
-        if (!(shape.peak >= 30 && shape.peak <= 70)) return buildMiss(outOfRange(label, 'peak', 30, 70, '%'), [plate]);
-        for (let pt of shape.points) {
-          if (!(pt.x >= 0 && pt.x <= 100)) return buildMiss(outOfRange(label, "a point's position", 0, 100, '%'), [plate]);
-          if (Math.abs(pt.x - 50) < 1) return buildMiss(pointOnJoint(label), [plate]);
-          if (!(pt.z <= 100)) return buildMiss(tooLarge(label, "a point's height", 100, '%'), [plate]);
-          if (!(pt.z >= zFloor)) return buildMiss(tooSmall(label, "a point's height", zFloor, '%'), [plate]);
+    for (let run of calcSectionRuns(surface, y)) {
+      let d = run.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${zBase + sign * pt.y}`).join(' ');
+      if (run.part === 'land') parts.push(renderPath(d, pal.neutral, STROKE_WEIGHT.guide));
+      else if (run.part === 'channel') parts.push(renderPath(d, pal.ink(CHANNEL_INK), STROKE_WEIGHT.section));
+      else parts.push(renderPath(d, color, STROKE_WEIGHT.section));
+    }
+    let section = opts.sections[plate];
+    if (!section) continue;
+
+    let shape = opts.shown[plate];
+    let type = arching[plate].cross.type;
+    if (opts.highlight?.plate === plate && type === 'spline') {
+      let pt = shape.points[opts.highlight.index];
+      if (pt) {
+        let side: 1 | -1 = pt.x < 50 ? -1 : 1;
+        let xs = pt.mirror ? [1, -1] as const : [side];
+        for (let sd of xs) {
+          let x = crossArchKnotX(section, sd, Math.abs(pt.x - 50) / 50);
+          parts.push(renderPointHalo(new Pt(x, zBase + sign * section.zAt(x)), color));
         }
       }
     }
-    for (let [i, st] of cross.stations.entries()) {
-      if (!Number.isFinite(st.y)) return buildMiss(needsValue(label, "every station's position"), [plate]);
-      if (!(st.y >= STATION_MARGIN_MM && st.y <= p.body.height - STATION_MARGIN_MM)) return buildMiss(outOfRange(label, "a station's position", STATION_MARGIN_MM, p.body.height - STATION_MARGIN_MM, 'mm'), [plate]);
-      if (cross.stations.some((other, j) => j !== i && Math.abs(other.y - st.y) <= STATION_MERGE_EPS_MM)) return buildMiss(stationsOverlap(label, st.y), [plate]);
+    if (opts.showGuides) {
+      // what the crown was built from, points or the cycloid's generating circle, measured up
+      // from plate level, the level the percentages count from
+      let guide = buildCrossArchGuide(calcCrossArchShape(shape, type), section);
+      let toEdge = type === 'spline';
+      for (let b of guide.baselines) {
+        let z = zBase + sign * b.z;
+        parts.push(renderGuideBaseline(new Pt(toEdge ? Math.sign(b.fromX) * half : b.fromX, z), new Pt(b.toX, z), color));
+      }
+      for (let circle of guide.circles) parts.push(renderCircle(new Circle(0, zBase + sign * circle.centerZ, circle.radius), color));
+      for (let k of guide.knots) {
+        let at = new Pt(k.x, zBase + sign * k.z);
+        parts.push(renderGuideMeasure(new Pt(k.x, zBase + sign * k.base), at, color));
+        parts.push(renderGuideKnot(at, color));
+      }
+      parts.push(renderCircle(new Circle(section.xPeak, zBase + sign * guide.peakZ, 1), color));
+      for (let t of guide.takeoffs) parts.push(renderCircle(new Circle(t.x, zBase + sign * t.y, 0.6), color));
     }
-
-    let g = p.fluting![plate];
-    let gouge: SurfaceGouge = {
-      width: g.width, depth: g.depth, cBoutWidth: g.cBoutWidth,
-      lowerCornerY: p.corners!.LCr.y, upperCornerY: p.corners!.UCr.y,
-    };
-    surface = {
-      outline: samplePathToPolyline(outline),
-      outlinePieces,
-      flutingEdgePieces: f.flutingEdgePieces,
-      centerPieces: channel.centerPieces,
-      gouge,
-      resolveCross: buildCrossArchResolver(cross, p.body.height),
-      longArch: solveLongArching(p)![plate],
-    };
-    let sharpest = surface.longArch && calcSharpestKink(surface, p.body.height);
-    if (sharpest && sharpest.kink >= KINK_MIN) return buildMiss(crossArchKink(label, cross.type, sharpest.kink / TURN.degree, sharpest.y), []);
-    return null;
-  });
-  return { surface, failures };
-}
+  }
+  renderTranslatedLayers(parts, 0, dy)(g, ui);
+};

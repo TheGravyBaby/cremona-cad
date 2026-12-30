@@ -69,22 +69,23 @@ describe('the cross arching solve', () => {
     expect(next.back).toBe(first.back);
   });
 
-  it('fails a crown off the plate, a point on the joint, a station outside the body and two on top of each other, naming the plate', () => {
+  it('fails a crown off the plate, a point on the joint, a station outside the body and two on top of each other, naming the box', () => {
     const bad = (edit: (c: CrossArchParams) => void): string[] => {
       const p = seeded();
       edit(p.arching!.back.cross);
       const s = solveCrossArching(p)!;
       expect(s.back).toBeNull();
       expect(s.top).not.toBeNull();
-      return s.failures.map(f => f.unsolved.join());
+      return s.failures.map(f => f.field!);
     };
-    expect(bad(c => { c.pct = 200; })).toEqual(['back']);
-    expect(bad(c => { (c as any).d = null; })).toEqual(['back']);
-    expect(bad(c => { c.type = 'spline'; c.peak = 20; })).toEqual(['back']);
-    expect(bad(c => { c.type = 'spline'; c.points[0].x = 50; })).toEqual(['back']);
-    expect(bad(c => { c.type = 'spline'; c.points[0].z = 120; })).toEqual(['back']);
-    expect(bad(c => { c.stations.push({ y: 400, d: 40, pct: 90, peak: 50, points: [] }); })).toEqual(['back']);
-    expect(bad(c => { c.stations.push({ y: 100, d: 40, pct: 90, peak: 50, points: [] }, { y: 100.2, d: 50, pct: 90, peak: 50, points: [] }); })).toEqual(['back']);
+    expect(bad(c => { c.pct = 200; })).toEqual(['arching.back.cross.pct']);
+    expect(bad(c => { (c as any).d = null; })).toEqual(['arching.back.cross.d']);
+    expect(bad(c => { c.type = 'spline'; c.peak = 20; })).toEqual(['arching.back.cross.peak']);
+    expect(bad(c => { c.type = 'spline'; c.points[0].x = 50; })).toEqual(['arching.back.cross.points[0].x']);
+    expect(bad(c => { c.type = 'spline'; c.points[0].z = 120; })).toEqual(['arching.back.cross.points[0].z']);
+    expect(bad(c => { c.stations.push({ y: 400, d: 40, pct: 90, peak: 50, points: [] }); })).toEqual(['arching.back.cross.stations[0].y']);
+    expect(bad(c => { c.stations.push({ y: 100, d: 40, pct: 90, peak: 50, points: [] }, { y: 100.2, d: 50, pct: 90, peak: 50, points: [] }); })).toEqual(['arching.back.cross.stations[0].y']);
+    expect(bad(c => { c.stations.push({ y: 100, d: 40, pct: 90, peak: 50, points: [] }, { y: 200, d: 140, pct: 90, peak: 50, points: [] }); })).toEqual(['arching.back.cross.stations[1].d']);
   });
 
   it('reports a crown too full to land smoothly on its own plate, still drawn, and stops once it is eased', () => {
@@ -93,16 +94,17 @@ describe('the cross arching solve', () => {
     const kinks = () => {
       const s = solveCrossArching(p)!;
       expect(s.back).not.toBeNull();
-      return s.failures.map(f => f.unsolved);
+      expect(s.failures).toEqual([]);
+      return s.kinks.length;
     };
     Object.assign(cross, { type: 'cycloid', d: 0, pct: 100 });
-    expect(kinks()).toEqual([]);
+    expect(kinks()).toBe(0);
     cross.d = 100;
-    expect(kinks()).toEqual([[]]);
+    expect(kinks()).toBe(1);
     Object.assign(cross, { type: 'spline', peak: 50, points: [{ x: 95, z: 50, mirror: true }] });
-    expect(kinks()).toEqual([[]]);
+    expect(kinks()).toBe(1);
     cross.points[0].z = 10;
-    expect(kinks()).toEqual([]);
+    expect(kinks()).toBe(0);
   });
 
   it('lists the five landmarks up the body in order, off the recipe', () => {

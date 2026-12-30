@@ -44,9 +44,8 @@ export interface ViolinFamilySolved {
   ribArcs: { solve: RibArcs | null | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   plateContour: { solve: PlateContourSolve | null | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   fluting: { solve: FlutingSolve | null | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
-  // a plate's surface, with what kept it from solving
-  crossArchingTop: { solve: { surface: PlateSurface | null; failures: CrossArchingFailure[] } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
-  crossArchingBack: { solve: { surface: PlateSurface | null; failures: CrossArchingFailure[] } | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
+  crossArchingTop: { solve: PlateArchingSolve | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
+  crossArchingBack: { solve: PlateArchingSolve | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   graduation: { solve: GraduationSolve | null | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   landTop: { solve: Land | null | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
   landBack: { solve: Land | null | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
@@ -246,9 +245,6 @@ export interface LongArchingSolve {
   failures: SolveFailure[];
 }
 
-export type CrossArchingKey = Plate;
-export type CrossArchingFailure = SolveFailure<CrossArchingKey>;
-
 // one authored point of a crown, as fractions: x of the way from the joint to the channel's inner
 // edge, z of the arch height
 export interface CrossArchKnot {
@@ -316,10 +312,19 @@ export interface SurfaceRow {
   centerCrossings: number[];
 }
 
+// one plate's surface, held apart from the other's
+export interface PlateArchingSolve {
+  surface: PlateSurface | null;
+  kinks: string[];
+  failures: SolveFailure[];
+}
+
 export interface CrossArchingSolve {
   top: PlateSurface | null;
   back: PlateSurface | null;
-  failures: CrossArchingFailure[];
+  // what to say of a crown that draws, but meets its channel at an angle
+  kinks: string[];
+  failures: SolveFailure[];
 }
 
 export type NeckKey = 'neck' | 'heel';

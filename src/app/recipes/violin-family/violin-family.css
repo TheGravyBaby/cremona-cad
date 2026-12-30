@@ -418,6 +418,8 @@
   background: var(--ui-control-bg-hover);
 }
 
+.station-table-row.station-failed > span { color: var(--ui-severity-error); }
+
 .station-table-y {
   cursor: pointer;
 }

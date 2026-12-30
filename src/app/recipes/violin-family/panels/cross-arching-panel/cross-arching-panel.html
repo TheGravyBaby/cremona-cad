@@ -47,7 +47,7 @@
             <span></span>
         </div>
         @for (st of cross.stations; track $index) {
-        <div class="station-table-row">
+        <div class="station-table-row" [class.station-failed]="isStationFailed(plate, $index)">
             <span class="station-table-y" title="Jump to this station" (click)="jumpTo(st.y)">{{ st.y }}</span>
             <span>{{ cross.type === 'cycloid' ? st.d : st.peak }}</span>
             <span>{{ cross.type === 'cycloid' ? st.pct : st.points.length }}</span>
@@ -65,6 +65,7 @@
 @let cross = pa.cross;
 @let ink = pal.ink(plate === 'top' ? 2 : 0);
 @let shape = shown(plate);
+@let path = shownPath(plate);
 @let editable = !!active(plate);
 @let at = stationAt(plate);
 @let sec = section[plate];
@@ -94,11 +95,13 @@
         <label class="field-cell">
             <span class="field-title">Curtate <span class="unit-label">%</span></span>
             <input type="number" class="basic-input" step="5" min="0" max="100" [(ngModel)]="shape.d" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed(path + '.d')"
                 [disabled]="!editable" [style.borderColor]="ink" />
         </label>
         <label class="field-cell">
             <span class="field-title">Percent <span class="unit-label">%</span></span>
             <input type="number" class="basic-input" step="1" min="5" [max]="pctMax(plate)" [(ngModel)]="shape.pct" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed(path + '.pct')"
                 [disabled]="!editable" />
         </label>
     </div>
@@ -118,11 +121,13 @@
             @if (row.item; as pt) {
             <div class="field-cell">
                 <input type="number" class="basic-input" step="1" [min]="zFloor(plate)" max="100" [(ngModel)]="pt.z" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed(path + '.points[' + row.index + '].z')"
                     [disabled]="!editable" (focus)="highlightArchPoint(plate, row.index)" (blur)="clearHighlight()" />
             </div>
             <span class="field-separator" aria-hidden="true"></span>
             <div class="field-cell">
                 <input type="number" class="basic-input" step="1" min="0" max="100" [(ngModel)]="pt.x" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed(path + '.points[' + row.index + '].x')"
                     [disabled]="!editable" (focus)="highlightArchPoint(plate, row.index)" (blur)="clearHighlight()" />
             </div>
             <div class="toggle">
@@ -138,6 +143,7 @@
             <span class="field-separator" aria-hidden="true"></span>
             <div class="field-cell">
                 <input type="number" class="basic-input" step="1" min="30" max="70" [(ngModel)]="shape.peak" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed(path + '.peak')"
                     [disabled]="!editable" />
             </div>
             <span>Peak</span>

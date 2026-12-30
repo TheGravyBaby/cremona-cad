@@ -60,14 +60,15 @@ describe('CORPUS_TEMPLATES', () => {
       ];
       if (p.fluting) stages.push(['fluting', solveFluting(p)]);
       if (p.fHoleContours) stages.push(['f-hole contours', solveFholeContours(p)]);
-      if (p.arching) stages.push(['long arching', solveLongArching(p)], ['cross arching', solveCrossArching(p)]);
+      const long = solveLongArching(p), cross = solveCrossArching(p);
+      if (p.arching) stages.push(['long arching', long], ['cross arching', cross]);
       if (p.neck) stages.push(['neck', solveNeck(p)]);
       if (p.stringSetup) stages.push(['string setup', solveStringSetup(p)]);
       if (p.scroll) stages.push(['scroll', solveScroll(p)], ['scroll widths', solveScrollWidths(p)]);
       const failed = stages.flatMap(([name, solve]) =>
         solve ? solve.failures.map(f => `${t.key} ${name}: ${f.message}`) : [`${t.key} ${name}: no solve`]);
       expect(failed).toEqual([]);
-      if (p.arching) expect(solveLongArching(p)!.kinks, t.key).toEqual([]);
+      if (p.arching) expect([...long!.kinks, ...cross!.kinks], t.key).toEqual([]);
     }
     // cross arching every template takes a few seconds; the default 5 s flakes under a full run
   }, 20000);
