@@ -5,7 +5,7 @@ kind: panel
 panel: export
 
 ---
-This panel is where you can export your design as usable files. You can export various components of your instrument as PDF, SVG and DXF files. Solid models for a CNC or a printer are on the 3D Export panel, which follows this one. 
+This panel is where you can export your design as usable files. You can export various components of your instrument as PDF, SVG and DXF files.
 
 ## Bundles
 **Save Recipe Data** saves the design as a JSON object to your computer. **Schematic PDF** is a few A4 pages that detail various measurements about the instrument. **Scaled Drawings PDF** prints every sheet and template at full size on one paper size, chosen to fit the largest piece.. **Preview** renders the selection on the canvas. **Templates SVG** includes the pieces commonly cut out on thin materials. **Full SVG** is every panel render in one file.

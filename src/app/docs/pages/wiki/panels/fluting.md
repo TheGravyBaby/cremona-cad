@@ -11,7 +11,7 @@ This panel allows you to define the properties of the fluting channels. Once the
 The C-Bout usually has a thinner fluting channel, so its width is set separately. 
 
 ### Corners
-The channel bypasses the corners, as it does at the bench, leaving a wedge of flat wood at each one. The fluting panel shades it lightly. The STL keeps it as cut: once the arching is done, take the corners down by hand to meet the channel.
+The channel bypasses the corners, as it does at the bench, leaving a wedge of flat wood at each one. The fluting panel shades it lightly. Once the arching is done, take the corners down by hand to meet the channel.
 
 
 ## Fields

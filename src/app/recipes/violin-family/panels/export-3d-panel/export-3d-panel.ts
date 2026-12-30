@@ -1,21 +1,18 @@
 import { Component, Input, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { addMidsides, buildCalculixDeck, buildEdgeBand, buildTriangleMesh, isShellFolded, saveDeckFile, FemMaterial, FemOrientation, FemShellSet, FemSolidSet, TriangleMesh } from '../../../../helpers/femExporter';
-import { angleFromCenter, closestPointOnSegment, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointAtDistanceToward, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, unitVec3, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
+import { angleFromCenter, closestPointOnSegment, cross3, dist, dot, lerpVec, normalizeRadians, perp, pointInPolygon, pointOnCircle, scaleVec, signedArcSweep, signedPolygonArea, stepAlong, stepAlong3, subVec, subVec3, TURN, unitVec, unitVec3, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { distPointToPolyline, makeMonotoneSpline, pointAtPolylineLength, polylineCumulativeLengths, polylineSlice, projectOntoPolyline } from '../../../../helpers/math/vibeMath';
 import { applyMatrix, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { flattenPath, heightFieldNormalAt } from '../../../../helpers/math/pathVibes';
 import { renderCircle, renderFilledPath, renderPath, renderSolveFailures, renderTranslatedLayers } from '../../../../helpers/renderFuncs';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
-import { buildHeightFieldStl, downloadStlFile } from '../../../../helpers/stlExporter';
-import { isLocalHost } from '../../../../helpers/debugDump';
-import { EXPORT_DESCRIPTIONS } from '../../../../docs/export-descriptions';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { Circle, Pt, Pt3D, Vec3 } from '../../../../models/types';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, WoodPart } from '../../violin-family-types';
-import { FemSolve, GarlandFemSolve, GarlandRun, InstrumentFemSolve, NeckFemSolve, NeckSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve, SurfaceRow, WoodConstants, WoodVolumes } from '../../violin-family-solves';
+import { FemSolve, GarlandFemSolve, GarlandRun, InstrumentFemSolve, NeckFemSolve, NeckSolve, Plate, ScrollSolve, SurfaceRow, WoodConstants, WoodVolumes } from '../../violin-family-solves';
 import { calcWood } from '../material-properties-panel/material-properties-panel';
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
@@ -30,18 +27,16 @@ import { calcScrollOnNeck, neckHalfWidthAt, renderNeckViews, solveNeck } from '.
 import { defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
 import { calcPegboxCavity, calcScrollPathWidths, calcScrollWidthStations, pegboxBackWidthAt, pegboxWidthAt, ScrollPathWidths, ScrollStation } from '../scroll-widths-panel/scroll-widths-panel';
 import { defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, solveStringSetup } from '../string-setup-panel/string-setup-panel';
-import { fingerboardSurfaceZAt, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
-import { plateZAt } from '../export-panel/export-panel';
 import { blockOffRibs, drawFirst, elementFolded, fillEveryField, garlandOpen, graduateFirst, leftOutOfMesh, liningOffBlock, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
-// The instrument as files in three dimensions: solids for a CNC or a printer, and, on localhost once
-// the plates are graduated, meshes for finite element analysis, each with a CalculiX deck asking for
-// its free modes in the woods Material Properties gives its parts. A plate is shell elements drawn in
-// the thickness each carries, the top's bar a web hanging from it; the rib garland is ribs as shells,
-// linings and blocks as solids; the neck, head and fingerboard are solids; the instrument is all of them
-// glued up. Panel, then the solids, then the plate's mesh and deck, the garland's, the neck's and the
-// instrument's, then the wood in every part, for its weight, read without a mesh, and the renders.
-// The run's own options are blamed as `mesh.step` and `mesh.modes`, though they are no params.
+// The instrument as meshes for finite element analysis, offered on localhost only, like the
+// graduation they are built from, each with a CalculiX deck asking for its free modes in the woods
+// Material Properties gives its parts. A plate is shell elements drawn in the thickness each carries,
+// the top's bar a web hanging from it; the rib garland is ribs as shells, linings and blocks as
+// solids; the neck, head and fingerboard are solids; the instrument is all of them glued up. Panel,
+// then the plate's mesh and deck, the garland's, the neck's and the instrument's, then the wood in
+// every part, for its weight, read without a mesh, and the renders. The run's own options are blamed
+// as `mesh.step` and `mesh.modes`, though they are no params.
 
 const BAR_INK = 0;
 const RIB_INK = 1;
@@ -125,7 +120,6 @@ interface BarLine { foot: [Pt, Pt]; bottomZAt: (station: number) => number }
 
 // the meshes offered, each with the parts it is built of
 type MeshId = 'instrument' | 'top' | 'back' | 'garland' | 'neck';
-type SolidId = 'top' | 'back' | 'fingerboard';
 
 const MESH_PARTS: Record<MeshId, WoodPart[]> = {
   instrument: ['top', 'bassBar', 'back', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost'],
@@ -151,11 +145,6 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
   protected readonly pal = ThemeService.getPalette('lamplight');
   @Input() fileName = '';
 
-  protected readonly solids: { id: SolidId; name: string; description: string }[] = [
-    { id: 'top', name: 'Top Plate', description: EXPORT_DESCRIPTIONS['stlTop'] },
-    { id: 'back', name: 'Back Plate', description: EXPORT_DESCRIPTIONS['stlBack'] },
-    { id: 'fingerboard', name: 'Fingerboard', description: EXPORT_DESCRIPTIONS['stlFingerboard'] },
-  ];
   protected readonly meshes: { id: MeshId; name: string }[] = [
     { id: 'instrument', name: 'Whole Instrument' }, { id: 'top', name: 'Top Plate' }, { id: 'back', name: 'Back Plate' },
     { id: 'garland', name: 'Ribs, Linings and Blocks' }, { id: 'neck', name: 'Neck and Fingerboard' },
@@ -169,7 +158,6 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
   // the mesh drawn on the canvas, or null for the instrument as drafted
   shown: MeshId | null = null;
   // what can be exported, read when the canvas is drawn
-  solidsReady = new Set<SolidId>();
   meshesReady = new Set<MeshId>();
   // the parts' volumes, read once the panel has drawn, since they take about half a second
   readonly volumes = signal<WoodVolumes | null>(null);
@@ -195,17 +183,6 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
 
   private baseName(): string {
     return this.fileName.trim() || 'violin-family';
-  }
-
-  downloadStl(id: SolidId): void {
-    let p = this.params;
-    if (id === 'fingerboard') {
-      let solid = fingerboardStl(p);
-      if (solid) downloadStlFile(`${this.baseName()}-fingerboard.stl`, solid);
-      return;
-    }
-    let surface = p.arching ? solvedCrossArching(p)?.[id] : null;
-    if (surface) downloadStlFile(`${this.baseName()}-${id}-plate.stl`, plateStl(p, surface, id));
   }
 
   // the bar and the post go in only where they are drafted and toggled on
@@ -295,11 +272,8 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
 
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
-    let arched = p.arching ? solvedCrossArching(p) : null;
-    this.solidsReady = new Set(this.solids.map(s => s.id).filter(id => id === 'fingerboard' ? !!solvedFingerboard(p) : !!arched?.[id]));
-    let meshing = isLocalHost() && !!p.graduation;
     let neckDrafted = !!(p.neck && p.scroll && p.stringSetup);
-    this.meshesReady = new Set(!meshing ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'instrument') || neckDrafted));
+    this.meshesReady = new Set(!p.graduation ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'instrument') || neckDrafted));
     if (this.shown && (!this.meshesReady.has(this.shown) || !this.isBuilt(this.shown))) this.shown = null;
     this.shownFailures = this.shown ? this.buildMesh(this.shown)!.failures : [];
 
@@ -355,58 +329,6 @@ function calcFemElements(id: MeshId, m: FemSolve | GarlandFemSolve | NeckFemSolv
   let v = m as InstrumentFemSolve;
   return v.top.length + v.back.length + v.web.length + v.blocks.length + v.neck.length + v.board.length + v.post.length
     + v.runs.reduce((sum, run) => sum + run.ribs.length + run.linings.length, 0);
-}
-
-// the string setup with its board and scoop standing, or null
-function solvedFingerboard(p: ViolinFamilyParams): StringSetupSolve | null {
-  let s = p.stringSetup && p.neck ? solveStringSetup(p) : null;
-  if (!s || !isBoardCrowned(p, s) || solveScoop(p, s).failures.length) return null;
-  return s;
-}
-
-// the fingerboard as a solid for the CNC, in its own frame: the gluing face flat on z = 0, the nut
-// end on y = 0 and the board running up +y, which puts the bass edge at +x in a right-handed frame,
-// the mirror of the front view's. The top is the conical crown standing on the chord between the
-// two scooped edges at each station, that station's radius. The outline is sampled a grid step
-// apart all round so the end walls follow the crown and the long walls the scoop. Null while the
-// board or the scoop doesn't solve
-export function fingerboardStl(p: ViolinFamilyParams, gridMm = 0.5): ArrayBuffer | null {
-  let s = solvedFingerboard(p);
-  if (!s) return null;
-  let neckTop = s.neck.neckTop!, end = s.fingerboardEnd!;
-  let length = dist(neckTop, end);
-  let halfAt = (d: number) => neckHalfWidthAt(p, s.neck, pointAtDistanceToward(neckTop, end, d).y);
-  let topZ = (x: number, d: number) => fingerboardSurfaceZAt(p, s, -x, d);
-  let outline: [number, number][] = [];
-  let topHalf = halfAt(0), endHalf = halfAt(length);
-  let corners: [number, number][] = [[-topHalf, 0], [topHalf, 0], [endHalf, length], [-endHalf, length]];
-  for (let k = 0; k < 4; k++) {
-    let from = corners[k], to = corners[(k + 1) % 4];
-    let steps = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / gridMm));
-    for (let i = 0; i < steps; i++) outline.push([from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps]);
-  }
-  let widest = Math.max(topHalf, endHalf);
-  return buildHeightFieldStl((x, y) => (y < 0 || y > length || Math.abs(x) > halfAt(y)) ? null : topZ(x, y), {
-    xMin: -widest - 1, xMax: widest + 1, yMin: -1, yMax: length + 1, gridMm, baseZ: 0,
-    outline,
-    outlineTopZ: (x, y) => topZ(x, Math.max(0, Math.min(length, y))),
-  });
-}
-
-// a plate as a solid for the CNC: the carved surface over a flat base the plate's thickness down,
-// walled at the plate's own outline rather than the grid's staircase. The grid reaches the
-// outline's own bounds, so the back's button, past the body's end, is solid: flat land there, so
-// the edge thickness
-export function plateStl(p: ViolinFamilyParams, surface: PlateSurface, plate: Plate, gridMm = 0.5): ArrayBuffer {
-  let thickness = p.arching![plate].thickness;
-  let xMax = p.body.width / 2 + p.body.overhang + p.body.rib + 2;
-  let yMax = Math.max(p.body.height, ...surface.outline.map(pt => pt.y)) + 1;
-  let zAt = plateZAt(surface);
-  return buildHeightFieldStl((x, y) => { let z = zAt(x, y); return z === null ? null : thickness + z; }, {
-    xMin: -xMax, xMax, yMin: -1, yMax, gridMm, baseZ: 0,
-    outline: surface.outline.map(pt => [pt.x, pt.y] as [number, number]),
-    outlineTopZ: thickness,
-  });
 }
 
 // whether the mesh held on the params is of these options: built, and nothing it was built from

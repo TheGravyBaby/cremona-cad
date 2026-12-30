@@ -2,7 +2,8 @@
 
 Angular app for drafting violin-family instruments from parameters (bout widths, corner
 placements, cutoff angles) rather than traced coordinates. Parameters carry through to purfling,
-fluting, arching and the mould; designs export as SVG/PDF/DXF for templates and STL for CNC.
+fluting, arching and the mould; designs export as SVG/PDF/DXF for templates, and on localhost as
+CalculiX meshes for FEM and G-code for CNC.
 
 This is the only CLAUDE.md. Most source files open with a header comment stating their own
 boundary: read it before adding to a file.

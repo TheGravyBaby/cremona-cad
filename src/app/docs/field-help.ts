@@ -84,7 +84,7 @@ export const FIELD_HELP = {
     title: "Arch Contours",
     text:
       "View the finished surface as a contour map or a wireframe mesh — drag the view box to rotate either.\n\n" +
-      "Both are approximations near the edge and can look fuzzy there. Neither affects the STL, which uses the clean edge.",
+      "Both are approximations near the edge and can look fuzzy there.",
   },
   ribHeight: {
     title: "Rib Height",

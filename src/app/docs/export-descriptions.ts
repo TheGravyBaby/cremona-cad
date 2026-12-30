@@ -1,4 +1,4 @@
-// The line under each export on the Export and 3D Export panels, keyed by the export's id there.
+// The line under each export on the Export panel, keyed by the export's id there.
 export const EXPORT_DESCRIPTIONS: Record<string, string> = {
   topPlate: 'Top plate with f-holes',
   backPlate: 'Back plate with button',
@@ -16,7 +16,4 @@ export const EXPORT_DESCRIPTIONS: Record<string, string> = {
   scrollCompass: 'A template which helps set a compass for marking scroll widths.',
   mould: '',
   blocks: 'Individual block templates',
-  stlTop: 'The arched top, solid, for a CNC or printer.',
-  stlBack: 'The arched back, solid, for a CNC or printer.',
-  stlFingerboard: 'The crowned fingerboard.',
 };

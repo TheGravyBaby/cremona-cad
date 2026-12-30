@@ -1462,7 +1462,7 @@ export function neckTemplatePath(t: NeckTemplate): string {
 
 // a plate's height as one function of x and y, a station's row kept while the y holds: its readers
 // walk a row at a time
-export function plateZAt(surface: PlateSurface): (x: number, y: number) => number | null {
+function plateZAt(surface: PlateSurface): (x: number, y: number) => number | null {
   let rowY: number | null = null;
   let row: SurfaceRow | null = null;
   return (x, y) => {

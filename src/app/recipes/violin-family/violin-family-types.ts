@@ -425,7 +425,7 @@ export interface NeckParams {
 // width: one radius at the nut, another at the end, the radius between them running linearly along
 // the board. The scoop is planed along the top under the strings: how far from the nut it's deepest,
 // and how deep under a straightedge at the bass edge and at the treble edge, the depth running
-// linearly across. Only the dev fingerboard panel and the fingerboard STL read it. The soundpost
+// linearly across. Only the dev fingerboard and dev export panels read it. The soundpost
 // stands its offset from the bridge's treble foot, across (+ toward the treble edge) and along
 // (+ toward the neck), in plan
 export interface StringSetupParams {

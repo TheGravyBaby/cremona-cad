@@ -2,7 +2,7 @@ import { Arc, Pt, Pt3D, Circle } from "../../models/types";
 import { TURN, angleOnDrawnArc, angleWithinSweep, clamp, closestPointOnSegment, cubicBezierPoint, normalizeRadians, pointOnCircle } from "./simpleGeometry";
 
 // ===== Polyline nearest-point index =====
-// Built for dense batch queries (contour grids, wireframe strips, STL export) where a single
+// Built for dense batch queries (contour grids, wireframe strips) where a single
 // O(N) distance-to-polyline scan per query would make the whole sweep quadratic.
 
 /** Distance from a point to a closed polyline (last point connects back to the first). */
@@ -18,7 +18,7 @@ export function distPointToPolyline(p: Pt, poly: Pt[]): number {
 /**
  * Uniform-grid spatial index over a closed polyline's segments. A single
  * distance query is O(N); dense batch queries (contour grids, wireframe
- * strips, STL export) make that quadratic, so they should build this once
+ * strips) make that quadratic, so they should build this once
  * and query cells instead of scanning every segment.
  */
 export interface PolylineIndex {
