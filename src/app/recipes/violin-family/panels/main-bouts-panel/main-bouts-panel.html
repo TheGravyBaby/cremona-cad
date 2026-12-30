@@ -5,7 +5,8 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Total Width</span>
-            <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.UBW" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.UBW" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('bouts.UBW')" />
         </label>
         <button type="button" class="ghost-button" (click)="showFieldHelp('boutWidth')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
@@ -22,6 +23,7 @@
             <label class='field-cell'>
                 <span class="field-title">U0 - Join Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.U0R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.U0R')"
                     [style.borderColor]="pal.ink(1)"
                     (focus)="highlightPart('U0', pal.ink(1))" (blur)="clearHighlight()" />
             </label>
@@ -35,6 +37,7 @@
             <label class='field-cell'>
                 <span class="field-title">U1 - Vesica Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.U1R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.U1R')"
                     [style.borderColor]="pal.ink(1).faint(-2)"
                     (focus)="highlightPart('U1', pal.ink(1).faint(-2))" (blur)="clearHighlight()" />
             </label>
@@ -49,6 +52,7 @@
             <label class='field-cell'>
                 <span class="field-title">U2 Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.U2R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.U2R')"
                     [style.borderColor]="pal.ink(1)"
                     (focus)="highlightPart('U2', pal.ink(1))" (blur)="clearHighlight()" />
             </label>
@@ -79,24 +83,28 @@
         <div class="input-group basic-row field-row" role="group">
             <label class="field-cell">
                 <span class="field-title">V0 Radius</span>
-                <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="viol.V0R" (input)="recordEditAndRedraw()" [style.borderColor]="pal.ink(1)"
+                <input type="number" class="basic-input" step="1" min="0" [(ngModel)]="viol.V0R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.viol.V0R')" [style.borderColor]="pal.ink(1)"
                     (focus)="highlightPart('V0', pal.ink(1))" (blur)="clearHighlight()" />
             </label>
             <label class="field-cell">
                 <span class="field-title">Join Turn <span class="unit-label">°</span></span>
                 <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="viol.joinTurn" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.viol.joinTurn')"
                     (focus)="highlightPart('V0', pal.ink(1))" (blur)="clearHighlight()" />
             </label>
             <label class="field-cell">
                 <span class="field-title">V0 Sweep <span class="unit-label">°</span></span>
                 <input type="number" class="basic-input" step="1" min="0" max="180" [(ngModel)]="viol.V0Sweep" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.viol.V0Sweep')"
                     (focus)="highlightPart('V0', pal.ink(1))" (blur)="clearHighlight()" />
             </label>
         </div>
         <div class="input-group basic-row field-row" role="group">
             <label class="field-cell">
                 <span class="field-title">Width</span>
-                <input type="number" class="basic-input" step="1" [(ngModel)]="viol.width" (input)="recordEditAndRedraw()" />
+                <input type="number" class="basic-input" step="1" [(ngModel)]="viol.width" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.viol.width')" />
             </label>
         </div>
     </div>
@@ -108,7 +116,8 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Total Width</span>
-            <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="params.body.width" (input)="recordEditAndRedraw()" />
+            <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="params.body.width" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('body.width')" />
         </label>
         <button type="button" class="ghost-button" (click)="showFieldHelp('boutWidth')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
@@ -125,6 +134,7 @@
             <label class='field-cell'>
                 <span class="field-title">L0 - Join Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.L0R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.L0R')"
                     [style.borderColor]="pal.ink(0)"
                     (focus)="highlightPart('L0', pal.ink(0))" (blur)="clearHighlight()" />
             </label>
@@ -138,6 +148,7 @@
             <label class='field-cell'>
                 <span class="field-title">L1 - Vesica Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.L1R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.L1R')"
                     [style.borderColor]="pal.ink(0).faint(-2)"
                     (focus)="highlightPart('L1', pal.ink(0).faint(-2))" (blur)="clearHighlight()" />
             </label>
@@ -152,6 +163,7 @@
             <label class='field-cell'>
                 <span class="field-title">L2 Radius</span>
                 <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="bouts.L2R" (input)="recordEditAndRedraw()"
+                    [attr.aria-invalid]="isFailed('bouts.L2R')"
                     [style.borderColor]="pal.ink(0)"
                     (focus)="highlightPart('L2', pal.ink(0))" (blur)="clearHighlight()" />
             </label>

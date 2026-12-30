@@ -12,6 +12,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "cremona": "node cli/cremona.mjs",
+    "compare": "node tools/compare-solver.mjs",
     "test:cli": "tsc -p cli/tsconfig.json && vitest run --config cli/vitest.config.ts",
     "test": "ng test",
     "test:fast": "ng test --watch=false --exclude \"src/app/recipes/violin-family/panels/{export,export-3d,dev-export,dev-graduation}-panel/*.spec.ts\"",

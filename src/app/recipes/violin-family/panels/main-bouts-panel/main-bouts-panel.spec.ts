@@ -129,7 +129,8 @@ describe('a join off the widest point', () => {
     const p = seeded();
     p.bouts!.LJoinY = p.bouts!.L1R + 1;
     const m = solveMainBouts(p)!;
-    expect(m.failures.map(f => f.unsolved)).toEqual([['L0', 'L1', 'L2']]);
+    expect(m.failures.map(f => f.field)).toEqual(['bouts.LJoinY']);
+    expect(m.L0).toBeNull();
     expect(m.U2).not.toBeNull();
   });
 });
@@ -143,7 +144,7 @@ describe('a main bout that cannot reach its width', () => {
     const m = solveMainBouts(p)!;
 
     expect(m.failures).toHaveLength(1);
-    expect(m.failures[0].unsolved).toEqual(['L0', 'L1']);
+    expect(m.failures[0].field).toBe('bouts.L0R');
     expect(m.failures[0].message).toBe(tooSmall('Lower bout', 'L0 join radius', innerHalf(p, p.body.width)));
     expect(m.failures[0].segments[0][0].x).toBeCloseTo(innerHalf(p, p.body.width), 9);
     expect(m.L0).toBeNull();
@@ -155,7 +156,7 @@ describe('a main bout that cannot reach its width', () => {
     p.bouts!.U0R = innerHalf(p, p.bouts!.UBW) - 5;
     const m = solveMainBouts(p)!;
 
-    expect(m.failures.map(f => f.unsolved)).toEqual([['U0', 'U1']]);
+    expect(m.failures.map(f => f.field)).toEqual(['bouts.U0R']);
     expect(m.failures[0].message).toBe(tooSmall('Upper bout', 'U0 join radius', innerHalf(p, p.bouts!.UBW)));
   });
 
@@ -164,16 +165,42 @@ describe('a main bout that cannot reach its width', () => {
     (p.bouts as any).L1R = null;
     const m = solveMainBouts(p)!;
 
-    expect(m.failures.map(f => f.unsolved)).toEqual([['L0', 'L1', 'L2']]);
+    expect(m.failures.map(f => f.field)).toEqual(['bouts.L1R']);
     expect(m.L0).toBeNull();
     expect(m.L1).toBeNull();
     for (const arc of [m.U0!, m.U1!]) for (const v of [arc.x, arc.y, arc.r, arc.start, arc.end]) expect(Number.isFinite(v)).toBe(true);
   });
 
-  it('says the small arc has to be the smaller one when it has caught up', () => {
+  // a side arc centred past the centreline still touches the big one, but the outline runs backwards
+  it('refuses a side arc wider than its half of the bout, at any size past that', () => {
     const p = seeded();
-    p.bouts!.L1R = p.bouts!.L0R;
-    expect(solveMainBouts(p)!.failures[0].message).toBe(tooLarge('Lower bout', 'L1 vesica radius', p.bouts!.L0R));
+    const lower = innerHalf(p, p.body.width);
+    const upper = innerHalf(p, p.bouts!.UBW);
+    for (const past of [1, 20, 200, 2000]) {
+      p.bouts!.L1R = lower + past;
+      p.bouts!.U1R = upper + past;
+      expect(solveMainBouts(p)!.failures.map(f => f.message)).toEqual([
+        tooLarge('Lower bout', 'L1 vesica radius', lower),
+        tooLarge('Upper bout', 'U1 vesica radius', upper),
+      ]);
+    }
+    p.bouts!.L1R = lower - 1;
+    p.bouts!.U1R = upper - 1;
+    expect(solveMainBouts(p)!.failures).toEqual([]);
+  });
+
+  it('blames a radius of 0 itself', () => {
+    for (const key of ['U0R', 'U1R', 'U2R', 'L0R', 'L1R', 'L2R'] as const) {
+      const p = seeded();
+      p.bouts![key] = 0;
+      expect(solveMainBouts(p)!.failures.map(f => f.field)).toEqual([`bouts.${key}`]);
+    }
+  });
+
+  it('names a cleared overhang once for both bouts, rather than reading it as 0', () => {
+    const p = seeded();
+    (p.body as any).overhang = null;
+    expect(solveMainBouts(p)!.failures.map(f => f.field)).toEqual(['body.overhang', 'body.overhang']);
   });
 });
 
@@ -260,7 +287,7 @@ describe('the viol neck', () => {
     expect(signedArcSweep(inside.U0!)).toBeLessThan(0);
 
     const past = widened(2 * headroom + 4);
-    expect(past.failures.map(f => f.unsolved)).toEqual([['U0', 'U1', 'U2']]);
+    expect(past.failures.map(f => f.field)).toEqual(['bouts.viol.width']);
     expect(past.failures[0].message).toBe(violNeckTooWide('Upper bout', 4));
     expect(past.U0).toBeNull();
     expect(past.V0).not.toBeNull();

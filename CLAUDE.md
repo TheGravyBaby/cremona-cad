@@ -18,6 +18,10 @@ ng build
 The `cremona` command line (`cli/`) has its own suite, which `ng test` doesn't run: `npm run test:cli`
 (typecheck, then specs, ~30s). Run it after changing `cli/`, a panel's `solve*` or `seed`, or the params.
 
+`npm run compare -- <stage>` solves the same few thousand random designs with the solver in git and the
+one in the working tree, and counts every way they disagree (`tools/compare-solver.mjs`; stages as in
+`STAGES`, `cli/inspect.ts`). Run it whenever a solver is rewritten, and explain each difference.
+
 While iterating, run only the area you touched (see `package.json` for the globs):
 `test:outline` (2D panels, neck and scroll, templates), `test:arching` (fluting, long and cross
 arching), `test:export` (export, 3D export and dev export), `test:violin-family` (the whole recipe),
@@ -37,12 +41,12 @@ a sleeping machine, not the test: don't rerun in a loop or raise the test's limi
 | `…/violin-family-solves.ts` | Every `*Solve`, its `*Key` and `*Failure`: derived, never saved. |
 | `…/violin-family-solved.ts` | `updateSolved(p)`: clears every solve held on `p.solved` whose params have moved, and the stages that read it (`children`). Each held stage has a `solved<Stage>(p)` beside its solver that calls it and then solves the stage if it stands cleared. Held: plate contour, fluting, cross arching, graduation's boundary, land, thickness field and bands (a plate each where there are two), the bass bar's contact with the top, the FEM meshes, the parts' wood volumes. |
 | `…/violin-family-sides.ts` | The left side apart from the right: `p.left` holds the left's own values, `p.left.mirror` splitting or mirroring every sided stage at once, `leftSide(p)` is what a solver is handed for the left, and `ptOnSide`/`arcOnSide`/`circleOnSide` place what it returns. A panel that takes sides extends `SidedPanelBase`. |
-| `…/panels/<stage>-panel/` | One folder per drafting stage. The `.ts` holds, top to bottom, the component, its `render*` layers and its `solve*`; a later stage reads an earlier one with `solved<Stage>(p)` where the stage is held (`solvedPlateContour(p)`, `solvedFluting(p)`, `solvedCrossArching(p)`, `solvedGraduation(p)`, `solvedThicknessField(p, plate)`), and by calling its solver otherwise. Body side profile lives in `long-arching-panel`, the scroll views in `scroll-widths-panel`. |
+| `…/panels/<stage>-panel/` | One folder per drafting stage. The `.ts` holds, top to bottom, its constants and types, the component, its `solve*`, its `render*` layers all together, its ratios, and its failure helpers last; a later stage reads an earlier one with `solved<Stage>(p)` where the stage is held (`solvedPlateContour(p)`, `solvedFluting(p)`, `solvedCrossArching(p)`, `solvedGraduation(p)`, `solvedThicknessField(p, plate)`), and by calling its solver otherwise. Body side profile lives in `long-arching-panel`, the scroll views in `scroll-widths-panel`. |
 | `…/templates/corpus/` | Served instruments, one JSON each, with `source` and image `credit`. `violin-family-templates.spec.ts` is the only spec that reads them. |
 | `cli/` | The `cremona` command: workspaces, `set`, `move`, `graduate`, `inspect`, `section`, `mesh`, `modes` (a part solved by CalculiX, a plate's shapes and the instrument's drawn by `shapes.ts`), `export` over the app's own solvers, for people and agents. `main.ts` runs a command, `messages.ts` holds its words. A new panel's seed goes in `BENCH_SEEDS` (`design.ts`), its solver and every params group it reads in `STAGES` (`inspect.ts`); a param that picks from a list of words, in `listChoices` (`change.ts`); an export sheet, in `SHEETS` (`export.ts`); a param's one-line meaning and unit, in `LINES` (`params.ts`), which the compiler asks for. |
 | `src/app/recipes/hello-world/` | A four-circle toy recipe, about 150 lines: the starting point for trying out a new recipe. Recipes are picked in `app.ts`; each extends `recipe-base/`. |
 | `src/app/draft-canvas/` | SVG canvas, camera, snapping, pointer routing. `tools/` holds the toolbox. |
-| `src/app/helpers/` | Instrument-agnostic math, rendering, exporters, `validators.ts` (`solveSection`), `workingStorage.ts`. |
+| `src/app/helpers/` | Instrument-agnostic math, rendering, exporters, `validators.ts` (`DraftError`, `readFailure`, `needFields`), `workingStorage.ts`. |
 | `src/app/models/types.ts` | `Pt`/`Circle`/`Arc`/`Rectangle`. Read its header. |
 | `src/app/recipe-base/` | Panel flow, undo/redo, file load/save, toolbox sync. |
 | `src/app/icons/` | Every button glyph, one entry each in `icons.ts`. A template draws one with `<svg icon="name" width height>`; a doc page with `:name:`. No inline `<svg>` on a button. |
@@ -77,10 +81,25 @@ Sort by what the code knows, not what feature it serves:
 
 **Params hold what the user sets, and only that.** One optional sub-object per stage, absent until
 its panel seeds it. The one exception is `p.solved`, which rides on the params without being one:
-it is not enumerable, so no file, undo entry or copy of the params carries it. Solvers return `SolveFailure[]` on the solve via `solveSection` and never write
+it is not enumerable, so no file, undo entry or copy of the params carries it. Solvers return `SolveFailure[]` on the solve and never write
 back. Don't add derived points or readouts to a params interface: derive them with an exported
 function beside the solver and call it from the solve, the render and the highlight. A radius or
 angle the user authors is a number on params; the arc built from it is on the solve.
+
+**When a part can't be drawn**, the math throws `new DraftError(message, field)`, `field` being the
+param to blame (`fHoleContours.U3R`). The panel's top solver has one `try`/`catch` line per part a
+maker would name, and pushes `readFailure(e, 'Upper arm')` onto `failures`, so the other parts still
+draw. `needFields` catches a cleared box. Each input binds `[attr.aria-invalid]="isFailed('<field>')"`
+to go red. Something that draws but is worth saying isn't a failure: the solver returns it as a plain
+fact and the panel calls `warn` in `reportSolveFailures()`. `main-bouts-panel` is the simplest
+model, `fhole-contours-panel` the one with sides. Most other panels still use `solveSection`, `buildMiss` and `buildBlankMiss`; don't add new uses. Other
+stages read some of their `unsolved` keys (`'fingerboard'`, `'mesh'`), so find the readers before
+renaming one.
+
+**Solvers read like geometry on a whiteboard.** `main-bouts-panel` is the style: each step in
+order, upper and lower written out rather than folded into one function, a tall solver left whole
+where each step feeds the next. Don't loop over cases to see which one fits: work out which it is, then
+write each one out.
 
 ## Naming
 
@@ -93,7 +112,7 @@ its main part.
 | `define` | one or more path strings | `definePurflingPath`, `defineFholePath` |
 | `calc` | a number, point, list of points or small record | `calcViolNeckCap`, `calcMainBoutsRatios` |
 | `is` | a boolean | `isLongArc`, `isJoinCrossing` |
-| `build` | a larger structure: template data, a view's strokes, a failure | `buildScrollBackStrip`, `buildMiss` |
+| `build` | a larger structure: template data, a view's strokes, a failure | `buildScrollBackStrip`, `buildStemMiss` |
 | `render` | a layer, `(g, ui) => void` | `renderCorners`, `renderMirroredArc` |
 
 - A value read at a position takes no verb: `<thing>At`, as in `neckHalfWidthAt`, `stemEdgeAt`.
@@ -102,8 +121,8 @@ its main part.
 
 Local helper lambdas don't belong in a panel; callbacks passed inline to `map` and the like are fine.
 Before writing a function, check `helpers/`: if it would only wrap one, call the helper directly, and
-if one nearly fits, give it an option. Failures come from `buildMiss` and `buildBlankMiss` in
-`validators.ts`, their wording from `docs/messages.ts`; a panel writes no message text of its own.
+if one nearly fits, give it an option. A failure's wording comes from
+`docs/messages.ts`; a panel writes no message text of its own.
 
 In a `render*`, write the calls out as plain if/else, not an array of parts in a loop. A render that
 only picks a colour or trace-or-fancy isn't a function: name the ink, resolve

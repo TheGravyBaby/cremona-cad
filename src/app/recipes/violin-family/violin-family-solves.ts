@@ -77,8 +77,6 @@ export interface BodySolve {
   failures: BodyFailure[];
 }
 
-export type MainBoutKey = 'U0' | 'U1' | 'U2' | 'L0' | 'L1' | 'L2';
-export type MainBoutFailure = SolveFailure<MainBoutKey>;
 
 // the right half of the rib outline; renders mirror it. A bout whose section failed is null. The
 // join arcs start at their join and run a short sweep on: the corners give them their real end
@@ -93,7 +91,7 @@ export interface MainBoutsSolve {
   // the neck's top face and join, at the rib line and at the plate edge
   violCap: ViolNeckCap | null;
   violOuterCap: ViolNeckCap | null;
-  failures: MainBoutFailure[];
+  failures: SolveFailure[];
 }
 
 export interface ViolNeckCap {
