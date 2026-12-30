@@ -6,16 +6,19 @@
         <label class="field-cell">
             <span class="field-title">Scoop At</span>
             <input type="number" class="basic-input" step="1" min="1" [style.border-color]="pal.ink(0)"
-                [(ngModel)]="ss.scoopAt" (input)="recordEditAndRedraw()" (focus)="highlightPart('scoopAt', pal.ink(0))" (blur)="clearHighlight()" />
+                [(ngModel)]="ss.scoopAt" (input)="recordEditAndRedraw()" [attr.aria-invalid]="isFailed('stringSetup.scoopAt')"
+                (focus)="highlightPart('scoopAt', pal.ink(0))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <span class="field-title">Depth Bass; Treble</span>
             <input type="number" class="basic-input" step="0.05" min="0" [style.border-color]="pal.ink(0)"
-                [(ngModel)]="ss.scoopBass" (input)="recordEditAndRedraw()" (focus)="highlightPart('scoopBass', pal.ink(0))" (blur)="clearHighlight()" />
+                [(ngModel)]="ss.scoopBass" (input)="recordEditAndRedraw()" [attr.aria-invalid]="isFailed('stringSetup.scoopBass')"
+                (focus)="highlightPart('scoopBass', pal.ink(0))" (blur)="clearHighlight()" />
         </label>
         <label class="field-cell">
             <input type="number" class="basic-input" step="0.05" min="0" [style.border-color]="pal.ink(0).faint(-3)"
-                [(ngModel)]="ss.scoopTreble" (input)="recordEditAndRedraw()" (focus)="highlightPart('scoopTreble', pal.ink(0).faint(-3))" (blur)="clearHighlight()" />
+                [(ngModel)]="ss.scoopTreble" (input)="recordEditAndRedraw()" [attr.aria-invalid]="isFailed('stringSetup.scoopTreble')"
+                (focus)="highlightPart('scoopTreble', pal.ink(0).faint(-3))" (blur)="clearHighlight()" />
         </label>
     </div>
 </section>
@@ -40,15 +43,18 @@
             </div>
             <div class="field-cell">
                 <input type="number" class="basic-input" step="1" min="1" [style.border-color]="pal.ink(3)"
-                    [(ngModel)]="marker.semitone" (input)="stateEdited()" (focus)="focusMarker(i)" (blur)="clearHighlight()" />
+                    [(ngModel)]="marker.semitone" (input)="stateEdited()" [attr.aria-invalid]="isFailed('marks[' + i + '].semitone')"
+                    (focus)="focusMarker(i)" (blur)="clearHighlight()" />
             </div>
             <div class="field-cell">
                 <input type="number" class="basic-input" step="0.5" [style.border-color]="pal.ink(3)" [disabled]="marker.shape === 'line'"
-                    [(ngModel)]="marker.offset" (input)="stateEdited()" (focus)="focusMarker(i)" (blur)="clearHighlight()" />
+                    [(ngModel)]="marker.offset" (input)="stateEdited()" [attr.aria-invalid]="isFailed('marks[' + i + '].offset')"
+                    (focus)="focusMarker(i)" (blur)="clearHighlight()" />
             </div>
             <div class="field-cell">
                 <input type="number" class="basic-input" step="0.5" min="0" [style.border-color]="pal.ink(3)"
-                    [(ngModel)]="marker.diameter" (input)="stateEdited()" (focus)="focusMarker(i)" (blur)="clearHighlight()" />
+                    [(ngModel)]="marker.diameter" (input)="stateEdited()" [attr.aria-invalid]="isFailed('marks[' + i + '].diameter')"
+                    (focus)="focusMarker(i)" (blur)="clearHighlight()" />
             </div>
             <button type="button" class="ghost-button" (click)="removeMarker(i)" title="Remove marker" aria-label="Remove marker"><svg icon="remove" width="14" height="14"></svg></button>
         </div>

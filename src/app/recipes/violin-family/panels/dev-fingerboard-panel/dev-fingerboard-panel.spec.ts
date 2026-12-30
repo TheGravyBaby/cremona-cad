@@ -49,8 +49,8 @@ const off = (p: ViolinFamilyParams, s: StringSetupSolve, pt: Pt) => {
 // one marker per semitone, each the family's default dot unless edited
 const settings = (p: ViolinFamilyParams, semitones: number[], edit: Partial<PositionMarker> = {}): PositionMarker[] =>
   semitones.map(semitone => ({ ...defaultPositionMarks(p)[0], semitone, ...edit }));
-const unsolved = (p: ViolinFamilyParams, semitones: number[], edit: Partial<PositionMarker> = {}) =>
-  solvePositionMarks(p, solveStringSetup(p)!, settings(p, semitones, edit)).failures.some(f => f.unsolved.includes('marks'));
+const blamed = (p: ViolinFamilyParams, semitones: number[], edit: Partial<PositionMarker> = {}) =>
+  solvePositionMarks(p, solveStringSetup(p)!, settings(p, semitones, edit)).failures.map(f => f.field);
 
 describe('the position marks', () => {
   it('are kept off the file: neither the params nor the string setup solve carry them', () => {
@@ -166,29 +166,30 @@ describe('the position marks', () => {
     const p = seeded();
     const m = solvePositionMarks(p, solved(p), settings(p, [7, 60]));
     expect(m.marks.map(mark => mark.semitone)).toEqual([7]);
-    expect(m.failures.some(f => f.message.includes('60') && !f.unsolved.length)).toBe(true);
+    expect(m.pastBoard).toEqual([60]);
+    expect(m.failures).toEqual([]);
   });
 
   it('let a dot hang over the edge as a half circle, but refuse one that misses the board or a fractional interval', () => {
     const p = seeded();
     const s = solved(p);
     const halfAtNut = neckHalfWidthAt(p, s.neck, s.neck.neckTop!.y);
-    expect(unsolved(p, [7.5])).toBe(true);
-    expect(unsolved(p, [7], { diameter: 0 })).toBe(true);
+    expect(blamed(p, [5, 7.5])).toEqual(['marks[1].semitone']);
+    expect(blamed(p, [7], { diameter: 0 })).toEqual(['marks[0].diameter']);
     // centred on the edge, and most of the way off it
     for (const offset of [halfAtNut, -halfAtNut, halfAtNut + 0.9, -(halfAtNut + 0.9)]) {
-      expect(unsolved(p, [7], { diameter: 2, offset })).toBe(false);
+      expect(blamed(p, [7], { diameter: 2, offset })).toEqual([]);
     }
     for (const offset of [halfAtNut + 1, -(halfAtNut + 1), halfAtNut + 5]) {
-      expect(unsolved(p, [7], { diameter: 2, offset })).toBe(true);
+      expect(blamed(p, [7], { diameter: 2, offset })).toEqual(['marks[0].offset']);
     }
-    expect(unsolved(p, [7], { diameter: 2, offset: 0 })).toBe(false);
+    expect(blamed(p, [7], { diameter: 2, offset: 0 })).toEqual([]);
   });
 
   it('wait for the board, and say so', () => {
     const p = seeded();
     p.stringSetup!.fingerboardLength = null as any;
-    expect(unsolved(p, [7])).toBe(true);
+    expect(blamed(p, [7])).toEqual(['stringSetup']);
   });
 });
 
@@ -268,18 +269,18 @@ describe('the scoop', () => {
   });
 
   it('reports a scoop off the board, below zero or cleared, and withholds the guide, leaving the string setup solved', () => {
-    const edits = [
-      (p: ViolinFamilyParams) => { p.stringSetup!.scoopAt = p.stringSetup!.fingerboardLength; },
-      (p: ViolinFamilyParams) => { p.stringSetup!.scoopAt = 0; },
-      (p: ViolinFamilyParams) => { p.stringSetup!.scoopTreble = -0.5; },
-      (p: ViolinFamilyParams) => { p.stringSetup!.scoopBass = null as any; },
+    const edits: [string, (p: ViolinFamilyParams) => void][] = [
+      ['scoopAt', p => { p.stringSetup!.scoopAt = p.stringSetup!.fingerboardLength; }],
+      ['scoopAt', p => { p.stringSetup!.scoopAt = 0; }],
+      ['scoopTreble', p => { p.stringSetup!.scoopTreble = -0.5; }],
+      ['scoopBass', p => { p.stringSetup!.scoopBass = null as any; }],
     ];
-    for (const edit of edits) {
+    for (const [field, edit] of edits) {
       const p = seeded();
       edit(p);
       const s = solved(p);
       const k = solveScoop(p, s);
-      expect(k.failures.some(f => f.unsolved.includes('scoop'))).toBe(true);
+      expect(k.failures.map(f => f.field)).toEqual([`stringSetup.${field}`]);
       expect(calcScoopGuideGeometry(p, s, k)).toBeNull();
     }
   });

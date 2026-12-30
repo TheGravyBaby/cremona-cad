@@ -6,7 +6,7 @@ import { distPointToPolyline, makeMonotoneSpline, pointAtPolylineLength, polylin
 import { applyMatrix, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { flattenPath, heightFieldNormalAt } from '../../../../helpers/math/pathVibes';
 import { renderCircle, renderFilledPath, renderPath, renderSolveFailures, renderTranslatedLayers } from '../../../../helpers/renderFuncs';
-import { buildBlankMiss, buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { buildHeightFieldStl, downloadStlFile } from '../../../../helpers/stlExporter';
 import { isLocalHost } from '../../../../helpers/debugDump';
 import { EXPORT_DESCRIPTIONS } from '../../../../docs/export-descriptions';
@@ -15,7 +15,7 @@ import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
 import { Circle, Pt, Pt3D, Vec3 } from '../../../../models/types';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyToggleKey, WoodPart } from '../../violin-family-types';
-import { FemFailure, FemSolve, GarlandFemSolve, GarlandRun, InstrumentFemSolve, NeckFemSolve, NeckSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve, SurfaceRow, WoodConstants, WoodVolumes } from '../../violin-family-solves';
+import { FemSolve, GarlandFemSolve, GarlandRun, InstrumentFemSolve, NeckFemSolve, NeckSolve, Plate, PlateSurface, ScrollSolve, StringSetupSolve, SurfaceRow, WoodConstants, WoodVolumes } from '../../violin-family-solves';
 import { calcWood } from '../material-properties-panel/material-properties-panel';
 import { PanelComponentBase } from '../panel-component-base';
 import { updateSolved } from '../../violin-family-solved';
@@ -32,15 +32,16 @@ import { calcPegboxCavity, calcScrollPathWidths, calcScrollWidthStations, pegbox
 import { defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { fingerboardSurfaceZAt, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { plateZAt } from '../export-panel/export-panel';
-import { blockOffRibs, drawFirst, elementFolded, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
+import { blockOffRibs, drawFirst, elementFolded, fillEveryField, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The instrument as files in three dimensions: solids for a CNC or a printer, and, on localhost once
 // the plates are graduated, meshes for finite element analysis, each with a CalculiX deck asking for
 // its free modes in the woods Material Properties gives its parts. A plate is shell elements drawn in
 // the thickness each carries, the top's bar a web hanging from it; the rib garland is ribs as shells,
 // linings and blocks as solids; the neck, head and fingerboard are solids; the instrument is all of them
-// glued up. Panel and renders, then the solids, then the plate's mesh and deck, the garland's, the
-// neck's and the instrument's, then the wood in every part, for its weight, read without a mesh.
+// glued up. Panel, then the solids, then the plate's mesh and deck, the garland's, the neck's and the
+// instrument's, then the wood in every part, for its weight, read without a mesh, and the renders.
+// The run's own options are blamed as `mesh.step` and `mesh.modes`, though they are no params.
 
 const BAR_INK = 0;
 const RIB_INK = 1;
@@ -115,6 +116,10 @@ export interface FemMeshOptions {
   // whether the top carries its bar
   bar: boolean;
 }
+
+// the bar as the top's mesh takes it: the line its foot stands on, lower end first, and its underside
+// by the distance up that line
+interface BarLine { foot: [Pt, Pt]; bottomZAt: (station: number) => number }
 
 // the meshes offered, each with the parts it is built of
 type MeshId = 'instrument' | 'top' | 'back' | 'garland' | 'neck';
@@ -259,19 +264,18 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
   }
 
   reportSolveFailures(): void {
-    let built = this.shown && this.isBuilt(this.shown) ? this.buildMesh(this.shown) : null;
-    if (built) reportFailures(built.failures, '3D Export');
+    reportFailures(this.shownFailures, '3D Export');
   }
 
   saveDeck(id: MeshId): void {
     let built = this.buildMesh(id);
     if (!built) return;
-    if (built.failures.length) {
-      reportFailures(built.failures, '3D Export');
-      return;
+    this.shownFailures = built.failures;
+    if (!this.shownFailures.length && !(this.modes > 0)) {
+      this.shownFailures = [readFailure(new DraftError(needsAboveZero('CalculiX deck', 'modes'), 'mesh.modes'), 'CalculiX deck')];
     }
-    if (!(this.modes > 0)) {
-      reportFailures([buildMiss(needsAboveZero('CalculiX deck', 'modes'), ['mesh'])], '3D Export');
+    if (this.shownFailures.length) {
+      this.reportSolveFailures();
       return;
     }
     let p = this.params, name = this.baseName();
@@ -281,7 +285,8 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     else saveDeckFile(`${name}-${id}.inp`, buildFemDeck(p, built as FemSolve, this.modes, name));
   }
 
-  // the element size or a toggle has moved: what was built with the old ones no longer stands
+  // the element size, the modes or a toggle has moved: a mesh built with other options comes off the
+  // canvas, and what failed with the old ones is no longer red
   changeOptions(): void {
     this.drawCanvas();
   }
@@ -294,6 +299,7 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
     let neckDrafted = !!(p.neck && p.scroll && p.stringSetup);
     this.meshesReady = new Set(!meshing ? [] : this.meshes.map(m => m.id).filter(id => (id !== 'neck' && id !== 'instrument') || neckDrafted));
     if (this.shown && (!this.meshesReady.has(this.shown) || !this.isBuilt(this.shown))) this.shown = null;
+    this.shownFailures = this.shown ? this.buildMesh(this.shown)!.failures : [];
 
     let pc = solvedPlateContour(p)!;
     let n = p.neck ? solveNeck(p) : null;
@@ -348,69 +354,6 @@ function calcFemElements(id: MeshId, m: FemSolve | GarlandFemSolve | NeckFemSolv
   return v.top.length + v.back.length + v.web.length + v.blocks.length + v.neck.length + v.board.length + v.post.length
     + v.runs.reduce((sum, run) => sum + run.ribs.length + run.linings.length, 0);
 }
-
-// the mesh in plan, every element filled in the thickness it carries, banded as the graduation
-// map is, so what the deck holds can be checked against what was graduated; the bar's web is the
-// line it stands on
-export const renderFemMesh = (s: FemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
-  if (!s.triangles.length) return;
-  let bands = new Map<number, string[]>();
-  for (let [a, b, c] of s.triangles) {
-    let level = Math.floor((s.thickness[a] + s.thickness[b] + s.thickness[c]) / 3 / CONTOUR_INTERVAL);
-    let d = pathFromPolyline([s.plan[a], s.plan[b], s.plan[c]], true);
-    if (bands.has(level)) bands.get(level)!.push(d);
-    else bands.set(level, [d]);
-  }
-  for (let [level, paths] of bands) {
-    renderFilledPath(paths.join(' '), rampFill((level + 0.5) * CONTOUR_INTERVAL), 1, 'nonzero')(g, ui);
-  }
-  renderPath([...bands.values()].flat().join(' '), pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
-  if (s.web.length) {
-    let foot = [s.plan[s.web[0][3]], ...s.web.map(quad => s.plan[quad[2]])];
-    renderPath(pathFromPolyline(foot), pal.ink(BAR_INK), STROKE_WEIGHT.section)(g, ui);
-  }
-};
-
-// the ribs' inner face, before there is a mesh to stand on it
-export const renderRibLine = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {
-  let rib = solvedRibArcs(p);
-  let line = rib ? definePurflingPath(p, rib, 0) : null;
-  if (line) renderPath(line, pal.ink(RIB_INK), STROKE_WEIGHT.guide)(g, ui);
-};
-
-// the garland's mesh in plan over the top: the blocks' wedges from above, and the rib line the
-// ribs stand on
-export const renderFemGarland = (s: GarlandFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
-  if (!s.ribLine.length) return;
-  let blocks = s.triangles.map(tri => pathFromPolyline(tri.map(n => s.plan[n]), true)).join(' ');
-  renderFilledPath(blocks, pal.ink(BLOCK_INK), 0.15, 'nonzero')(g, ui);
-  renderPath(blocks, pal.ink(BLOCK_INK), STROKE_WEIGHT.guide, 0.5)(g, ui);
-  renderPath(pathFromPolyline(s.ribLine.map(n => s.plan[n]), true), pal.ink(RIB_INK), STROKE_WEIGHT.section)(g, ui);
-};
-
-// the fingerboard in plan, over the neck the front view draws
-export const renderBoardInPlan = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {
-  let setup = p.stringSetup ? solveStringSetup(p) : null;
-  let board = setup ? defineFingerboardInPlan(p, setup) : null;
-  if (board) renderPath(board, pal.ink(BAR_INK), STROKE_WEIGHT.guide)(g, ui);
-};
-
-// the neck's mesh in the side elevation's frame, over the neck it was meshed from: the wedges'
-// triangles, and the fingerboard's outline over them
-export const renderFemNeck = (s: NeckFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
-  if (!s.triangles.length) return;
-  let wedges = s.triangles.map(tri => pathFromPolyline(tri.map(n => s.side[n]), true)).join(' ');
-  renderFilledPath(wedges, pal.ink(BLOCK_INK), 0.15, 'nonzero')(g, ui);
-  renderPath(wedges, pal.ink(BLOCK_INK), STROKE_WEIGHT.guide, 0.5)(g, ui);
-  renderPath(pathFromPolyline(s.board, true), pal.ink(BAR_INK), STROKE_WEIGHT.section)(g, ui);
-};
-
-// the built instrument from above: the top's elements, every node where the garland under it put it
-export const renderFemInstrument = (s: InstrumentFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
-  if (!s.top.length) return;
-  let top = s.top.map(tri => pathFromPolyline(tri.slice(0, 3).map(n => new Pt(s.nodes[n].x, s.nodes[n].y)), true)).join(' ');
-  renderPath(top, pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
-};
 
 // the string setup with its board and scoop standing, or null
 function solvedFingerboard(p: ViolinFamilyParams): StringSetupSolve | null {
@@ -482,130 +425,105 @@ export function solvedFem(p: ViolinFamilyParams, options: FemMeshOptions): FemSo
   if (held.solve?.options !== built) held.solve = { options: built, mesh: solveFemMesh(p, options) };
   let s: FemSolve = { ...held.solve.mesh, failures: [...held.solve.mesh.failures] };
 
-  pushWoodFailure(s.failures, p, options.plate === 'top' && s.web.length ? ['top', 'bassBar'] : [options.plate]);
+  try { needWoods(p, options.plate === 'top' && s.web.length ? ['top', 'bassBar'] : [options.plate]); } catch (e) { s.failures.push(readFailure(e, 'Wood')); }
   return s;
-}
-
-function pushWoodFailure(failures: FemFailure[], p: ViolinFamilyParams, parts: WoodPart[]): void {
-  solveSection(failures, 'Wood', ['wood'], () => {
-    let woods = parts.map(part => calcWood(p, part));
-    let blank = buildBlankMiss('Wood', ['wood'], woods.flatMap(w => [w.density, ...w.stiffness, ...w.shear, ...w.poisson]));
-    if (blank) return blank;
-    if (woods.some(w => !(w.density > 0))) return buildMiss(needsAboveZero('Wood', 'density'), ['wood']);
-    if (woods.some(w => w.stiffness.some(e => !(e > 0)))) return buildMiss(needsAboveZero('Wood', 'stiffness'), ['wood']);
-    if (woods.some(w => w.shear.some(g => !(g > 0)))) return buildMiss(needsAboveZero('Wood', 'shear'), ['wood']);
-    if (woods.some(w => w.poisson.some(nu => !(nu > 0)))) return buildMiss(needsAboveZero('Wood', 'Poisson ratio'), ['wood']);
-    return null;
-  });
 }
 
 // `garland` is given when the plate is to be glued to one: its mesh then stands on the garland's,
 // and has a seat for the sound post where `post` stands, as the top's plan has it
 function solveFemMesh(p: ViolinFamilyParams, options: FemMeshOptions, garland: GarlandFemSolve | null = null, post: Circle | null = null): FemSolve {
-  let { plate, step } = options;
   let s: FemSolve = {
-    plate, seat: [], post: [], plan: [], nodes: [], normals: [], thickness: [], corners: 0, triangles: [], web: [],
+    plate: options.plate, seat: [], post: [], plan: [], nodes: [], normals: [], thickness: [], corners: 0, triangles: [], web: [],
     webVolume: 0, plateVolume: 0, barVolume: 0, minAngle: 0, failures: [],
   };
-  let bb = options.bar && plate === 'top' ? p.bassBar : undefined;
-  let b = bb ? solveBassBar(p, 1) : null;
-  let foot: [Pt, Pt] | null = null;
-
-  solveSection(s.failures, 'Bass bar', ['bar'], () => {
-    if (!bb) return null;
-    if (!b?.lowerLeft || !b.lowerRight || !b.upperLeft || !b.upperRight || b.knots.length < 2 || b.failures.length) {
-      return buildMiss(leftOutOfMesh('Bass bar', 'bass bar'), ['bar']);
-    }
-    foot = [
-      new Pt((b.lowerLeft.x + b.lowerRight.x) / 2, (b.lowerLeft.y + b.lowerRight.y) / 2),
-      new Pt((b.upperLeft.x + b.upperRight.x) / 2, (b.upperLeft.y + b.upperRight.y) / 2),
-    ];
-    return null;
-  });
-
-  solveSection(s.failures, 'Mesh', ['mesh'], () => {
-    let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
-    if (blank) return blank;
-    let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
-    if (step < finest) return buildMiss(tooSmall('Mesh', 'element size', finest), ['mesh']);
-    let surface = solvedCrossArching(p)?.[plate];
-    let field = solvedThicknessField(p, plate);
-    if (!surface || !field) return buildMiss(graduateFirst(plate), ['mesh']);
-    let holes = plate === 'top' ? solvedGraduation(p)?.holes ?? [] : [];
-    // the back is turned over, so the post's corners run round it the other way and still pair off with the top's
-    let side = plate === 'back' ? -1 : 1;
-    let hexagon = post ? Array.from({ length: 6 }, (_, k) => new Pt(side * (post.x + post.r * POST_HEXAGON * Math.cos(k * TURN.full / 6)), post.y + post.r * POST_HEXAGON * Math.sin(k * TURN.full / 6))) : null;
-    let glued = garland ? buildGluedPlateMesh(surface.outline, holes, foot ? [foot] : [], step, step * HOLE_STEP_SHARE, garland, plate === 'back', hexagon) : null;
-    if (garland && !glued) return buildMiss(garlandOpen(), ['mesh']);
-    let mesh = glued?.mesh ?? buildTriangleMesh(surface.outline, holes, foot ? [foot] : [], step, step * HOLE_STEP_SHARE);
-    s.seat = glued?.seat ?? [];
-    s.post = glued?.post ?? [];
-
-    // a row is the slow part of a surface read; the lattice shares its rows
-    let rows = new Map<number, SurfaceRow>();
-    let zAt = (x: number, y: number): number | null => {
-      let row = rows.get(y) ?? rows.set(y, rowAt(surface, y)).get(y)!;
-      return surfaceZAt(surface, x, y, row);
-    };
-    let edge = p.arching![plate].thickness;
-    let isPlumb = (n: number): boolean => s.seat[n] < -1 || s.seat[n] >= 0;
-    mesh.nodes.forEach((q, n) => {
-      // a node on the outline can read as just off the plate, where the land is level
-      let z = zAt(q.x, q.y) ?? 0;
-      s.plan.push(q);
-      if (isPlumb(n)) {
-        // out at the edge the inside is the flat gluing face, an edge thickness under the outside's
-        // edge, whatever the channel does above: the node stays plumb, over its seat if it has one
-        s.normals.push({ x: 0, y: 0, z: 1 });
-        s.thickness.push(z + edge);
-        s.nodes.push(new Pt3D(q.x, q.y, (z - edge) / 2));
-        return;
-      }
-      let normal = heightFieldNormalAt(zAt, q.x, q.y, z, NORMAL_STEP);
-      let thickness = field.at(q.x, q.y);
-      s.normals.push(normal);
-      s.thickness.push(thickness);
-      s.nodes.push(stepAlong3(new Pt3D(q.x, q.y, z), normal, -thickness / 2));
-    });
-    // the channel's wall is narrower than an element, so a midside node can stand on it with both its
-    // edge's ends on the level, and leaning in alone it would fold the element. It slides along the
-    // plate's slope to halfway between the ends, and leans as they do between them
-    let slid = new Set<number>();
-    for (let tri of mesh.triangles) {
-      for (let k = 0; k < 3; k++) {
-        let mid = tri[3 + k], a = tri[k], b = tri[(k + 1) % 3];
-        if (isPlumb(mid) || slid.has(mid)) continue;
-        slid.add(mid);
-        let from = s.nodes[mid], slope = s.normals[mid];
-        let x = (s.nodes[a].x + s.nodes[b].x) / 2, y = (s.nodes[a].y + s.nodes[b].y) / 2;
-        s.nodes[mid] = new Pt3D(x, y, from.z + (slope.x * (from.x - x) + slope.y * (from.y - y)) / slope.z);
-        s.normals[mid] = unitVec3({ x: s.normals[a].x + s.normals[b].x, y: s.normals[a].y + s.normals[b].y, z: s.normals[a].z + s.normals[b].z });
-      }
-    }
-    s.corners = mesh.corners;
-    s.triangles = mesh.triangles;
-    s.minAngle = mesh.minAngle;
-    for (let [a, c, e] of mesh.triangles) {
-      let area = cross3(subVec3(s.nodes[c], s.nodes[a]), subVec3(s.nodes[e], s.nodes[a]));
-      s.plateVolume += Math.hypot(area.x, area.y, area.z) / 2 * (s.thickness[a] + s.thickness[c] + s.thickness[e]) / 3;
-    }
-
-    if (bb && b && foot && mesh.lineNodes[0]?.length) pushBarWeb(s, mesh.lineNodes[0], foot[0], bb.width, makeMonotoneSpline(b.knots.map(k => k.bottom.y), b.knots.map(k => k.bottom.x)));
-
-    if (mesh.lost.length) {
-      let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
-      miss.segments = mesh.lost;
-      return miss;
-    }
-    let folded = mesh.triangles.filter(tri => isShellFolded(tri, s.nodes, s.normals, s.thickness));
-    if (folded.length) {
-      let miss = buildMiss(elementFolded(s.plan[folded[0][0]]), ['mesh']);
-      miss.segments = folded.flatMap(([a, b, c]) => [[a, b], [b, c], [c, a]].map(([u, v]): [Pt, Pt] => [s.plan[u], s.plan[v]]));
-      return miss;
-    }
-    return null;
-  });
+  let bar: BarLine | null = null;
+  if (options.bar && options.plate === 'top' && p.bassBar) try { bar = calcBarLine(p); } catch (e) { s.failures.push(readFailure(e, 'Bass bar')); }
+  try { solvePlateMesh(p, options, bar, garland, post, s); } catch (e) { s.failures.push(readFailure(e, 'Mesh')); }
   return s;
+}
+
+function calcBarLine(p: ViolinFamilyParams): BarLine {
+  let b = solveBassBar(p, 1)!;
+  if (b.failures.length || b.knots.length < 2) throw new DraftError(leftOutOfMesh('Bass bar', 'bass bar'), 'bassBar');
+  let lower = lerpVec(b.lowerLeft!, b.lowerRight!, 0.5);
+  let upper = lerpVec(b.upperLeft!, b.upperRight!, 0.5);
+  return { foot: [lower, upper], bottomZAt: makeMonotoneSpline(b.knots.map(k => k.bottom.y), b.knots.map(k => k.bottom.x)) };
+}
+
+// a mesh with an element lost or folded is kept beside its failure, so the panel can draw where
+function solvePlateMesh(p: ViolinFamilyParams, options: FemMeshOptions, bar: BarLine | null, garland: GarlandFemSolve | null, post: Circle | null, s: FemSolve): void {
+  let { plate, step } = options;
+  needStep(p, step);
+  let surface = solvedCrossArching(p)?.[plate];
+  let field = solvedThicknessField(p, plate);
+  if (!surface || !field) throw new DraftError(graduateFirst(plate), `graduation.${plate}`);
+  let holes = plate === 'top' ? solvedGraduation(p)?.holes ?? [] : [];
+  // the back is turned over, so the post's corners run round it the other way and still pair off with the top's
+  let side = plate === 'back' ? -1 : 1;
+  let hexagon = post ? Array.from({ length: 6 }, (_, k) => new Pt(side * (post.x + post.r * POST_HEXAGON * Math.cos(k * TURN.full / 6)), post.y + post.r * POST_HEXAGON * Math.sin(k * TURN.full / 6))) : null;
+  let glued = garland ? buildGluedPlateMesh(surface.outline, holes, bar ? [bar.foot] : [], step, step * HOLE_STEP_SHARE, garland, plate === 'back', hexagon) : null;
+  if (garland && !glued) throw new DraftError(garlandOpen(), 'graduation');
+  let mesh = glued?.mesh ?? buildTriangleMesh(surface.outline, holes, bar ? [bar.foot] : [], step, step * HOLE_STEP_SHARE);
+  s.seat = glued?.seat ?? [];
+  s.post = glued?.post ?? [];
+
+  // a row is the slow part of a surface read; the lattice shares its rows
+  let rows = new Map<number, SurfaceRow>();
+  let zAt = (x: number, y: number): number | null => {
+    let row = rows.get(y) ?? rows.set(y, rowAt(surface, y)).get(y)!;
+    return surfaceZAt(surface, x, y, row);
+  };
+  let edge = p.arching![plate].thickness;
+  let isPlumb = (n: number): boolean => s.seat[n] < -1 || s.seat[n] >= 0;
+  mesh.nodes.forEach((q, n) => {
+    // a node on the outline can read as just off the plate, where the land is level
+    let z = zAt(q.x, q.y) ?? 0;
+    s.plan.push(q);
+    if (isPlumb(n)) {
+      // out at the edge the inside is the flat gluing face, an edge thickness under the outside's
+      // edge, whatever the channel does above: the node stays plumb, over its seat if it has one
+      s.normals.push({ x: 0, y: 0, z: 1 });
+      s.thickness.push(z + edge);
+      s.nodes.push(new Pt3D(q.x, q.y, (z - edge) / 2));
+      return;
+    }
+    let normal = heightFieldNormalAt(zAt, q.x, q.y, z, NORMAL_STEP);
+    let thickness = field.at(q.x, q.y);
+    s.normals.push(normal);
+    s.thickness.push(thickness);
+    s.nodes.push(stepAlong3(new Pt3D(q.x, q.y, z), normal, -thickness / 2));
+  });
+  // the channel's wall is narrower than an element, so a midside node can stand on it with both its
+  // edge's ends on the level, and leaning in alone it would fold the element. It slides along the
+  // plate's slope to halfway between the ends, and leans as they do between them
+  let slid = new Set<number>();
+  for (let tri of mesh.triangles) {
+    for (let k = 0; k < 3; k++) {
+      let mid = tri[3 + k], a = tri[k], b = tri[(k + 1) % 3];
+      if (isPlumb(mid) || slid.has(mid)) continue;
+      slid.add(mid);
+      let from = s.nodes[mid], slope = s.normals[mid];
+      let x = (s.nodes[a].x + s.nodes[b].x) / 2, y = (s.nodes[a].y + s.nodes[b].y) / 2;
+      s.nodes[mid] = new Pt3D(x, y, from.z + (slope.x * (from.x - x) + slope.y * (from.y - y)) / slope.z);
+      s.normals[mid] = unitVec3({ x: s.normals[a].x + s.normals[b].x, y: s.normals[a].y + s.normals[b].y, z: s.normals[a].z + s.normals[b].z });
+    }
+  }
+  s.corners = mesh.corners;
+  s.triangles = mesh.triangles;
+  s.minAngle = mesh.minAngle;
+  for (let [a, c, e] of mesh.triangles) {
+    let area = cross3(subVec3(s.nodes[c], s.nodes[a]), subVec3(s.nodes[e], s.nodes[a]));
+    s.plateVolume += Math.hypot(area.x, area.y, area.z) / 2 * (s.thickness[a] + s.thickness[c] + s.thickness[e]) / 3;
+  }
+
+  if (bar && mesh.lineNodes[0]?.length) pushBarWeb(s, mesh.lineNodes[0], bar.foot[0], p.bassBar!.width, bar.bottomZAt);
+
+  if (mesh.lost.length) throw new DraftError(tooLarge('Mesh', 'element size'), 'mesh.step', [], mesh.lost);
+  let folded = mesh.triangles.filter(tri => isShellFolded(tri, s.nodes, s.normals, s.thickness));
+  if (folded.length) {
+    let edges = folded.flatMap(([a, b, c]) => [[a, b], [b, c], [c, a]].map(([u, v]): [Pt, Pt] => [s.plan[u], s.plan[v]]));
+    throw new DraftError(elementFolded(s.plan[folded[0][0]]), 'mesh.step', [], edges);
+  }
 }
 
 // a plate's plan mesh made to stand on a garland's: the garland's own blocks and lining tops in
@@ -816,7 +734,14 @@ export function solvedFemGarland(p: ViolinFamilyParams, step: number): GarlandFe
   let held = p.solved!.femGarland;
   if (held.solve?.step !== step) held.solve = { step, mesh: solveFemGarland(p, step) };
   let s: GarlandFemSolve = { ...held.solve.mesh, failures: [...held.solve.mesh.failures] };
-  pushWoodFailure(s.failures, p, ['ribs', 'linings', 'blocks']);
+  try { needWoods(p, ['ribs', 'linings', 'blocks']); } catch (e) { s.failures.push(readFailure(e, 'Wood')); }
+  return s;
+}
+
+function solveFemGarland(p: ViolinFamilyParams, step: number): GarlandFemSolve {
+  let s: GarlandFemSolve = { plan: [], triangles: [], ribLine: [], lined: [], edges: [], linings: [], tops: [], feet: [], nodes: [], normals: [], runs: [], wedges: [], ribVolume: 0, liningVolume: 0, blockVolume: 0, failures: [] };
+
+  try { solveGarlandMesh(p, step, s); } catch (e) { s.failures.push(readFailure(e, 'Mesh')); }
   return s;
 }
 
@@ -826,230 +751,215 @@ export function solvedFemGarland(p: ViolinFamilyParams, step: number): GarlandFe
 // row of bricks behind the rib, sharing the rib's nodes on its glued face and a block's where it
 // butts against one. A rib stands square to
 // the back, and the taper only shortens it toward the neck
-function solveFemGarland(p: ViolinFamilyParams, step: number): GarlandFemSolve {
-  let s: GarlandFemSolve = { plan: [], triangles: [], ribLine: [], lined: [], edges: [], linings: [], tops: [], feet: [], nodes: [], normals: [], runs: [], wedges: [], ribVolume: 0, liningVolume: 0, blockVolume: 0, failures: [] };
+function solveGarlandMesh(p: ViolinFamilyParams, step: number, s: GarlandFemSolve): void {
+  needStep(p, step);
+  let gr = p.graduation!;
+  let rib = solvedRibArcs(p), g = solvedGraduation(p);
+  let ribPath = rib ? definePurflingPath(p, rib, 0) : null;
+  if (!ribPath || !g?.blocks || !g.lining) throw new DraftError(drawFirst('Graduation', 'blocks and linings'), 'graduation');
+  let taper = p.arching ? solveRibTaper(p) : null;
+  if (!taper) throw new DraftError(drawFirst('Long Arching', 'ribs'), 'arching');
+  let liningHeight = gr.liningHeight;
+  let ribHeight = Math.min(taper.zLower, taper.zUpper);
+  if (!(liningHeight > 0 && 2 * liningHeight < ribHeight)) throw new DraftError(outOfRange('Graduation', 'lining height', 0, ribHeight / 2, 'mm'), 'graduation.liningHeight');
 
-  solveSection(s.failures, 'Mesh', ['mesh'], () => {
-    let gr = p.graduation!;
-    let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
-    if (blank) return blank;
-    let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
-    if (step < finest) return buildMiss(tooSmall('Mesh', 'element size', finest), ['mesh']);
-    let rib = solvedRibArcs(p), g = solvedGraduation(p);
-    let ribPath = rib ? definePurflingPath(p, rib, 0) : null;
-    if (!ribPath || !g?.blocks || !g.lining) return buildMiss(drawFirst('Graduation', 'blocks and linings'), ['mesh']);
-    let taper = p.arching ? solveRibTaper(p) : null;
-    if (!taper) return buildMiss(drawFirst('Long Arching', 'ribs'), ['mesh']);
-    let liningHeight = gr.liningHeight;
-    let ribHeight = Math.min(taper.zLower, taper.zUpper);
-    if (!(liningHeight > 0 && 2 * liningHeight < ribHeight)) return buildMiss(outOfRange('Graduation', 'lining height', 0, ribHeight / 2, 'mm'), ['mesh']);
+  // the rib line counterclockwise from its widest point on the right, which no block reaches
+  let read = flattenPath(ribPath, RIB_READ)[0];
+  if (signedPolygonArea(read) < 0) read.reverse();
+  let widest = read.reduce((best, q, i) => q.x > read[best].x ? i : best, 0);
+  let once = [...read.slice(widest), ...read.slice(0, widest), read[widest]];
+  let onceCum = polylineCumulativeLengths(once);
+  let around = onceCum[onceCum.length - 1];
+  // twice round, so the last stretch can run on past where the loop was opened
+  let twice = [...once, ...once.slice(1)];
+  let twiceCum = polylineCumulativeLengths(twice);
 
-    // the rib line counterclockwise from its widest point on the right, which no block reaches
-    let read = flattenPath(ribPath, RIB_READ)[0];
-    if (signedPolygonArea(read) < 0) read.reverse();
-    let widest = read.reduce((best, q, i) => q.x > read[best].x ? i : best, 0);
-    let once = [...read.slice(widest), ...read.slice(0, widest), read[widest]];
-    let onceCum = polylineCumulativeLengths(once);
-    let around = onceCum[onceCum.length - 1];
-    // twice round, so the last stretch can run on past where the loop was opened
-    let twice = [...once, ...once.slice(1)];
-    let twiceCum = polylineCumulativeLengths(twice);
-
-    let faces: { nodes: number[]; from: number; to: number }[] = [];
-    // where a lining butts against a block: the rib node at the block's edge, and the block's own
-    // nodes halfway through the lining and on its inner edge
-    let butts: { rib: number; halfway: number; inner: number }[] = [];
-    let wedgePlans: number[][] = [];
-    for (let block of [g.blocks.neck, g.blocks.end, ...g.blocks.corners]) {
-      // the block's edge gets a node where it leaves the ribs and another a lining's thickness in,
-      // so the stretch between is one element's edge: the face the lining's end is glued to
-      let edge = flattenPath(block, 0.5)[0];
-      let off = edge.map(q => projectOntoPolyline(q, once, onceCum).dist);
-      let keep: Pt[] = [];
-      let added: { after: number; at: Pt }[] = [];
-      for (let way of [1, -1]) {
-        let leaves = edge.findIndex((_, i) => off[i] < ON_RIB && off[(i + way + edge.length) % edge.length] >= ON_RIB);
-        for (let i = leaves, walked = 0; leaves >= 0 && walked < edge.length; walked++) {
-          let next = (i + way + edge.length) % edge.length;
-          if (off[next] < ON_RIB) break;
-          if (off[next] >= gr.lining) {
-            let t = (gr.lining - off[i]) / (off[next] - off[i]);
-            let meet = new Pt(edge[i].x + (edge[next].x - edge[i].x) * t, edge[i].y + (edge[next].y - edge[i].y) * t);
-            // a corner block is trimmed from this very point, so its edge may hold it already
-            let held = [edge[i], edge[next]].find(q => dist(q, meet) < ON_RIB);
-            keep.push(edge[leaves], held ?? meet);
-            if (!held) added.push({ after: way > 0 ? i : next, at: meet });
-            break;
-          }
-          i = next;
+  let faces: { nodes: number[]; from: number; to: number }[] = [];
+  // where a lining butts against a block: the rib node at the block's edge, and the block's own
+  // nodes halfway through the lining and on its inner edge
+  let butts: { rib: number; halfway: number; inner: number }[] = [];
+  let wedgePlans: number[][] = [];
+  for (let block of [g.blocks.neck, g.blocks.end, ...g.blocks.corners]) {
+    // the block's edge gets a node where it leaves the ribs and another a lining's thickness in,
+    // so the stretch between is one element's edge: the face the lining's end is glued to
+    let edge = flattenPath(block, 0.5)[0];
+    let off = edge.map(q => projectOntoPolyline(q, once, onceCum).dist);
+    let keep: Pt[] = [];
+    let added: { after: number; at: Pt }[] = [];
+    for (let way of [1, -1]) {
+      let leaves = edge.findIndex((_, i) => off[i] < ON_RIB && off[(i + way + edge.length) % edge.length] >= ON_RIB);
+      for (let i = leaves, walked = 0; leaves >= 0 && walked < edge.length; walked++) {
+        let next = (i + way + edge.length) % edge.length;
+        if (off[next] < ON_RIB) break;
+        if (off[next] >= gr.lining) {
+          let t = (gr.lining - off[i]) / (off[next] - off[i]);
+          let meet = new Pt(edge[i].x + (edge[next].x - edge[i].x) * t, edge[i].y + (edge[next].y - edge[i].y) * t);
+          // a corner block is trimmed from this very point, so its edge may hold it already
+          let held = [edge[i], edge[next]].find(q => dist(q, meet) < ON_RIB);
+          keep.push(edge[leaves], held ?? meet);
+          if (!held) added.push({ after: way > 0 ? i : next, at: meet });
+          break;
         }
-      }
-      let mesh = buildTriangleMesh(edge.flatMap((q, i) => [q, ...added.filter(a => a.after === i).map(a => a.at)]), [], [], step, step, keep);
-      let ring = mesh.loopNodes[0];
-      if (mesh.lost.length || !ring.length) {
-        let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
-        miss.segments = mesh.lost;
-        return miss;
-      }
-      let base = s.plan.length;
-      s.plan.push(...mesh.nodes);
-      for (let tri of mesh.triangles) wedgePlans.push(tri.map(n => n + base));
-
-      // the block's outer face: the one stretch of its edge that runs along the rib line
-      let on = ring.map(n => projectOntoPolyline(mesh.nodes[n], once, onceCum));
-      let count = ring.length / 2;
-      let glued = Array.from({ length: count }, (_, k) => on[2 * k].dist < ON_RIB && on[2 * k + 1].dist < MIDSIDE_ON_RIB * step && on[(2 * k + 2) % ring.length].dist < ON_RIB);
-      let first = glued.findIndex((is, k) => is && !glued[(k + count - 1) % count]);
-      let face = first < 0 ? [] : [ring[2 * first]];
-      let last = first;
-      for (; first >= 0 && glued[last % count]; last++) face.push(ring[(2 * last + 1) % ring.length], ring[(2 * last + 2) % ring.length]);
-      if (first < 0 || last - first !== glued.filter(is => is).length) {
-        return buildMiss(blockOffRibs(), ['mesh'], mesh.nodes.slice(0, 1));
-      }
-      for (let [end, way] of [[2 * first, -1], [2 * last, 1]]) {
-        let [rib, halfway, inner] = [0, way, 2 * way].map(k => ring[(end + k + ring.length) % ring.length]);
-        if (keep.some(q => dist(q, mesh.nodes[inner]) < 1e-6)) butts.push({ rib: rib + base, halfway: halfway + base, inner: inner + base });
-      }
-      let from = on[2 * first].s, to = on[(2 * last) % ring.length].s;
-      if (from > to) { face.reverse(); [from, to] = [to, from]; }
-      faces.push({ nodes: face.map(n => n + base), from, to });
-    }
-
-    faces.sort((u, v) => u.from - v.from);
-    faces.forEach((face, i) => {
-      s.ribLine.push(...face.nodes);
-      for (let k = 0; k + 2 < face.nodes.length; k += 2) s.lined.push(false);
-      let next = faces[(i + 1) % faces.length];
-      let free = polylineSlice(twice, twiceCum, face.to, i + 1 < faces.length ? next.from : next.from + around);
-      let freeCum = polylineCumulativeLengths(free);
-      let length = freeCum[freeCum.length - 1];
-      let count = Math.max(1, Math.round(length / step));
-      for (let k = 1; k < 2 * count; k++) {
-        s.ribLine.push(s.plan.length);
-        s.plan.push(pointAtPolylineLength(free, freeCum, k * length / (2 * count)));
-      }
-      for (let k = 0; k < count; k++) s.lined.push(true);
-    });
-
-    // square to the rib line through a node's two neighbours on it, so the ribs turn smoothly. A
-    // corner's tip gets none: its two ribs keep their own and meet there as a joint
-    let outward = new Map<number, Vec3>();
-    s.ribLine.forEach((n, k) => {
-      let before = s.plan[s.ribLine[(k + s.ribLine.length - 1) % s.ribLine.length]], at = s.plan[n], after = s.plan[s.ribLine[(k + 1) % s.ribLine.length]];
-      let turn = Math.abs(Math.atan2(
-        (at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x),
-        (at.x - before.x) * (after.x - at.x) + (at.y - before.y) * (after.y - at.y),
-      ));
-      let run = dist(before, after);
-      if (turn < RIB_JOINT_TURN) outward.set(n, { x: (after.y - before.y) / run, y: (before.x - after.x) / run, z: 0 });
-    });
-
-    // behind every node of a lined stretch, a node on the lining's inner edge, and behind a corner
-    // one halfway through the lining as well. They stand only as high as the linings do. A lining's
-    // end takes the block's nodes instead, so its end face is the block's side
-    let corner = new Set([...wedgePlans.flatMap(tri => tri.slice(0, 3)), ...s.ribLine.filter((_, k) => k % 2 === 0)]);
-    let ribPlan = s.plan.length;
-    let inner = new Map<number, number>();
-    let halfway = new Map<number, number>();
-    // the rib node each of them stands behind, whose height it takes
-    let ribOf = new Map<number, number>();
-    for (let butt of butts) {
-      inner.set(butt.rib, butt.inner);
-      halfway.set(butt.rib, butt.halfway);
-    }
-    s.lined.forEach((lined, e) => {
-      if (!lined) return;
-      let a = s.ribLine[2 * e], b = s.ribLine[(2 * e + 2) % s.ribLine.length];
-      let chord = dist(s.plan[a], s.plan[b]);
-      let square = { x: (s.plan[b].y - s.plan[a].y) / chord, y: (s.plan[a].x - s.plan[b].x) / chord };
-      for (let n of [a, s.ribLine[2 * e + 1], b]) {
-        if (inner.has(n)) continue;
-        let out = outward.get(n) ?? square;
-        inner.set(n, s.plan.length);
-        ribOf.set(s.plan.length, n);
-        s.plan.push(new Pt(s.plan[n].x - out.x * gr.lining, s.plan[n].y - out.y * gr.lining));
-        if (!corner.has(n)) continue;
-        corner.add(inner.get(n)!);
-        halfway.set(n, s.plan.length);
-        ribOf.set(s.plan.length, n);
-        s.plan.push(new Pt(s.plan[n].x - out.x * gr.lining / 2, s.plan[n].y - out.y * gr.lining / 2));
-      }
-    });
-
-    let liningRows = Math.max(1, Math.round(liningHeight / step));
-    let openRows = Math.max(1, Math.round((ribHeight - 2 * liningHeight) / step));
-    let rows = 2 * liningRows + openRows;
-    // a corner of an element stands at every half row, a midside node at the whole rows alone
-    let columns = s.plan.map((q, n) => {
-      let height = ribHeightAt(p, s.plan[ribOf.get(n) ?? n].y, taper);
-      let column: number[] = [];
-      for (let half = 0; half <= 2 * rows; half += corner.has(n) ? 1 : 2) {
-        let row = half / 2;
-        if (n >= ribPlan && row > liningRows && row < rows - liningRows) continue;
-        let z = row <= liningRows ? liningHeight * row / liningRows
-          : row <= liningRows + openRows ? liningHeight + (height - 2 * liningHeight) * (row - liningRows) / openRows
-          : height - liningHeight * (rows - row) / liningRows;
-        column[half] = s.nodes.length;
-        s.nodes.push(new Pt3D(q.x, q.y, z));
-        s.normals.push(outward.get(n) ?? { x: 0, y: 0, z: 0 });
-      }
-      return column;
-    });
-
-    s.tops = columns.map(column => column[2 * rows]);
-    s.feet = columns.map(column => column[0]);
-
-    let runs = new Map<number, GarlandRun>();
-    for (let e = 0; 2 * e < s.ribLine.length; e++) {
-      let a = s.ribLine[2 * e], mid = s.ribLine[2 * e + 1], b = s.ribLine[(2 * e + 2) % s.ribLine.length];
-      s.edges.push([a, mid, b]);
-      if (s.lined[e]) {
-        s.linings.push([a, b, inner.get(b)!, inner.get(a)!]);
-        s.edges.push([inner.get(a)!, inner.get(mid)!, inner.get(b)!], [a, halfway.get(a)!, inner.get(a)!], [b, halfway.get(b)!, inner.get(b)!]);
-      }
-      let length = dist(s.plan[a], s.plan[b]);
-      let turn = Math.atan2(s.plan[b].y - s.plan[a].y, s.plan[b].x - s.plan[a].x) / TURN.degree;
-      // grain has no sense, so a rib and its mirror across the body may share a run
-      let angle = ((Math.round(turn / GRAIN_STEP) * GRAIN_STEP) % 180 + 180) % 180;
-      let run = runs.get(angle) ?? runs.set(angle, { angle, ribs: [], linings: [] }).get(angle)!;
-      for (let row = 0; row < rows; row++) {
-        let low = 2 * row, half = low + 1, high = low + 2;
-        let quad = [columns[a][low], columns[b][low], columns[b][high], columns[a][high], columns[mid][low], columns[b][half], columns[mid][high], columns[a][half]];
-        let rise = (s.nodes[quad[3]].z - s.nodes[quad[0]].z + s.nodes[quad[2]].z - s.nodes[quad[1]].z) / 2;
-        run.ribs.push(quad);
-        s.ribVolume += length * rise * p.body.rib;
-        if (!s.lined[e] || (row >= liningRows && row < rows - liningRows)) continue;
-        let [ia, im, ib] = [a, mid, b].map(n => columns[inner.get(n)!]);
-        let [ha, hb] = [a, b].map(n => columns[halfway.get(n)!]);
-        run.linings.push([
-          ia[low], ib[low], ib[high], ia[high], ...quad.slice(0, 4),
-          im[low], ib[half], im[high], ia[half], ...quad.slice(4),
-          ha[low], hb[low], hb[high], ha[high],
-        ]);
-        s.liningVolume += length * rise * gr.lining;
+        i = next;
       }
     }
-    s.runs = [...runs.values()].sort((u, v) => u.angle - v.angle);
+    let mesh = buildTriangleMesh(edge.flatMap((q, i) => [q, ...added.filter(a => a.after === i).map(a => a.at)]), [], [], step, step, keep);
+    let ring = mesh.loopNodes[0];
+    if (mesh.lost.length || !ring.length) throw new DraftError(tooLarge('Mesh', 'element size'), 'mesh.step', [], mesh.lost);
+    let base = s.plan.length;
+    s.plan.push(...mesh.nodes);
+    for (let tri of mesh.triangles) wedgePlans.push(tri.map(n => n + base));
 
-    for (let tri of wedgePlans) {
-      let corners = tri.slice(0, 3), mids = tri.slice(3);
-      let [a, b, c] = corners.map(n => s.plan[n]);
-      let area = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
-      s.triangles.push(corners);
-      s.edges.push([tri[0], tri[3], tri[1]], [tri[1], tri[4], tri[2]], [tri[2], tri[5], tri[0]]);
-      s.blockVolume += area * corners.reduce((sum, n) => sum + s.nodes[columns[n][2 * rows]].z, 0) / 3;
-      for (let row = 0; row < rows; row++) {
-        let low = 2 * row, half = low + 1, high = low + 2;
-        s.wedges.push([
-          ...corners.map(n => columns[n][low]), ...corners.map(n => columns[n][high]),
-          ...mids.map(n => columns[n][low]), ...mids.map(n => columns[n][high]),
-          ...corners.map(n => columns[n][half]),
-        ]);
-      }
+    // the block's outer face: the one stretch of its edge that runs along the rib line
+    let on = ring.map(n => projectOntoPolyline(mesh.nodes[n], once, onceCum));
+    let count = ring.length / 2;
+    let glued = Array.from({ length: count }, (_, k) => on[2 * k].dist < ON_RIB && on[2 * k + 1].dist < MIDSIDE_ON_RIB * step && on[(2 * k + 2) % ring.length].dist < ON_RIB);
+    let first = glued.findIndex((is, k) => is && !glued[(k + count - 1) % count]);
+    let face = first < 0 ? [] : [ring[2 * first]];
+    let last = first;
+    for (; first >= 0 && glued[last % count]; last++) face.push(ring[(2 * last + 1) % ring.length], ring[(2 * last + 2) % ring.length]);
+    if (first < 0 || last - first !== glued.filter(is => is).length) throw new DraftError(blockOffRibs(), 'mould', [], [], mesh.nodes.slice(0, 1));
+    for (let [end, way] of [[2 * first, -1], [2 * last, 1]]) {
+      let [rib, halfway, inner] = [0, way, 2 * way].map(k => ring[(end + k + ring.length) % ring.length]);
+      if (keep.some(q => dist(q, mesh.nodes[inner]) < 1e-6)) butts.push({ rib: rib + base, halfway: halfway + base, inner: inner + base });
     }
-    return null;
+    let from = on[2 * first].s, to = on[(2 * last) % ring.length].s;
+    if (from > to) { face.reverse(); [from, to] = [to, from]; }
+    faces.push({ nodes: face.map(n => n + base), from, to });
+  }
+
+  faces.sort((u, v) => u.from - v.from);
+  faces.forEach((face, i) => {
+    s.ribLine.push(...face.nodes);
+    for (let k = 0; k + 2 < face.nodes.length; k += 2) s.lined.push(false);
+    let next = faces[(i + 1) % faces.length];
+    let free = polylineSlice(twice, twiceCum, face.to, i + 1 < faces.length ? next.from : next.from + around);
+    let freeCum = polylineCumulativeLengths(free);
+    let length = freeCum[freeCum.length - 1];
+    let count = Math.max(1, Math.round(length / step));
+    for (let k = 1; k < 2 * count; k++) {
+      s.ribLine.push(s.plan.length);
+      s.plan.push(pointAtPolylineLength(free, freeCum, k * length / (2 * count)));
+    }
+    for (let k = 0; k < count; k++) s.lined.push(true);
   });
-  return s;
+
+  // square to the rib line through a node's two neighbours on it, so the ribs turn smoothly. A
+  // corner's tip gets none: its two ribs keep their own and meet there as a joint
+  let outward = new Map<number, Vec3>();
+  s.ribLine.forEach((n, k) => {
+    let before = s.plan[s.ribLine[(k + s.ribLine.length - 1) % s.ribLine.length]], at = s.plan[n], after = s.plan[s.ribLine[(k + 1) % s.ribLine.length]];
+    let turn = Math.abs(Math.atan2(
+      (at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x),
+      (at.x - before.x) * (after.x - at.x) + (at.y - before.y) * (after.y - at.y),
+    ));
+    let run = dist(before, after);
+    if (turn < RIB_JOINT_TURN) outward.set(n, { x: (after.y - before.y) / run, y: (before.x - after.x) / run, z: 0 });
+  });
+
+  // behind every node of a lined stretch, a node on the lining's inner edge, and behind a corner
+  // one halfway through the lining as well. They stand only as high as the linings do. A lining's
+  // end takes the block's nodes instead, so its end face is the block's side
+  let corner = new Set([...wedgePlans.flatMap(tri => tri.slice(0, 3)), ...s.ribLine.filter((_, k) => k % 2 === 0)]);
+  let ribPlan = s.plan.length;
+  let inner = new Map<number, number>();
+  let halfway = new Map<number, number>();
+  // the rib node each of them stands behind, whose height it takes
+  let ribOf = new Map<number, number>();
+  for (let butt of butts) {
+    inner.set(butt.rib, butt.inner);
+    halfway.set(butt.rib, butt.halfway);
+  }
+  s.lined.forEach((lined, e) => {
+    if (!lined) return;
+    let a = s.ribLine[2 * e], b = s.ribLine[(2 * e + 2) % s.ribLine.length];
+    let chord = dist(s.plan[a], s.plan[b]);
+    let square = { x: (s.plan[b].y - s.plan[a].y) / chord, y: (s.plan[a].x - s.plan[b].x) / chord };
+    for (let n of [a, s.ribLine[2 * e + 1], b]) {
+      if (inner.has(n)) continue;
+      let out = outward.get(n) ?? square;
+      inner.set(n, s.plan.length);
+      ribOf.set(s.plan.length, n);
+      s.plan.push(new Pt(s.plan[n].x - out.x * gr.lining, s.plan[n].y - out.y * gr.lining));
+      if (!corner.has(n)) continue;
+      corner.add(inner.get(n)!);
+      halfway.set(n, s.plan.length);
+      ribOf.set(s.plan.length, n);
+      s.plan.push(new Pt(s.plan[n].x - out.x * gr.lining / 2, s.plan[n].y - out.y * gr.lining / 2));
+    }
+  });
+
+  let liningRows = Math.max(1, Math.round(liningHeight / step));
+  let openRows = Math.max(1, Math.round((ribHeight - 2 * liningHeight) / step));
+  let rows = 2 * liningRows + openRows;
+  // a corner of an element stands at every half row, a midside node at the whole rows alone
+  let columns = s.plan.map((q, n) => {
+    let height = ribHeightAt(p, s.plan[ribOf.get(n) ?? n].y, taper);
+    let column: number[] = [];
+    for (let half = 0; half <= 2 * rows; half += corner.has(n) ? 1 : 2) {
+      let row = half / 2;
+      if (n >= ribPlan && row > liningRows && row < rows - liningRows) continue;
+      let z = row <= liningRows ? liningHeight * row / liningRows
+        : row <= liningRows + openRows ? liningHeight + (height - 2 * liningHeight) * (row - liningRows) / openRows
+        : height - liningHeight * (rows - row) / liningRows;
+      column[half] = s.nodes.length;
+      s.nodes.push(new Pt3D(q.x, q.y, z));
+      s.normals.push(outward.get(n) ?? { x: 0, y: 0, z: 0 });
+    }
+    return column;
+  });
+
+  s.tops = columns.map(column => column[2 * rows]);
+  s.feet = columns.map(column => column[0]);
+
+  let runs = new Map<number, GarlandRun>();
+  for (let e = 0; 2 * e < s.ribLine.length; e++) {
+    let a = s.ribLine[2 * e], mid = s.ribLine[2 * e + 1], b = s.ribLine[(2 * e + 2) % s.ribLine.length];
+    s.edges.push([a, mid, b]);
+    if (s.lined[e]) {
+      s.linings.push([a, b, inner.get(b)!, inner.get(a)!]);
+      s.edges.push([inner.get(a)!, inner.get(mid)!, inner.get(b)!], [a, halfway.get(a)!, inner.get(a)!], [b, halfway.get(b)!, inner.get(b)!]);
+    }
+    let length = dist(s.plan[a], s.plan[b]);
+    let turn = Math.atan2(s.plan[b].y - s.plan[a].y, s.plan[b].x - s.plan[a].x) / TURN.degree;
+    // grain has no sense, so a rib and its mirror across the body may share a run
+    let angle = ((Math.round(turn / GRAIN_STEP) * GRAIN_STEP) % 180 + 180) % 180;
+    let run = runs.get(angle) ?? runs.set(angle, { angle, ribs: [], linings: [] }).get(angle)!;
+    for (let row = 0; row < rows; row++) {
+      let low = 2 * row, half = low + 1, high = low + 2;
+      let quad = [columns[a][low], columns[b][low], columns[b][high], columns[a][high], columns[mid][low], columns[b][half], columns[mid][high], columns[a][half]];
+      let rise = (s.nodes[quad[3]].z - s.nodes[quad[0]].z + s.nodes[quad[2]].z - s.nodes[quad[1]].z) / 2;
+      run.ribs.push(quad);
+      s.ribVolume += length * rise * p.body.rib;
+      if (!s.lined[e] || (row >= liningRows && row < rows - liningRows)) continue;
+      let [ia, im, ib] = [a, mid, b].map(n => columns[inner.get(n)!]);
+      let [ha, hb] = [a, b].map(n => columns[halfway.get(n)!]);
+      run.linings.push([
+        ia[low], ib[low], ib[high], ia[high], ...quad.slice(0, 4),
+        im[low], ib[half], im[high], ia[half], ...quad.slice(4),
+        ha[low], hb[low], hb[high], ha[high],
+      ]);
+      s.liningVolume += length * rise * gr.lining;
+    }
+  }
+  s.runs = [...runs.values()].sort((u, v) => u.angle - v.angle);
+
+  for (let tri of wedgePlans) {
+    let corners = tri.slice(0, 3), mids = tri.slice(3);
+    let [a, b, c] = corners.map(n => s.plan[n]);
+    let area = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+    s.triangles.push(corners);
+    s.edges.push([tri[0], tri[3], tri[1]], [tri[1], tri[4], tri[2]], [tri[2], tri[5], tri[0]]);
+    s.blockVolume += area * corners.reduce((sum, n) => sum + s.nodes[columns[n][2 * rows]].z, 0) / 3;
+    for (let row = 0; row < rows; row++) {
+      let low = 2 * row, half = low + 1, high = low + 2;
+      s.wedges.push([
+        ...corners.map(n => columns[n][low]), ...corners.map(n => columns[n][high]),
+        ...mids.map(n => columns[n][low]), ...mids.map(n => columns[n][high]),
+        ...corners.map(n => columns[n][half]),
+      ]);
+    }
+  }
 }
 
 // the deck for the garland alone, free as a plate's is. The ribs' nodes stand on their inner face,
@@ -1083,7 +993,7 @@ export function solvedFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve
   let held = p.solved!.femNeck;
   if (held.solve?.step !== step) held.solve = { step, mesh: solveFemNeck(p, step) };
   let s: NeckFemSolve = { ...held.solve.mesh, failures: [...held.solve.mesh.failures] };
-  pushWoodFailure(s.failures, p, ['neck', 'fingerboard']);
+  try { needWoods(p, ['neck', 'fingerboard']); } catch (e) { s.failures.push(readFailure(e, 'Wood')); }
   return s;
 }
 
@@ -1197,320 +1107,314 @@ function calcNeckRow(half: number, wall: number): number[] {
   return [-half, -(half + inner) / 2, -inner, 0, inner, (half + inner) / 2, half];
 }
 
+function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
+  let s: NeckFemSolve = { side: [], triangles: [], board: [], seat: [], foot: [], nodes: [], wedges: [], bricks: [], neckVolume: 0, boardVolume: 0, failures: [] };
+
+  try { solveNeckMesh(p, step, s); } catch (e) { s.failures.push(readFailure(e, 'Mesh')); }
+  return s;
+}
+
 // the side view is one outline: up the neck's front from its root, round the head, down the back
 // and the heel's cove to the button and along the heel's foot. The root is the face the ribs were
 // glued over, the neck block's outer face: the tenon let in past it is left to the block, which
 // is meshed whole. It is meshed in triangles
 // and each stood across the neck as three wedges. The fingerboard is a run of bricks on the neck's
 // front edge, crowned across, and on past the root over the body
-function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
-  let s: NeckFemSolve = { side: [], triangles: [], board: [], seat: [], foot: [], nodes: [], wedges: [], bricks: [], neckVolume: 0, boardVolume: 0, failures: [] };
+function solveNeckMesh(p: ViolinFamilyParams, step: number, s: NeckFemSolve): void {
+  needStep(p, step);
+  if (!p.neck || !p.scroll || !p.stringSetup) throw new DraftError(drawFirst('Mesh', 'neck, scroll and string setup'), 'neck');
+  let setup = solveStringSetup(p)!;
+  let n = setup.neck;
+  let scroll = solveScroll(p);
+  let boardEnd = setup.fingerboardEnd;
+  if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.B0 || !scroll.B6 || !scroll.F3 || !boardEnd || !isBoardCrowned(p, setup)) {
+    throw new DraftError(drawFirst('Mesh', 'neck, scroll and fingerboard'), 'neck');
+  }
+  let ss = p.stringSetup;
+  let angle = p.neck.angle * TURN.degree;
+  let normal = vecAtAngle(angle);
 
-  solveSection(s.failures, 'Mesh', ['mesh'], () => {
-    let blank = buildBlankMiss('Mesh', ['mesh'], [step]);
-    if (blank) return blank;
-    let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
-    if (step < finest) return buildMiss(tooSmall('Mesh', 'element size', finest), ['mesh']);
-    if (!p.neck || !p.scroll || !p.stringSetup) return buildMiss(drawFirst('Mesh', 'neck, scroll and string setup'), ['mesh']);
-    let setup = solveStringSetup(p)!;
-    let n = setup.neck;
-    let scroll = solveScroll(p);
-    let boardEnd = setup.fingerboardEnd;
-    if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.B0 || !scroll.B6 || !scroll.F3 || !boardEnd || !isBoardCrowned(p, setup)) {
-      return buildMiss(drawFirst('Mesh', 'neck, scroll and fingerboard'), ['mesh']);
-    }
-    let ss = p.stringSetup;
-    let angle = p.neck.angle * TURN.degree;
-    let normal = vecAtAngle(angle);
+  // the scroll's side path is its back, eye outward to the nape, then the four pieces of its
+  // front. Of the back only what lies outside the front's end is the head's edge
+  let pieces = flattenPath(defineSideScrollPath(p, scroll), SIDE_READ, true);
+  let front = pieces.slice(-4).flat(), back = pieces.slice(0, -4).flat();
+  let backCum = polylineCumulativeLengths(back);
+  let meets = projectOntoPolyline(front[front.length - 1], back, backCum).s;
+  let onNeck = calcScrollOnNeck(p, n);
+  let headBack = polylineSlice(back, backCum, meets, backCum[backCum.length - 1]).slice(1).map(q => applyMatrix(onNeck, q));
+  let headFront = front.map(q => applyMatrix(onNeck, q));
+  let sweep = signedArcSweep(n.heel);
+  let heel = Array.from({ length: HEEL_CHORDS + 1 }, (_, k) => pointOnCircle(n.heel!, n.heel!.start + sweep * k / HEEL_CHORDS));
+  let rootY = p.body.height - p.body.overhang - p.body.rib;
+  let rootShare = (rootY - n.bottomFront.y) / (n.neckTop.y - n.bottomFront.y);
+  let root = new Pt(n.bottomFront.x + (n.neckTop.x - n.bottomFront.x) * rootShare, rootY);
+  // a board that stops short of the root still gets a node to end on
+  let boardFoot = boardEnd.y > root.y ? boardEnd : root;
+  let up = vecAtAngle(angle + TURN.quarter);
+  let sideFront = [root, n.neckTop, ...headFront];
+  let sideBehind = [...headBack, ...heel, n.tip, new Pt(0, rootY - p.body.height)];
+  let path = calcScrollPathWidths(p, scroll, SIDE_READ);
+  let side: FemNeckSide = {
+    front: sideFront,
+    frontLengths: polylineCumulativeLengths(sideFront),
+    behind: sideBehind,
+    behindLengths: polylineCumulativeLengths(sideBehind),
+    cap: solvedPlateContour(p)?.button?.cap ?? null,
+    stations: calcScrollWidthStations(p, scroll),
+    path,
+  };
 
-    // the scroll's side path is its back, eye outward to the nape, then the four pieces of its
-    // front. Of the back only what lies outside the front's end is the head's edge
-    let pieces = flattenPath(defineSideScrollPath(p, scroll), SIDE_READ, true);
-    let front = pieces.slice(-4).flat(), back = pieces.slice(0, -4).flat();
-    let backCum = polylineCumulativeLengths(back);
-    let meets = projectOntoPolyline(front[front.length - 1], back, backCum).s;
-    let onNeck = calcScrollOnNeck(p, n);
-    let headBack = polylineSlice(back, backCum, meets, backCum[backCum.length - 1]).slice(1).map(q => applyMatrix(onNeck, q));
-    let headFront = front.map(q => applyMatrix(onNeck, q));
-    let sweep = signedArcSweep(n.heel);
-    let heel = Array.from({ length: HEEL_CHORDS + 1 }, (_, k) => pointOnCircle(n.heel!, n.heel!.start + sweep * k / HEEL_CHORDS));
-    let rootY = p.body.height - p.body.overhang - p.body.rib;
-    let rootShare = (rootY - n.bottomFront.y) / (n.neckTop.y - n.bottomFront.y);
-    let root = new Pt(n.bottomFront.x + (n.neckTop.x - n.bottomFront.x) * rootShare, rootY);
-    // a board that stops short of the root still gets a node to end on
-    let boardFoot = boardEnd.y > root.y ? boardEnd : root;
-    let up = vecAtAngle(angle + TURN.quarter);
-    let sideFront = [root, n.neckTop, ...headFront];
-    let sideBehind = [...headBack, ...heel, n.tip, new Pt(0, rootY - p.body.height)];
-    let path = calcScrollPathWidths(p, scroll, SIDE_READ);
-    let side: FemNeckSide = {
-      front: sideFront,
-      frontLengths: polylineCumulativeLengths(sideFront),
-      behind: sideBehind,
-      behindLengths: polylineCumulativeLengths(sideBehind),
-      cap: solvedPlateContour(p)?.button?.cap ?? null,
-      stations: calcScrollWidthStations(p, scroll),
-      path,
-    };
-
-    // the rows follow the back where its section is the half round: from the head's back below the
-    // duck tail's round, or from its last corner, down round the nape, the neck's back and the heel's
-    // cove to the foot. That stretch is stepped off and kept node for node, and each row has a node
-    // on every step's line in from the back, where femNeckDepthShareAt() reads the row's share: rows
-    // stepped alike lie in a strip of near rectangles, which the triangulation keeps however close
-    // they lie. A line in from a cove fans out, so no two cross
-    let duckTail = side.stations.find(st => st.key === 'duckTail')!;
-    let roundTo = duckTail.at.y - duckTail.width / 2;
-    let from = headBack.length - 1;
-    while (from > 0) {
-      let [a, b, c] = [headBack[from - 1], headBack[from], headBack[from + 1] ?? heel[0]];
-      let u = subVec(b, a), v = subVec(c, b);
-      if (dot(subVec(a, n.neckTop), up) >= roundTo - 1e-6 || Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v))) > BACK_CORNER_TURN) break;
-      from--;
-    }
-    let span = [...headBack.slice(from), ...heel].filter((q, k, all) => !k || dist(q, all[k - 1]) > 1e-9);
-    let spanLengths = polylineCumulativeLengths(span);
-    let spanLength = spanLengths.at(-1)!;
-    // stepped off by length and turn together, so a cove has nodes enough to read round
-    let cost = [0];
-    for (let i = 1; i < span.length; i++) {
-      let u = subVec(span[i], span[i - 1]), v = i + 1 < span.length ? subVec(span[i + 1], span[i]) : u;
-      cost.push(cost[i - 1] + (spanLengths[i] - spanLengths[i - 1]) / step + Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v))) / NECK_ROW_TURN);
-    }
-    let count = Math.max(1, Math.round(cost[span.length - 1]));
-    let ats = Array.from({ length: count + 1 }, (_, k) => {
-      let c = cost[span.length - 1] * k / count;
-      let i = Math.max(1, cost.findIndex(x => x >= c - 1e-12));
-      return spanLengths[i - 1] + (c - cost[i - 1]) / (cost[i] - cost[i - 1]) * (spanLengths[i] - spanLengths[i - 1]);
-    });
-    let backNodes = ats.map(at => pointAtPolylineLength(span, spanLengths, at));
-    let outline = [n.neckTop, ...headFront, ...headBack.slice(0, from), ...backNodes, n.tip, new Pt(0, rootY), root, boardFoot]
-      .filter((q, k, all) => dist(q, all[(k + all.length - 1) % all.length]) > 1e-6);
-    let keep = [n.neckTop, root, boardFoot, ...backNodes];
-
-    // the pegbox's hollow: down from the nut's top, along the floor and out to the throat, each end
-    // on the front, which is its mouth between the cheeks. Its walls and floor are a line, so the
-    // middle layer stops on element edges; each stretch is stepped off on its own, so the floor's
-    // corners stay nodes. Where an end misses the front, the hollow closes straight across instead
-    let cavity = calcPegboxCavity(p, scroll)?.map(q => applyMatrix(onNeck, q)) ?? null;
-    let [nutAt, throatAt] = cavity ? [cavity[0], cavity.at(-1)!].map(c => headFront.findIndex(q => dist(q, c) < 1e-6)) : [-1, -1];
-    let mouthed = !!cavity && nutAt >= 0 && throatAt > nutAt;
-    let hollow = mouthed ? [headFront[nutAt], ...cavity!.slice(1, -1), headFront[throatAt]] : cavity;
-    let hollowLine = !mouthed ? [] : [hollow!.slice(0, 2), hollow!.slice(1, -1), hollow!.slice(-2)].flatMap((stretch, k) => {
-      let lengths = polylineCumulativeLengths(stretch);
-      let count = Math.max(1, Math.round(lengths.at(-1)! / step));
-      return Array.from({ length: count + 1 }, (_, i) => pointAtPolylineLength(stretch, lengths, lengths.at(-1)! * i / count)).slice(k ? 1 : 0);
-    });
-    if (mouthed) {
-      keep.push(headFront[nutAt], headFront[throatAt]);
-      hollow = [...hollow!, ...headFront.slice(nutAt + 1, throatAt).reverse()];
-    }
-    let rest = [backNodes[count], n.tip, new Pt(0, rootY), root, boardFoot, n.neckTop, ...headFront, ...headBack.slice(0, from + 1)];
-    let inward = Math.sign(signedPolygonArea(outline));
-    let guides: Pt[][] = [], runs: Pt[][] = NECK_ROWS.map(() => []);
-    backNodes.forEach((b, k) => {
-      let at = ats[k];
-      let tangent = unitVec(subVec(
-        pointAtPolylineLength(span, spanLengths, Math.min(at + step / 2, spanLength)),
-        pointAtPolylineLength(span, spanLengths, Math.max(at - step / 2, 0)),
-      ));
-      let into = scaleVec(perp(tangent), inward);
-      // in from the back by quarter steps until past the shallowest share or out of the wood, then
-      // onto each share passed by false position: over a quarter step the share runs near straight
-      let found: (Pt | null)[] = NECK_ROWS.map(() => null);
-      for (let s = step / 4, last = 0, lastShare = 1; ; last = s, s += step / 4) {
-        let q = stepAlong(b, into, s);
-        if (!pointInPolygon(q, outline)) break;
-        let share = femNeckDepthShareAt(side, q);
-        NECK_ROWS.forEach((row, j) => {
-          if (found[j] || share > row) return;
-          let [lo, hi, loShare, hiShare] = [last, s, lastShare, share];
-          let at = hi;
-          for (let i = 0; i < 4 && loShare - hiShare > 1e-12; i++) {
-            at = lo + (hi - lo) * (loShare - row) / (loShare - hiShare);
-            let atShare = femNeckDepthShareAt(side, stepAlong(b, into, at));
-            if (atShare > row) [lo, loShare] = [at, atShare];
-            else [hi, hiShare] = [at, atShare];
-          }
-          found[j] = stepAlong(b, into, at);
-        });
-        if (share <= NECK_ROWS[0]) break;
-        lastShare = share;
-      }
-      found.forEach((q, j) => {
-        let spread = q && runs[j].length ? dist(q, runs[j].at(-1)!) : 0;
-        let clear = q && Math.min(distPointToPolyline(q, rest), hollowLine.length ? distPointToPolyline(q, hollowLine) : Infinity) >= NECK_ROW_CLEARANCE * step;
-        if (clear && spread <= NECK_ROW_SPREAD * step) runs[j].push(q!);
-        else {
-          if (runs[j].length > 1) guides.push(runs[j]);
-          runs[j] = [];
-        }
-      });
-    });
-    guides.push(...runs.filter(run => run.length > 1));
-
-    // the volute's edges inside the outline are lines too, the path in from where the front meets
-    // it, each with a wall just outside it where the turn round it stands narrower: with no node
-    // between them the step would spread over the whole turn. They stop where the coils close in
-    // tighter than the step, and start clear of the outline. A wall is stepped off node for node
-    // with its edge, or the two would drift apart round the turns, and by its own length: running
-    // round outside the edge it is the longer, and a chord longer than the step can be lost
-    let pathLengths = polylineCumulativeLengths(path.pts);
-    let inFrom = projectOntoPolyline(front[front.length - 1], path.pts, pathLengths).s;
-    let eye = scroll.eye!;
-    let edgeLine: Pt[] = [], wallLine: Pt[] = [];
-    for (let i = 1; i < path.pts.length - 1; i++) {
-      let q = path.pts[i];
-      if (pathLengths[i] < inFrom) continue;
-      if (dist(q, eye) < step) break;
-      let out = unitVec(perp(subVec(path.pts[i + 1], path.pts[i - 1])));
-      if (dot(out, subVec(q, eye)) < 0) out = scaleVec(out, -1);
-      let edge = applyMatrix(onNeck, q), wall = applyMatrix(onNeck, stepAlong(q, out, VOLUTE_WALL_SHARE * step));
-      if (!edgeLine.length && (distPointToPolyline(edge, outline) < step || distPointToPolyline(wall, outline) < step || !pointInPolygon(wall, outline))) continue;
-      edgeLine.push(edge);
-      wallLine.push(wall);
-    }
-    let volute: Pt[][] = [];
-    let wallLengths = polylineCumulativeLengths(wallLine);
-    let wallLength = wallLengths.at(-1) ?? 0;
-    if (wallLength > step) {
-      let count = Math.round(wallLength / step);
-      let edges: Pt[] = [], walls: Pt[] = [];
-      for (let k = 0, j = 0; k <= count; k++) {
-        let at = wallLength * k / count;
-        while (j < wallLine.length - 2 && wallLengths[j + 1] < at) j++;
-        let t = Math.min((at - wallLengths[j]) / (wallLengths[j + 1] - wallLengths[j]), 1);
-        edges.push(lerpVec(edgeLine[j], edgeLine[j + 1], t));
-        walls.push(lerpVec(wallLine[j], wallLine[j + 1], t));
-      }
-      volute = [edges, walls];
-    }
-    // where the triangulation drops a line all the same, the neck is meshed without the rows, then
-    // without the volute's lines, then without either, and last of all without the hollow's
-    let mesh!: TriangleMesh;
-    let cuts = hollowLine.length ? [[hollowLine], []] : [[]];
-    let tries = cuts.flatMap(cut => [[guides, volute], [[], volute], [guides, []], [[], []]].map(([rows, edges]) => [...rows, ...edges, ...cut]));
-    for (let lines of tries) {
-      mesh = buildTriangleMesh(outline, [], [], step, step, keep, lines);
-      if (!mesh.lost.length) break;
-    }
-    let ring = mesh.loopNodes[0];
-    if (mesh.lost.length || !ring.length) {
-      let miss = buildMiss(tooLarge('Mesh', 'element size'), ['mesh']);
-      miss.segments = mesh.lost;
-      return miss;
-    }
-    // a midside node between two of the back's nodes goes onto the back: halfway along a chord of a
-    // cove it stands a hair off the wood, where the round's steep side reads it far wider than the back
-    ring.forEach((mid, i) => {
-      if (i % 2 === 0) return;
-      let [a, b] = [ring[i - 1], ring[(i + 1) % ring.length]].map(c => backNodes.findIndex(q => dist(q, mesh.nodes[c]) < 1e-9));
-      if (a >= 0 && b >= 0 && Math.abs(a - b) === 1) mesh.nodes[mid] = pointAtPolylineLength(span, spanLengths, (ats[a] + ats[b]) / 2);
-    });
-    s.side = mesh.nodes;
-
-    // every side node as a row across the neck: a corner at each half layer, a midside node at the
-    // layers' faces alone
-    let wall = p.scroll.wall;
-    let rows = mesh.nodes.map((q, i) => {
-      let across = calcNeckRow(femNeckHalfWidthAt(p, n, scroll, side, q), wall);
-      let row: number[] = [];
-      for (let k = 0; k < across.length; k += i < mesh.corners ? 1 : 2) {
-        row[k] = s.nodes.length;
-        s.nodes.push(new Pt3D(across[k], q.y, q.x));
-      }
-      return row;
-    });
-
-    for (let tri of mesh.triangles) {
-      let corners = tri.slice(0, 3), mids = tri.slice(3);
-      let [a, b, c] = corners.map(i => mesh.nodes[i]);
-      let area = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
-      let inside = !!hollow && pointInPolygon(new Pt((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3), hollow);
-      s.triangles.push(corners);
-      for (let layer = 0; layer < 3; layer++) {
-        if (inside && layer === 1) continue;
-        let near = 2 * layer + 2, half = near - 1, far = near - 2;
-        // seen from +x a side triangle runs clockwise, so a wedge stands from its +x face to its -x
-        s.wedges.push([
-          ...corners.map(i => rows[i][near]), ...corners.map(i => rows[i][far]),
-          ...mids.map(i => rows[i][near]), ...mids.map(i => rows[i][far]),
-          ...corners.map(i => rows[i][half]),
-        ]);
-        s.neckVolume += area * corners.reduce((sum, i) => sum + s.nodes[rows[i][near]].x - s.nodes[rows[i][far]].x, 0) / 3;
-      }
-    }
-
-    // the board's stations up the fingerboard plane, corner and midside alternating: its own over
-    // the body, then the neck's front edge from the root to the nut
-    let stations: { at: Pt; row: number[] | null }[] = [];
-    if (boardEnd.y < root.y) {
-      let count = Math.max(1, Math.round(dist(boardEnd, root) / step));
-      for (let k = 0; k < 2 * count; k++) {
-        let t = k / (2 * count);
-        stations.push({ at: new Pt(boardEnd.x + (root.x - boardEnd.x) * t, boardEnd.y + (root.y - boardEnd.y) * t), row: null });
-      }
-    }
-    let foot = ring.findIndex(i => dist(mesh.nodes[i], boardFoot) < 1e-6), nut = ring.findIndex(i => dist(mesh.nodes[i], n.neckTop!) < 1e-6);
-    for (let k = foot; ; k = (k + 1) % ring.length) {
-      stations.push({ at: mesh.nodes[ring[k]], row: rows[ring[k]] });
-      if (k === nut) break;
-    }
-    let under: number[][] = [], over: number[][] = [], between: number[][] = [], tops: number[][] = [];
-    stations.forEach((station, k) => {
-      let half = neckHalfWidthAt(p, n, station.at.y);
-      let across = calcNeckRow(half, wall);
-      let r = fingerboardRadiusAt(p, setup, station.at.y);
-      under.push([]); over.push([]); between.push([]); tops.push([]);
-      for (let level = 0; level < across.length; level += k % 2 ? 2 : 1) {
-        let top = ss.fingerboardThickness + Math.sqrt(r * r - across[level] ** 2) - Math.sqrt(r * r - half * half);
-        tops[k][level] = top;
-        if (station.row) under[k][level] = station.row[level];
-        else { under[k][level] = s.nodes.length; s.nodes.push(new Pt3D(across[level], station.at.y, station.at.x)); }
-        over[k][level] = s.nodes.length;
-        s.nodes.push(new Pt3D(across[level], station.at.y + normal.y * top, station.at.x + normal.x * top));
-        if (k % 2 || level % 2) continue;
-        between[k][level] = s.nodes.length;
-        s.nodes.push(new Pt3D(across[level], station.at.y + normal.y * top / 2, station.at.x + normal.x * top / 2));
-      }
-    });
-    for (let k = 0; k + 2 < stations.length; k += 2) {
-      let mid = k + 1, next = k + 2;
-      for (let layer = 0; layer < 3; layer++) {
-        let far = 2 * layer, half = far + 1, near = far + 2;
-        s.bricks.push([
-          under[k][far], under[k][near], under[next][near], under[next][far],
-          over[k][far], over[k][near], over[next][near], over[next][far],
-          under[k][half], under[mid][near], under[next][half], under[mid][far],
-          over[k][half], over[mid][near], over[next][half], over[mid][far],
-          between[k][far], between[k][near], between[next][near], between[next][far],
-        ]);
-        let width = (s.nodes[under[k][near]].x - s.nodes[under[k][far]].x + s.nodes[under[next][near]].x - s.nodes[under[next][far]].x) / 2;
-        // the crown stands proud of a straight line between the corners, so its middle is read too
-        let thickness = [k, next].reduce((sum, end) => sum + tops[end][far] + 4 * tops[end][half] + tops[end][near], 0) / 12;
-        s.boardVolume += dist(stations[k].at, stations[next].at) * width * thickness;
-      }
-    }
-    let crown = stations.filter((_, k) => k % 2 === 0).map((station, k) => new Pt(station.at.x + normal.x * tops[2 * k][3], station.at.y + normal.y * tops[2 * k][3]));
-    s.board = [...stations.map(station => station.at), ...crown.reverse()];
-
-    // a side node over the hollow has no wood at its middle: the nodes on no element are dropped
-    let used = new Map<number, number>();
-    let kept: Pt3D[] = [];
-    for (let element of [...s.wedges, ...s.bricks]) {
-      for (let i of element) {
-        if (!used.has(i)) { used.set(i, kept.length); kept.push(s.nodes[i]); }
-      }
-    }
-    s.nodes = kept;
-    s.wedges = s.wedges.map(element => element.map(i => used.get(i)!));
-    s.bricks = s.bricks.map(element => element.map(i => used.get(i)!));
-    let glued = [...new Set(s.wedges.flat())];
-    s.seat = glued.filter(i => Math.abs(s.nodes[i].y - rootY) < 1e-9);
-    s.foot = glued.filter(i => Math.abs(s.nodes[i].z) < 1e-9 && s.nodes[i].y > rootY + 1e-9 && s.nodes[i].y < n.tip!.y + 1e-9);
-    return null;
+  // the rows follow the back where its section is the half round: from the head's back below the
+  // duck tail's round, or from its last corner, down round the nape, the neck's back and the heel's
+  // cove to the foot. That stretch is stepped off and kept node for node, and each row has a node
+  // on every step's line in from the back, where femNeckDepthShareAt() reads the row's share: rows
+  // stepped alike lie in a strip of near rectangles, which the triangulation keeps however close
+  // they lie. A line in from a cove fans out, so no two cross
+  let duckTail = side.stations.find(st => st.key === 'duckTail')!;
+  let roundTo = duckTail.at.y - duckTail.width / 2;
+  let from = headBack.length - 1;
+  while (from > 0) {
+    let [a, b, c] = [headBack[from - 1], headBack[from], headBack[from + 1] ?? heel[0]];
+    let u = subVec(b, a), v = subVec(c, b);
+    if (dot(subVec(a, n.neckTop), up) >= roundTo - 1e-6 || Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v))) > BACK_CORNER_TURN) break;
+    from--;
+  }
+  let span = [...headBack.slice(from), ...heel].filter((q, k, all) => !k || dist(q, all[k - 1]) > 1e-9);
+  let spanLengths = polylineCumulativeLengths(span);
+  let spanLength = spanLengths.at(-1)!;
+  // stepped off by length and turn together, so a cove has nodes enough to read round
+  let cost = [0];
+  for (let i = 1; i < span.length; i++) {
+    let u = subVec(span[i], span[i - 1]), v = i + 1 < span.length ? subVec(span[i + 1], span[i]) : u;
+    cost.push(cost[i - 1] + (spanLengths[i] - spanLengths[i - 1]) / step + Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v))) / NECK_ROW_TURN);
+  }
+  let count = Math.max(1, Math.round(cost[span.length - 1]));
+  let ats = Array.from({ length: count + 1 }, (_, k) => {
+    let c = cost[span.length - 1] * k / count;
+    let i = Math.max(1, cost.findIndex(x => x >= c - 1e-12));
+    return spanLengths[i - 1] + (c - cost[i - 1]) / (cost[i] - cost[i - 1]) * (spanLengths[i] - spanLengths[i - 1]);
   });
-  return s;
+  let backNodes = ats.map(at => pointAtPolylineLength(span, spanLengths, at));
+  let outline = [n.neckTop, ...headFront, ...headBack.slice(0, from), ...backNodes, n.tip, new Pt(0, rootY), root, boardFoot]
+    .filter((q, k, all) => dist(q, all[(k + all.length - 1) % all.length]) > 1e-6);
+  let keep = [n.neckTop, root, boardFoot, ...backNodes];
+
+  // the pegbox's hollow: down from the nut's top, along the floor and out to the throat, each end
+  // on the front, which is its mouth between the cheeks. Its walls and floor are a line, so the
+  // middle layer stops on element edges; each stretch is stepped off on its own, so the floor's
+  // corners stay nodes. Where an end misses the front, the hollow closes straight across instead
+  let cavity = calcPegboxCavity(p, scroll)?.map(q => applyMatrix(onNeck, q)) ?? null;
+  let [nutAt, throatAt] = cavity ? [cavity[0], cavity.at(-1)!].map(c => headFront.findIndex(q => dist(q, c) < 1e-6)) : [-1, -1];
+  let mouthed = !!cavity && nutAt >= 0 && throatAt > nutAt;
+  let hollow = mouthed ? [headFront[nutAt], ...cavity!.slice(1, -1), headFront[throatAt]] : cavity;
+  let hollowLine = !mouthed ? [] : [hollow!.slice(0, 2), hollow!.slice(1, -1), hollow!.slice(-2)].flatMap((stretch, k) => {
+    let lengths = polylineCumulativeLengths(stretch);
+    let count = Math.max(1, Math.round(lengths.at(-1)! / step));
+    return Array.from({ length: count + 1 }, (_, i) => pointAtPolylineLength(stretch, lengths, lengths.at(-1)! * i / count)).slice(k ? 1 : 0);
+  });
+  if (mouthed) {
+    keep.push(headFront[nutAt], headFront[throatAt]);
+    hollow = [...hollow!, ...headFront.slice(nutAt + 1, throatAt).reverse()];
+  }
+  let rest = [backNodes[count], n.tip, new Pt(0, rootY), root, boardFoot, n.neckTop, ...headFront, ...headBack.slice(0, from + 1)];
+  let inward = Math.sign(signedPolygonArea(outline));
+  let guides: Pt[][] = [], runs: Pt[][] = NECK_ROWS.map(() => []);
+  backNodes.forEach((b, k) => {
+    let at = ats[k];
+    let tangent = unitVec(subVec(
+      pointAtPolylineLength(span, spanLengths, Math.min(at + step / 2, spanLength)),
+      pointAtPolylineLength(span, spanLengths, Math.max(at - step / 2, 0)),
+    ));
+    let into = scaleVec(perp(tangent), inward);
+    // in from the back by quarter steps until past the shallowest share or out of the wood, then
+    // onto each share passed by false position: over a quarter step the share runs near straight
+    let found: (Pt | null)[] = NECK_ROWS.map(() => null);
+    for (let s = step / 4, last = 0, lastShare = 1; ; last = s, s += step / 4) {
+      let q = stepAlong(b, into, s);
+      if (!pointInPolygon(q, outline)) break;
+      let share = femNeckDepthShareAt(side, q);
+      NECK_ROWS.forEach((row, j) => {
+        if (found[j] || share > row) return;
+        let [lo, hi, loShare, hiShare] = [last, s, lastShare, share];
+        let at = hi;
+        for (let i = 0; i < 4 && loShare - hiShare > 1e-12; i++) {
+          at = lo + (hi - lo) * (loShare - row) / (loShare - hiShare);
+          let atShare = femNeckDepthShareAt(side, stepAlong(b, into, at));
+          if (atShare > row) [lo, loShare] = [at, atShare];
+          else [hi, hiShare] = [at, atShare];
+        }
+        found[j] = stepAlong(b, into, at);
+      });
+      if (share <= NECK_ROWS[0]) break;
+      lastShare = share;
+    }
+    found.forEach((q, j) => {
+      let spread = q && runs[j].length ? dist(q, runs[j].at(-1)!) : 0;
+      let clear = q && Math.min(distPointToPolyline(q, rest), hollowLine.length ? distPointToPolyline(q, hollowLine) : Infinity) >= NECK_ROW_CLEARANCE * step;
+      if (clear && spread <= NECK_ROW_SPREAD * step) runs[j].push(q!);
+      else {
+        if (runs[j].length > 1) guides.push(runs[j]);
+        runs[j] = [];
+      }
+    });
+  });
+  guides.push(...runs.filter(run => run.length > 1));
+
+  // the volute's edges inside the outline are lines too, the path in from where the front meets
+  // it, each with a wall just outside it where the turn round it stands narrower: with no node
+  // between them the step would spread over the whole turn. They stop where the coils close in
+  // tighter than the step, and start clear of the outline. A wall is stepped off node for node
+  // with its edge, or the two would drift apart round the turns, and by its own length: running
+  // round outside the edge it is the longer, and a chord longer than the step can be lost
+  let pathLengths = polylineCumulativeLengths(path.pts);
+  let inFrom = projectOntoPolyline(front[front.length - 1], path.pts, pathLengths).s;
+  let eye = scroll.eye!;
+  let edgeLine: Pt[] = [], wallLine: Pt[] = [];
+  for (let i = 1; i < path.pts.length - 1; i++) {
+    let q = path.pts[i];
+    if (pathLengths[i] < inFrom) continue;
+    if (dist(q, eye) < step) break;
+    let out = unitVec(perp(subVec(path.pts[i + 1], path.pts[i - 1])));
+    if (dot(out, subVec(q, eye)) < 0) out = scaleVec(out, -1);
+    let edge = applyMatrix(onNeck, q), wall = applyMatrix(onNeck, stepAlong(q, out, VOLUTE_WALL_SHARE * step));
+    if (!edgeLine.length && (distPointToPolyline(edge, outline) < step || distPointToPolyline(wall, outline) < step || !pointInPolygon(wall, outline))) continue;
+    edgeLine.push(edge);
+    wallLine.push(wall);
+  }
+  let volute: Pt[][] = [];
+  let wallLengths = polylineCumulativeLengths(wallLine);
+  let wallLength = wallLengths.at(-1) ?? 0;
+  if (wallLength > step) {
+    let count = Math.round(wallLength / step);
+    let edges: Pt[] = [], walls: Pt[] = [];
+    for (let k = 0, j = 0; k <= count; k++) {
+      let at = wallLength * k / count;
+      while (j < wallLine.length - 2 && wallLengths[j + 1] < at) j++;
+      let t = Math.min((at - wallLengths[j]) / (wallLengths[j + 1] - wallLengths[j]), 1);
+      edges.push(lerpVec(edgeLine[j], edgeLine[j + 1], t));
+      walls.push(lerpVec(wallLine[j], wallLine[j + 1], t));
+    }
+    volute = [edges, walls];
+  }
+  // where the triangulation drops a line all the same, the neck is meshed without the rows, then
+  // without the volute's lines, then without either, and last of all without the hollow's
+  let mesh!: TriangleMesh;
+  let cuts = hollowLine.length ? [[hollowLine], []] : [[]];
+  let tries = cuts.flatMap(cut => [[guides, volute], [[], volute], [guides, []], [[], []]].map(([rows, edges]) => [...rows, ...edges, ...cut]));
+  for (let lines of tries) {
+    mesh = buildTriangleMesh(outline, [], [], step, step, keep, lines);
+    if (!mesh.lost.length) break;
+  }
+  let ring = mesh.loopNodes[0];
+  if (mesh.lost.length || !ring.length) throw new DraftError(tooLarge('Mesh', 'element size'), 'mesh.step', [], mesh.lost);
+  // a midside node between two of the back's nodes goes onto the back: halfway along a chord of a
+  // cove it stands a hair off the wood, where the round's steep side reads it far wider than the back
+  ring.forEach((mid, i) => {
+    if (i % 2 === 0) return;
+    let [a, b] = [ring[i - 1], ring[(i + 1) % ring.length]].map(c => backNodes.findIndex(q => dist(q, mesh.nodes[c]) < 1e-9));
+    if (a >= 0 && b >= 0 && Math.abs(a - b) === 1) mesh.nodes[mid] = pointAtPolylineLength(span, spanLengths, (ats[a] + ats[b]) / 2);
+  });
+  s.side = mesh.nodes;
+
+  // every side node as a row across the neck: a corner at each half layer, a midside node at the
+  // layers' faces alone
+  let wall = p.scroll.wall;
+  let rows = mesh.nodes.map((q, i) => {
+    let across = calcNeckRow(femNeckHalfWidthAt(p, n, scroll, side, q), wall);
+    let row: number[] = [];
+    for (let k = 0; k < across.length; k += i < mesh.corners ? 1 : 2) {
+      row[k] = s.nodes.length;
+      s.nodes.push(new Pt3D(across[k], q.y, q.x));
+    }
+    return row;
+  });
+
+  for (let tri of mesh.triangles) {
+    let corners = tri.slice(0, 3), mids = tri.slice(3);
+    let [a, b, c] = corners.map(i => mesh.nodes[i]);
+    let area = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+    let inside = !!hollow && pointInPolygon(new Pt((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3), hollow);
+    s.triangles.push(corners);
+    for (let layer = 0; layer < 3; layer++) {
+      if (inside && layer === 1) continue;
+      let near = 2 * layer + 2, half = near - 1, far = near - 2;
+      // seen from +x a side triangle runs clockwise, so a wedge stands from its +x face to its -x
+      s.wedges.push([
+        ...corners.map(i => rows[i][near]), ...corners.map(i => rows[i][far]),
+        ...mids.map(i => rows[i][near]), ...mids.map(i => rows[i][far]),
+        ...corners.map(i => rows[i][half]),
+      ]);
+      s.neckVolume += area * corners.reduce((sum, i) => sum + s.nodes[rows[i][near]].x - s.nodes[rows[i][far]].x, 0) / 3;
+    }
+  }
+
+  // the board's stations up the fingerboard plane, corner and midside alternating: its own over
+  // the body, then the neck's front edge from the root to the nut
+  let stations: { at: Pt; row: number[] | null }[] = [];
+  if (boardEnd.y < root.y) {
+    let count = Math.max(1, Math.round(dist(boardEnd, root) / step));
+    for (let k = 0; k < 2 * count; k++) {
+      let t = k / (2 * count);
+      stations.push({ at: new Pt(boardEnd.x + (root.x - boardEnd.x) * t, boardEnd.y + (root.y - boardEnd.y) * t), row: null });
+    }
+  }
+  let foot = ring.findIndex(i => dist(mesh.nodes[i], boardFoot) < 1e-6), nut = ring.findIndex(i => dist(mesh.nodes[i], n.neckTop!) < 1e-6);
+  for (let k = foot; ; k = (k + 1) % ring.length) {
+    stations.push({ at: mesh.nodes[ring[k]], row: rows[ring[k]] });
+    if (k === nut) break;
+  }
+  let under: number[][] = [], over: number[][] = [], between: number[][] = [], tops: number[][] = [];
+  stations.forEach((station, k) => {
+    let half = neckHalfWidthAt(p, n, station.at.y);
+    let across = calcNeckRow(half, wall);
+    let r = fingerboardRadiusAt(p, setup, station.at.y);
+    under.push([]); over.push([]); between.push([]); tops.push([]);
+    for (let level = 0; level < across.length; level += k % 2 ? 2 : 1) {
+      let top = ss.fingerboardThickness + Math.sqrt(r * r - across[level] ** 2) - Math.sqrt(r * r - half * half);
+      tops[k][level] = top;
+      if (station.row) under[k][level] = station.row[level];
+      else { under[k][level] = s.nodes.length; s.nodes.push(new Pt3D(across[level], station.at.y, station.at.x)); }
+      over[k][level] = s.nodes.length;
+      s.nodes.push(new Pt3D(across[level], station.at.y + normal.y * top, station.at.x + normal.x * top));
+      if (k % 2 || level % 2) continue;
+      between[k][level] = s.nodes.length;
+      s.nodes.push(new Pt3D(across[level], station.at.y + normal.y * top / 2, station.at.x + normal.x * top / 2));
+    }
+  });
+  for (let k = 0; k + 2 < stations.length; k += 2) {
+    let mid = k + 1, next = k + 2;
+    for (let layer = 0; layer < 3; layer++) {
+      let far = 2 * layer, half = far + 1, near = far + 2;
+      s.bricks.push([
+        under[k][far], under[k][near], under[next][near], under[next][far],
+        over[k][far], over[k][near], over[next][near], over[next][far],
+        under[k][half], under[mid][near], under[next][half], under[mid][far],
+        over[k][half], over[mid][near], over[next][half], over[mid][far],
+        between[k][far], between[k][near], between[next][near], between[next][far],
+      ]);
+      let width = (s.nodes[under[k][near]].x - s.nodes[under[k][far]].x + s.nodes[under[next][near]].x - s.nodes[under[next][far]].x) / 2;
+      // the crown stands proud of a straight line between the corners, so its middle is read too
+      let thickness = [k, next].reduce((sum, end) => sum + tops[end][far] + 4 * tops[end][half] + tops[end][near], 0) / 12;
+      s.boardVolume += dist(stations[k].at, stations[next].at) * width * thickness;
+    }
+  }
+  let crown = stations.filter((_, k) => k % 2 === 0).map((station, k) => new Pt(station.at.x + normal.x * tops[2 * k][3], station.at.y + normal.y * tops[2 * k][3]));
+  s.board = [...stations.map(station => station.at), ...crown.reverse()];
+
+  // a side node over the hollow has no wood at its middle: the nodes on no element are dropped
+  let used = new Map<number, number>();
+  let kept: Pt3D[] = [];
+  for (let element of [...s.wedges, ...s.bricks]) {
+    for (let i of element) {
+      if (!used.has(i)) { used.set(i, kept.length); kept.push(s.nodes[i]); }
+    }
+  }
+  s.nodes = kept;
+  s.wedges = s.wedges.map(element => element.map(i => used.get(i)!));
+  s.bricks = s.bricks.map(element => element.map(i => used.get(i)!));
+  let glued = [...new Set(s.wedges.flat())];
+  s.seat = glued.filter(i => Math.abs(s.nodes[i].y - rootY) < 1e-9);
+  s.foot = glued.filter(i => Math.abs(s.nodes[i].z) < 1e-9 && s.nodes[i].y > rootY + 1e-9 && s.nodes[i].y < n.tip!.y + 1e-9);
 }
 
 // the deck for the neck alone, free. Neck and board are on the quarter, the grain up the neck
@@ -1540,7 +1444,7 @@ export function solvedFemInstrument(p: ViolinFamilyParams, step: number, bar: bo
   let built = JSON.stringify([step, bar, post]);
   if (held.solve?.options !== built) held.solve = { options: built, mesh: solveFemInstrument(p, step, bar, post) };
   let s: InstrumentFemSolve = { ...held.solve.mesh, failures: [...held.solve.mesh.failures] };
-  pushWoodFailure(s.failures, p, ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost']);
+  try { needWoods(p, ['top', 'back', 'bassBar', 'ribs', 'linings', 'blocks', 'neck', 'fingerboard', 'soundPost']); } catch (e) { s.failures.push(readFailure(e, 'Wood')); }
   return s;
 }
 
@@ -1557,18 +1461,16 @@ function solveFemInstrument(p: ViolinFamilyParams, step: number, bar: boolean, p
     failures: [],
   };
   let stands = post && p.neck && p.stringSetup ? solveStringSetup(p)?.soundPost ?? null : null;
-  solveSection(s.failures, 'Sound post', ['post'], () => {
-    return post && !stands ? buildMiss(leftOutOfMesh('Sound post', 'sound post'), ['post']) : null;
-  });
+  if (post && !stands) s.failures.push(readFailure(new DraftError(leftOutOfMesh('Sound post', 'sound post'), 'stringSetup'), 'Sound post'));
   let garland = solvedFemGarland(p, step)!;
   let neck = solvedFemNeck(p, step)!;
   // a part that can't be meshed is said so before the slow ones are tried
-  let meshed = ![garland, neck].some(part => part.failures.some(f => f.unsolved.includes('mesh')));
+  let meshed = ![garland, neck].some(part => part.failures.some(f => f.unsolved.includes('Mesh')));
   let back = meshed ? solveFemMesh(p, { plate: 'back', step, bar }, garland, stands) : null;
   let top = back && !back.failures.length ? solveFemMesh(p, { plate: 'top', step, bar }, garland, stands) : null;
-  s.failures.push(...[garland, neck, top, back].flatMap(part => part?.failures ?? []).filter(f => !f.unsolved.includes('wood')));
+  s.failures.push(...[garland, neck, top, back].flatMap(part => part?.failures ?? []).filter(f => !f.unsolved.includes('Wood')));
   let taper = p.arching ? solveRibTaper(p) : null;
-  if (!top || !back || !taper || s.failures.some(f => f.unsolved.includes('mesh'))) return s;
+  if (!top || !back || !taper || s.failures.some(f => f.unsolved.includes('Mesh'))) return s;
 
   let topEdge = p.arching!.top.thickness, backEdge = p.arching!.back.thickness;
   let placement = calcTopPlatePlacement(p, taper);
@@ -1862,4 +1764,86 @@ function calcSoundPostVolume(p: ViolinFamilyParams): number | null {
   // a plate's outside stands at 0 over its edge, the gluing face an edge thickness below
   let length = ribHeightAt(p, post.y, taper) + top + p.arching!.top.thickness + back + p.arching!.back.thickness;
   return length > 0 ? Math.PI * post.r ** 2 * length : null;
+}
+
+// the mesh in plan, every element filled in the thickness it carries, banded as the graduation
+// map is, so what the deck holds can be checked against what was graduated; the bar's web is the
+// line it stands on
+export const renderFemMesh = (s: FemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+  if (!s.triangles.length) return;
+  let bands = new Map<number, string[]>();
+  for (let [a, b, c] of s.triangles) {
+    let level = Math.floor((s.thickness[a] + s.thickness[b] + s.thickness[c]) / 3 / CONTOUR_INTERVAL);
+    let d = pathFromPolyline([s.plan[a], s.plan[b], s.plan[c]], true);
+    if (bands.has(level)) bands.get(level)!.push(d);
+    else bands.set(level, [d]);
+  }
+  for (let [level, paths] of bands) {
+    renderFilledPath(paths.join(' '), rampFill((level + 0.5) * CONTOUR_INTERVAL), 1, 'nonzero')(g, ui);
+  }
+  renderPath([...bands.values()].flat().join(' '), pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
+  if (s.web.length) {
+    let foot = [s.plan[s.web[0][3]], ...s.web.map(quad => s.plan[quad[2]])];
+    renderPath(pathFromPolyline(foot), pal.ink(BAR_INK), STROKE_WEIGHT.section)(g, ui);
+  }
+};
+
+// the ribs' inner face, before there is a mesh to stand on it
+export const renderRibLine = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {
+  let rib = solvedRibArcs(p);
+  let line = rib ? definePurflingPath(p, rib, 0) : null;
+  if (line) renderPath(line, pal.ink(RIB_INK), STROKE_WEIGHT.guide)(g, ui);
+};
+
+// the garland's mesh in plan over the top: the blocks' wedges from above, and the rib line the
+// ribs stand on
+export const renderFemGarland = (s: GarlandFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+  if (!s.ribLine.length) return;
+  let blocks = s.triangles.map(tri => pathFromPolyline(tri.map(n => s.plan[n]), true)).join(' ');
+  renderFilledPath(blocks, pal.ink(BLOCK_INK), 0.15, 'nonzero')(g, ui);
+  renderPath(blocks, pal.ink(BLOCK_INK), STROKE_WEIGHT.guide, 0.5)(g, ui);
+  renderPath(pathFromPolyline(s.ribLine.map(n => s.plan[n]), true), pal.ink(RIB_INK), STROKE_WEIGHT.section)(g, ui);
+};
+
+// the fingerboard in plan, over the neck the front view draws
+export const renderBoardInPlan = (p: ViolinFamilyParams, pal: PanelPalette) => (g: any, ui: any): void => {
+  let setup = p.stringSetup ? solveStringSetup(p) : null;
+  let board = setup ? defineFingerboardInPlan(p, setup) : null;
+  if (board) renderPath(board, pal.ink(BAR_INK), STROKE_WEIGHT.guide)(g, ui);
+};
+
+// the neck's mesh in the side elevation's frame, over the neck it was meshed from: the wedges'
+// triangles, and the fingerboard's outline over them
+export const renderFemNeck = (s: NeckFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+  if (!s.triangles.length) return;
+  let wedges = s.triangles.map(tri => pathFromPolyline(tri.map(n => s.side[n]), true)).join(' ');
+  renderFilledPath(wedges, pal.ink(BLOCK_INK), 0.15, 'nonzero')(g, ui);
+  renderPath(wedges, pal.ink(BLOCK_INK), STROKE_WEIGHT.guide, 0.5)(g, ui);
+  renderPath(pathFromPolyline(s.board, true), pal.ink(BAR_INK), STROKE_WEIGHT.section)(g, ui);
+};
+
+// the built instrument from above: the top's elements, every node where the garland under it put it
+export const renderFemInstrument = (s: InstrumentFemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+  if (!s.top.length) return;
+  let top = s.top.map(tri => pathFromPolyline(tri.slice(0, 3).map(n => new Pt(s.nodes[n].x, s.nodes[n].y)), true)).join(' ');
+  renderPath(top, pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
+};
+
+// fails a mesh whose element size is cleared or too fine to build
+function needStep(p: ViolinFamilyParams, step: number): void {
+  needFields('Mesh', 'mesh', { step });
+  let finest = Math.round(10 * p.body.height * MIN_STEP_SHARE) / 10;
+  if (step < finest) throw new DraftError(tooSmall('Mesh', 'element size', finest), 'mesh.step');
+}
+
+// fails a deck whose woods lack a constant
+function needWoods(p: ViolinFamilyParams, parts: WoodPart[]): void {
+  for (let part of parts) {
+    let { density, stiffness, shear, poisson } = calcWood(p, part);
+    if (![density, ...stiffness, ...shear, ...poisson].every(Number.isFinite)) throw new DraftError(fillEveryField('Wood'), `wood.${part}`);
+    if (!(density > 0)) throw new DraftError(needsAboveZero('Wood', 'density'), `wood.${part}`);
+    if (!stiffness.every(e => e > 0)) throw new DraftError(needsAboveZero('Wood', 'stiffness'), `wood.${part}`);
+    if (!shear.every(g => g > 0)) throw new DraftError(needsAboveZero('Wood', 'shear'), `wood.${part}`);
+    if (!poisson.every(nu => nu > 0)) throw new DraftError(needsAboveZero('Wood', 'Poisson ratio'), `wood.${part}`);
+  }
 }

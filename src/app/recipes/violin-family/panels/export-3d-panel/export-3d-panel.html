@@ -26,11 +26,13 @@
                 <div class="input-group basic-row field-row" role="group">
                     <label class="field-cell">
                         <span class="field-title">Element Size</span>
-                        <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="step" (input)="changeOptions()" />
+                        <input type="number" class="basic-input" step="0.5" min="0" [(ngModel)]="step" (input)="changeOptions()"
+                            [attr.aria-invalid]="isFailed('mesh.step')" />
                     </label>
                     <label class="field-cell">
                         <span class="field-title">Modes</span>
-                        <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="modes" />
+                        <input type="number" class="basic-input" step="1" min="1" [(ngModel)]="modes" (input)="changeOptions()"
+                            [attr.aria-invalid]="isFailed('mesh.modes')" />
                     </label>
                 </div>
                 @for (mesh of meshes; track mesh.id) {

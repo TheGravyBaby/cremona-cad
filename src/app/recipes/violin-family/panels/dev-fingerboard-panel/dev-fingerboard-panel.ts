@@ -6,13 +6,14 @@ import { intersectionFromTwoPaths } from '../../../../helpers/math/pathVibes';
 import {
   renderDashedLine, renderFilledPath, renderGuideKnot, renderPath, renderPointHalo, renderSegmentHalo, renderSolveFailures, renderText, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures, solveSection, SolveFailure } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures, SolveFailure } from '../../../../helpers/validators';
 import { readWorkingState, writeWorkingState } from '../../../../helpers/workingStorage';
 import { DEFAULT_LAYER_ID, Layer } from '../../../../draft-canvas/tools/layer';
 import { DraftShape, pathFromShape } from '../../../../draft-canvas/tools/toolbox-shape';
 import { scopeOnly } from '../../../../draft-canvas/tools/panel-scope';
 import { ToolboxStore } from '../../../../draft-canvas/tools/toolbox-store';
 import { Circle, Pt, Vec2 } from '../../../../models/types';
+import { warn } from '../../../../shared/message-emitter';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
@@ -26,8 +27,13 @@ import { neckHalfWidthAt } from '../neck-panel/neck-panel';
 import {
   calcAlongBoard, defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, renderFretTicks, renderStringSetupViews, calcSemitoneStop, solveStringSetup,
 } from '../string-setup-panel/string-setup-panel';
-import { drawFirst, fillEveryField, marksPastBoard, needsAboveZero, needsValue, needsWholeNumber, needsZeroOrMore, outOfRange, tooLarge } from '../../../../docs/messages';
+import { drawFirst, marksPastBoard, needsAboveZero, needsValue, needsWholeNumber, needsZeroOrMore, outOfRange, tooLarge } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
+
+// What is done to the fingerboard string setup draws: the scoop planed along it, the position marks
+// inlaid in it, and the canvas layers drawn on its face. The marks and the cuts are the tab's own, not
+// the file's. Panel and solves, then the readings off the scoop and the face, the layers' jobs, and
+// the renders. A mark is blamed as `marks[0].offset`, though it is no param.
 
 // a dot inlaid `offset` across the board, or a fret line across the whole of it, `diameter` then
 // its width and the offset unread
@@ -60,19 +66,17 @@ export interface PositionMarkSolve {
   lines: PositionLine[];
 }
 
-export type PositionMarksFailure = SolveFailure<'marks'>;
-
 export interface PositionMarksSolve {
   // the marks that land on the board, in semitone order
   marks: PositionMarkSolve[];
-  failures: PositionMarksFailure[];
+  // the semitones that fall past its end, left out
+  pastBoard: number[];
+  failures: SolveFailure[];
 }
-
-export type ScoopFailure = SolveFailure<'scoop'>;
 
 // the scoop is planed into a board string setup draws straight; its params ride on p.stringSetup
 export interface ScoopSolve {
-  failures: ScoopFailure[];
+  failures: SolveFailure[];
 }
 
 // what a layer drawn on the board's face is to be cut as: `follow` runs the cutter down every line,
@@ -96,6 +100,7 @@ const STATE_KEY = 'violinFamilyDevFingerboard';
 const CUTS_KEY = 'violinFamilyDevFingerboardCuts';
 const SCOOP_EDGE_SAMPLES = 24;
 const SCOOP_GUIDE_LABEL_SIZE = 4;
+const MARK_HALO_RADIUS = 3;
 
 // a dot's size and its offset toward the bass on the bigger instruments, where the player looks
 // down the other side of the board
@@ -200,7 +205,8 @@ export class DevFingerboardPanel extends PanelComponentBase<DevFingerboardHighli
   }
 
   reportSolveFailures(): void {
-    reportFailures([...this.k.failures, ...this.m.failures], 'Dev Fingerboard');
+    reportFailures(this.shownFailures, 'Dev Fingerboard');
+    if (this.m.pastBoard.length) warn(marksPastBoard(this.m.pastBoard), 'Marks past the board');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
@@ -208,6 +214,7 @@ export class DevFingerboardPanel extends PanelComponentBase<DevFingerboardHighli
     let s = this.s = solveStringSetup(p)!;
     let k = this.k = solveScoop(p, s);
     let m = this.m = solvePositionMarks(p, s, this.markers);
+    this.shownFailures = [...k.failures, ...m.failures];
     let front: RenderLayer[] = [], side: RenderLayer[] = [], face: RenderLayer[] = [];
     let highlighted = this.highlightedPart;
     let halo = highlighted?.key === 'marks' ? { marker: this.focusedMarker, color: highlighted.color } : null;
@@ -224,7 +231,7 @@ export class DevFingerboardPanel extends PanelComponentBase<DevFingerboardHighli
     }
     if (this.flags.showFretMarks) side.push(renderFretTicks(s, this.markers.map(marker => marker.semitone), this.pal));
     if (highlighted && highlighted.key !== 'marks') side.push(renderScoopHighlight(p, s, k, highlighted.key, highlighted.color));
-    side.push(renderSolveFailures([...k.failures, ...m.failures], this.pal.alert));
+    side.push(renderSolveFailures(this.shownFailures, this.pal.alert));
     let pc = solvedPlateContour(p)!;
     let views = renderStringSetupViews(p, s, pc, this.pal, { fingerboard: this.flags.showFingerboard, front, side });
     let origin = calcFingerboardFaceOrigin(p, s);
@@ -233,202 +240,65 @@ export class DevFingerboardPanel extends PanelComponentBase<DevFingerboardHighli
   }
 }
 
-// one layer drawn on the board's face, ready to cut: its lines in the face's own frame, each shape
-// less the origin the layer holds for it, and the cut the panel set for it
-export interface FaceJob {
-  layerId: string;
-  name: string;
-  cut: FaceCut;
-  lines: string[];
+// the scoop has nothing of its own to hold: what reads it asks first that nothing here failed
+export function solveScoop(p: ViolinFamilyParams, s: StringSetupSolve): ScoopSolve {
+  let k: ScoopSolve = { failures: [] };
+  try { needScoop(p, s); } catch (e) { k.failures.push(readFailure(e, 'Scoop')); }
+  return k;
 }
 
-// every layer bound to the board's face as a job, in layer order. Marks and measurements on a
-// layer draw no line and are left out
-export function buildFaceJobs(layers: Layer[], shapes: DraftShape[], cuts: Record<string, FaceCut>): FaceJob[] {
-  return layers.filter(layer => layer.face?.id === FINGERBOARD_FACE).map(layer => {
-    let { x, y } = layer.face!.origin;
-    let lines = shapes.filter(shape => (shape.layerId ?? DEFAULT_LAYER_ID) === layer.id).map(pathFromShape).filter((d): d is string => !!d);
-    return { layerId: layer.id, name: layer.name, cut: cuts[layer.id] ?? DEFAULT_FACE_CUT, lines: lines.map(d => translatePath(d, -x, -y)) };
-  });
+export function solvePositionMarks(p: ViolinFamilyParams, s: StringSetupSolve, markers: PositionMarker[]): PositionMarksSolve {
+  let m: PositionMarksSolve = { marks: [], pastBoard: [], failures: [] };
+  try { solveMarks(p, s, markers, m); } catch (e) { m.failures.push(readFailure(e, 'Position marks')); }
+  return m;
 }
-
-// the tab's own cuts for the layers drawn on the board's face, by layer id; none before any is set
-export function readFaceCuts(): Record<string, FaceCut> {
-  try {
-    let parsed = JSON.parse(readWorkingState(CUTS_KEY) ?? '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-// the tab's own markers, as the panel last left them; null before it has
-export function readMarkers(): PositionMarker[] | null {
-  try {
-    let parsed = JSON.parse(readWorkingState(STATE_KEY) ?? 'null');
-    return Array.isArray(parsed) && parsed.every(m => m && typeof m === 'object' && 'semitone' in m) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-const MARK_HALO_RADIUS = 3;
-
-// the dots and fret lines over `board`, the front view's or the face's, each the part of it that
-// lands on the board
-const renderPositionMarks = (
-  board: string | null, m: PositionMarksSolve, onFace: boolean, pal: PanelPalette, halo: { marker: number; color: string } | null,
-): RenderLayer => {
-  let dots = board ? m.marks.flatMap(mark => (onFace ? mark.faceDots : mark.dots).map((dot, i) => ({ dot, marker: mark.markers[i], inlay: intersectionFromTwoPaths(pathFromCircle(dot), board!) }))) : [];
-  let lines = board ? m.marks.flatMap(mark => mark.lines.map(line => {
-    let [a, b] = onFace ? line.face : line.plan;
-    let band = pathFromPolygon([new Pt(a.x, a.y - line.width / 2), new Pt(b.x, b.y - line.width / 2), new Pt(b.x, b.y + line.width / 2), new Pt(a.x, a.y + line.width / 2)]);
-    return { a, b, marker: line.marker, inlay: intersectionFromTwoPaths(band, board!) };
-  })) : [];
-  return (g: any, ui: any): void => {
-    for (let { dot, marker, inlay } of dots) {
-      renderFilledPath(inlay, pal.ink(3), 1, 'nonzero')(g, ui);
-      if (halo?.marker === marker) renderPointHalo(dot, halo.color, dot.r + MARK_HALO_RADIUS)(g, ui);
-    }
-    for (let { a, b, marker, inlay } of lines) {
-      renderFilledPath(inlay, pal.ink(3), 1, 'nonzero')(g, ui);
-      if (halo?.marker === marker) renderSegmentHalo(a, b, halo.color)(g, ui);
-    }
-  };
-};
 
 // each interval stops the string a share of its length down from the nut; that point drops square
 // onto the fingerboard plane for its station, and every marker at that interval sits across the board
 // there, its offset scaled by the board's width; a line marker runs across the board from edge to
 // edge there. A mark past the board's end is left out and said so, the rest drawn
-export function solvePositionMarks(p: ViolinFamilyParams, s: StringSetupSolve, markers: PositionMarker[]): PositionMarksSolve {
-  let out: PositionMarksSolve = { marks: [], failures: [] };
+function solveMarks(p: ViolinFamilyParams, s: StringSetupSolve, markers: PositionMarker[], m: PositionMarksSolve): void {
   let neckTop = s.neck.neckTop;
-  solveSection(out.failures, 'Position Marks', ['marks'], () => {
-    if (!neckTop || !s.nutTop || !s.bridgeTop || !s.fingerboardEnd) return buildMiss(drawFirst('Position marks', 'string setup'), ['marks']);
-    // a dot may hang over the edge, inlaid as the part that lands on the board, but has to reach it
-    let halfAtNut = neckHalfWidthAt(p, s.neck, neckTop.y);
-    for (let [i, marker] of markers.entries()) {
-      let name = `Position mark ${i + 1}`;
-      if (!(Number.isInteger(marker.semitone) && marker.semitone > 0)) return buildMiss(needsWholeNumber(name, 'semitone'), ['marks']);
-      if (!(marker.diameter > 0)) return buildMiss(needsAboveZero(name, 'size'), ['marks']);
-      if (marker.shape === 'line') continue;
-      if (!Number.isFinite(marker.offset)) return buildMiss(needsValue(name, 'X offset'), ['marks']);
-      if (Math.abs(marker.offset) - marker.diameter / 2 >= halfAtNut) return buildMiss(tooLarge(name, 'X offset', halfAtNut + marker.diameter / 2), ['marks']);
-    }
-    let stringLength = dist(s.nutTop, s.bridgeTop);
-    let boardLength = dist(neckTop, s.fingerboardEnd);
-    let board = unitVec(subVec(s.fingerboardEnd, neckTop));
-    let past: number[] = [];
-    for (let semitone of [...new Set(markers.map(m => m.semitone))].sort((a, b) => a - b)) {
-      let alongString = calcSemitoneStop(semitone, stringLength);
-      let onString = pointAtDistanceToward(s.nutTop, s.bridgeTop, alongString);
-      let alongBoard = dot(subVec(onString, neckTop), board);
-      if (alongBoard > boardLength) { past.push(semitone); continue; }
-      let station = stepAlong(neckTop, board, alongBoard);
-      // the share of the board scales with its width; an overhang past the edge is carried as is
-      let half = neckHalfWidthAt(p, s.neck, station.y);
-      let mark: PositionMarkSolve = { semitone, alongString, station, dots: [], faceDots: [], markers: [], lines: [] };
-      for (let [i, marker] of markers.entries()) {
-        if (marker.semitone !== semitone) continue;
-        if (marker.shape === 'line') {
-          mark.lines.push({
-            plan: [new Pt(-half, station.y), new Pt(half, station.y)], face: [new Pt(-half, -alongBoard), new Pt(half, -alongBoard)], width: marker.diameter, marker: i,
-          });
-          continue;
-        }
-        let reach = Math.abs(marker.offset);
-        let x = Math.sign(marker.offset) * (Math.min(reach, halfAtNut) * half / halfAtNut + Math.max(0, reach - halfAtNut));
-        mark.dots.push(new Circle(x, station.y, marker.diameter / 2));
-        mark.faceDots.push(new Circle(x, -alongBoard, marker.diameter / 2));
-        mark.markers.push(i);
-      }
-      out.marks.push(mark);
-    }
-    if (past.length) return buildMiss(marksPastBoard(past), []);
-    return null;
-  });
-  return out;
-}
-
-export function defaultPositionMarks(p: ViolinFamilyParams): PositionMarker[] {
-  return [5, 7, 12].map(semitone => ({ semitone, ...MARK_DEFAULTS[familyStandards(p.body.height).family], shape: 'circle' }));
-}
-
-// the board seen square to its plane, in its own frame: x across it with the bass negative, y along
-// it from the nut's middle at 0 down to the end at minus its length. Lengths along it are true, where
-// the front view shortens them by the neck's tilt. Null while the board doesn't solve
-export function defineFingerboardFace(p: ViolinFamilyParams, s: StringSetupSolve): string | null {
-  let neckTop = s.neck.neckTop, end = s.fingerboardEnd;
-  if (!neckTop || !end) return null;
-  let topHalf = p.neck!.topWidth / 2, endHalf = neckHalfWidthAt(p, s.neck, end.y), length = dist(neckTop, end);
-  return pathFromPolygon([new Pt(-endHalf, -length), new Pt(endHalf, -length), new Pt(topHalf, 0), new Pt(-topHalf, 0)]);
-}
-
-// where the face's origin sits on the canvas: level with the nut, right of the side elevation and
-// clear of whatever stands furthest off the body there. A point drawn at `at` on the canvas is at
-// (at.x - origin.x, at.y - origin.y) on the face
-export function calcFingerboardFaceOrigin(p: ViolinFamilyParams, s: StringSetupSolve): Pt | null {
-  let neckTop = s.neck.neckTop, end = s.fingerboardEnd;
-  if (!neckTop || !end) return null;
-  let reach = Math.max(neckTop.x, s.nutTop?.x ?? neckTop.x, s.bridgeTop?.x ?? neckTop.x);
-  return new Pt(calcSideViewOffsetX(p) + reach + 0.12 * p.body.height + neckHalfWidthAt(p, s.neck, end.y), neckTop.y);
-}
-
-function calcOffPlane(pt: Pt, root: Pt, normal: Vec2): number {
-  return dot(subVec(pt, root), normal);
-}
-
-// the text is centred, so each label moves out by half its own width to start past the string
-const renderScoopLabel = (at: Pt, normal: Vec2, up: Vec2, lift: number, stagger: number, text: string, color: string) => (g: any, ui: any): void => {
-  let raised = stepAlong(at, normal, lift + text.length * SCOOP_GUIDE_LABEL_SIZE * 0.28);
-  renderText(stepAlong(raised, up, stagger), text, color, SCOOP_GUIDE_LABEL_SIZE)(g, ui);
-};
-
-// the scoop at scale under the straight top string setup draws: the bass and treble edges, knots on
-// their deepest points and the depths written above. A hair at scale, but the true shape
-const renderScoopGuide = (p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, pal: PanelPalette) => (g: any, ui: any): void => {
-  let guide = calcScoopGuideGeometry(p, s, k);
-  if (!guide) return;
-  let ss = p.stringSetup!;
-  let normal = vecAtAngle(p.neck!.angle * TURN.degree);
-  let up = vecAtAngle(p.neck!.angle * TURN.degree + TURN.quarter);
-  renderPath(pathFromPolyline(guide.bass), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
-  renderPath(pathFromPolyline(guide.treble), pal.ink(0).faint(-3), STROKE_WEIGHT.guide)(g, ui);
-  let [deepestBass, onStraightedge] = guide.station;
-  renderGuideKnot(deepestBass, pal.ink(0))(g, ui);
-  renderGuideKnot(guide.deepestTreble, pal.ink(0).faint(-3))(g, ui);
-  // the labels sit clear of the string where it passes the station, staggered along the board,
-  // treble toward the nut and bass toward the end
-  let gap = SCOOP_GUIDE_LABEL_SIZE * 1.5;
-  let root = s.neck.root!;
-  let lift = gap;
-  if (s.nutTop && s.bridgeTop) {
-    let share = dist(s.nutTop, onStraightedge) / dist(s.nutTop, s.bridgeTop);
-    lift = Math.max(gap, calcOffPlane(s.nutTop, root, normal) + (calcOffPlane(s.bridgeTop, root, normal) - calcOffPlane(s.nutTop, root, normal)) * share - calcOffPlane(onStraightedge, root, normal) + gap);
+  if (!neckTop || !s.nutTop || !s.bridgeTop || !s.fingerboardEnd) throw new DraftError(drawFirst('Position marks', 'string setup'), 'stringSetup');
+  // a dot may hang over the edge, inlaid as the part that lands on the board, but has to reach it
+  let halfAtNut = neckHalfWidthAt(p, s.neck, neckTop.y);
+  for (let [i, marker] of markers.entries()) {
+    let name = `Position mark ${i + 1}`;
+    if (!(Number.isInteger(marker.semitone) && marker.semitone > 0)) throw new DraftError(needsWholeNumber(name, 'semitone'), `marks[${i}].semitone`);
+    if (!(marker.diameter > 0)) throw new DraftError(needsAboveZero(name, 'size'), `marks[${i}].diameter`);
+    if (marker.shape === 'line') continue;
+    if (!Number.isFinite(marker.offset)) throw new DraftError(needsValue(name, 'X offset'), `marks[${i}].offset`);
+    if (Math.abs(marker.offset) - marker.diameter / 2 >= halfAtNut) throw new DraftError(tooLarge(name, 'X offset', halfAtNut + marker.diameter / 2), `marks[${i}].offset`);
   }
-  renderScoopLabel(onStraightedge, normal, up, lift, -gap, `bass ${ss.scoopBass} mm`, pal.ink(0))(g, ui);
-  renderScoopLabel(onStraightedge, normal, up, lift, gap, `treble ${ss.scoopTreble} mm`, pal.ink(0).faint(-3))(g, ui);
-};
-
-// the deepest station across the board, in the front view or on the face
-const renderScoopStation = (p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, onFace: boolean, pal: PanelPalette) => (g: any, ui: any): void => {
-  if (!calcScoopGuideGeometry(p, s, k)) return;
-  let scoopAt = p.stringSetup!.scoopAt;
-  let inPlan = pointAtDistanceToward(s.neck.neckTop!, s.fingerboardEnd!, scoopAt).y;
-  let half = neckHalfWidthAt(p, s.neck, inPlan);
-  let y = onFace ? -scoopAt : inPlan;
-  renderDashedLine(new Pt(-half, y), new Pt(half, y), pal.ink(0), '2 3', STROKE_WEIGHT.guide, 0.5)(g, ui);
-};
-
-const renderScoopHighlight = (
-  p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, key: Exclude<DevFingerboardHighlightKey, 'marks'>, color: string,
-) => (g: any, ui: any): void => {
-  let guide = calcScoopGuideGeometry(p, s, k);
-  if (!guide) return;
-  let run = key === 'scoopAt' ? guide.station : key === 'scoopBass' ? guide.bass : guide.treble;
-  for (let i = 1; i < run.length; i++) renderSegmentHalo(run[i - 1], run[i], color)(g, ui);
-};
+  let stringLength = dist(s.nutTop, s.bridgeTop);
+  let boardLength = dist(neckTop, s.fingerboardEnd);
+  let board = unitVec(subVec(s.fingerboardEnd, neckTop));
+  for (let semitone of [...new Set(markers.map(marker => marker.semitone))].sort((a, b) => a - b)) {
+    let alongString = calcSemitoneStop(semitone, stringLength);
+    let onString = pointAtDistanceToward(s.nutTop, s.bridgeTop, alongString);
+    let alongBoard = dot(subVec(onString, neckTop), board);
+    if (alongBoard > boardLength) { m.pastBoard.push(semitone); continue; }
+    let station = stepAlong(neckTop, board, alongBoard);
+    // the share of the board scales with its width; an overhang past the edge is carried as is
+    let half = neckHalfWidthAt(p, s.neck, station.y);
+    let mark: PositionMarkSolve = { semitone, alongString, station, dots: [], faceDots: [], markers: [], lines: [] };
+    for (let [i, marker] of markers.entries()) {
+      if (marker.semitone !== semitone) continue;
+      if (marker.shape === 'line') {
+        mark.lines.push({
+          plan: [new Pt(-half, station.y), new Pt(half, station.y)], face: [new Pt(-half, -alongBoard), new Pt(half, -alongBoard)], width: marker.diameter, marker: i,
+        });
+        continue;
+      }
+      let reach = Math.abs(marker.offset);
+      let x = Math.sign(marker.offset) * (Math.min(reach, halfAtNut) * half / halfAtNut + Math.max(0, reach - halfAtNut));
+      mark.dots.push(new Circle(x, station.y, marker.diameter / 2));
+      mark.faceDots.push(new Circle(x, -alongBoard, marker.diameter / 2));
+      mark.markers.push(i);
+    }
+    m.marks.push(mark);
+  }
+}
 
 function calcScoopDip(depth: number, run: number, x: number): number {
   if (!(depth > 0)) return 0;
@@ -495,18 +365,153 @@ export function calcScoopGuideGeometry(p: ViolinFamilyParams, s: StringSetupSolv
   };
 }
 
-export function solveScoop(p: ViolinFamilyParams, s: StringSetupSolve): ScoopSolve {
-  let k: ScoopSolve = { failures: [] };
-  let ss = p.stringSetup!;
-  solveSection(k.failures, 'Scoop', ['scoop'], () => {
-    if (!s.fingerboardEnd) return buildMiss(drawFirst('Scoop', 'fingerboard'), ['scoop']);
-    if (![ss.scoopAt, ss.scoopBass, ss.scoopTreble].every(Number.isFinite)) return buildMiss(fillEveryField('Scoop'), ['scoop']);
-    if (ss.scoopBass < 0) return buildMiss(needsZeroOrMore('Scoop', 'bass depth'), ['scoop']);
-    if (ss.scoopTreble < 0) return buildMiss(needsZeroOrMore('Scoop', 'treble depth'), ['scoop']);
-    if (!(ss.scoopAt > 0 && ss.scoopAt < ss.fingerboardLength)) {
-      return buildMiss(outOfRange('Scoop', 'scoop at', 0, ss.fingerboardLength, 'mm'), ['scoop']);
-    }
-    return null;
+// the board seen square to its plane, in its own frame: x across it with the bass negative, y along
+// it from the nut's middle at 0 down to the end at minus its length. Lengths along it are true, where
+// the front view shortens them by the neck's tilt. Null while the board doesn't solve
+export function defineFingerboardFace(p: ViolinFamilyParams, s: StringSetupSolve): string | null {
+  let neckTop = s.neck.neckTop, end = s.fingerboardEnd;
+  if (!neckTop || !end) return null;
+  let topHalf = p.neck!.topWidth / 2, endHalf = neckHalfWidthAt(p, s.neck, end.y), length = dist(neckTop, end);
+  return pathFromPolygon([new Pt(-endHalf, -length), new Pt(endHalf, -length), new Pt(topHalf, 0), new Pt(-topHalf, 0)]);
+}
+
+// where the face's origin sits on the canvas: level with the nut, right of the side elevation and
+// clear of whatever stands furthest off the body there. A point drawn at `at` on the canvas is at
+// (at.x - origin.x, at.y - origin.y) on the face
+export function calcFingerboardFaceOrigin(p: ViolinFamilyParams, s: StringSetupSolve): Pt | null {
+  let neckTop = s.neck.neckTop, end = s.fingerboardEnd;
+  if (!neckTop || !end) return null;
+  let reach = Math.max(neckTop.x, s.nutTop?.x ?? neckTop.x, s.bridgeTop?.x ?? neckTop.x);
+  return new Pt(calcSideViewOffsetX(p) + reach + 0.12 * p.body.height + neckHalfWidthAt(p, s.neck, end.y), neckTop.y);
+}
+
+export function defaultPositionMarks(p: ViolinFamilyParams): PositionMarker[] {
+  return [5, 7, 12].map(semitone => ({ semitone, ...MARK_DEFAULTS[familyStandards(p.body.height).family], shape: 'circle' }));
+}
+
+// one layer drawn on the board's face, ready to cut: its lines in the face's own frame, each shape
+// less the origin the layer holds for it, and the cut the panel set for it
+export interface FaceJob {
+  layerId: string;
+  name: string;
+  cut: FaceCut;
+  lines: string[];
+}
+
+// every layer bound to the board's face as a job, in layer order. Marks and measurements on a
+// layer draw no line and are left out
+export function buildFaceJobs(layers: Layer[], shapes: DraftShape[], cuts: Record<string, FaceCut>): FaceJob[] {
+  return layers.filter(layer => layer.face?.id === FINGERBOARD_FACE).map(layer => {
+    let { x, y } = layer.face!.origin;
+    let lines = shapes.filter(shape => (shape.layerId ?? DEFAULT_LAYER_ID) === layer.id).map(pathFromShape).filter((d): d is string => !!d);
+    return { layerId: layer.id, name: layer.name, cut: cuts[layer.id] ?? DEFAULT_FACE_CUT, lines: lines.map(d => translatePath(d, -x, -y)) };
   });
-  return k;
+}
+
+// the tab's own cuts for the layers drawn on the board's face, by layer id; none before any is set
+export function readFaceCuts(): Record<string, FaceCut> {
+  try {
+    let parsed = JSON.parse(readWorkingState(CUTS_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+// the tab's own markers, as the panel last left them; null before it has
+export function readMarkers(): PositionMarker[] | null {
+  try {
+    let parsed = JSON.parse(readWorkingState(STATE_KEY) ?? 'null');
+    return Array.isArray(parsed) && parsed.every(m => m && typeof m === 'object' && 'semitone' in m) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+// the dots and fret lines over `board`, the front view's or the face's, each the part of it that
+// lands on the board
+const renderPositionMarks = (
+  board: string | null, m: PositionMarksSolve, onFace: boolean, pal: PanelPalette, halo: { marker: number; color: string } | null,
+): RenderLayer => {
+  let dots = board ? m.marks.flatMap(mark => (onFace ? mark.faceDots : mark.dots).map((dot, i) => ({ dot, marker: mark.markers[i], inlay: intersectionFromTwoPaths(pathFromCircle(dot), board!) }))) : [];
+  let lines = board ? m.marks.flatMap(mark => mark.lines.map(line => {
+    let [a, b] = onFace ? line.face : line.plan;
+    let band = pathFromPolygon([new Pt(a.x, a.y - line.width / 2), new Pt(b.x, b.y - line.width / 2), new Pt(b.x, b.y + line.width / 2), new Pt(a.x, a.y + line.width / 2)]);
+    return { a, b, marker: line.marker, inlay: intersectionFromTwoPaths(band, board!) };
+  })) : [];
+  return (g: any, ui: any): void => {
+    for (let { dot, marker, inlay } of dots) {
+      renderFilledPath(inlay, pal.ink(3), 1, 'nonzero')(g, ui);
+      if (halo?.marker === marker) renderPointHalo(dot, halo.color, dot.r + MARK_HALO_RADIUS)(g, ui);
+    }
+    for (let { a, b, marker, inlay } of lines) {
+      renderFilledPath(inlay, pal.ink(3), 1, 'nonzero')(g, ui);
+      if (halo?.marker === marker) renderSegmentHalo(a, b, halo.color)(g, ui);
+    }
+  };
+};
+
+function calcOffPlane(pt: Pt, root: Pt, normal: Vec2): number {
+  return dot(subVec(pt, root), normal);
+}
+
+// the text is centred, so each label moves out by half its own width to start past the string
+const renderScoopLabel = (at: Pt, normal: Vec2, up: Vec2, lift: number, stagger: number, text: string, color: string) => (g: any, ui: any): void => {
+  let raised = stepAlong(at, normal, lift + text.length * SCOOP_GUIDE_LABEL_SIZE * 0.28);
+  renderText(stepAlong(raised, up, stagger), text, color, SCOOP_GUIDE_LABEL_SIZE)(g, ui);
+};
+
+// the scoop at scale under the straight top string setup draws: the bass and treble edges, knots on
+// their deepest points and the depths written above. A hair at scale, but the true shape
+const renderScoopGuide = (p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+  let guide = calcScoopGuideGeometry(p, s, k);
+  if (!guide) return;
+  let ss = p.stringSetup!;
+  let normal = vecAtAngle(p.neck!.angle * TURN.degree);
+  let up = vecAtAngle(p.neck!.angle * TURN.degree + TURN.quarter);
+  renderPath(pathFromPolyline(guide.bass), pal.ink(0), STROKE_WEIGHT.guide)(g, ui);
+  renderPath(pathFromPolyline(guide.treble), pal.ink(0).faint(-3), STROKE_WEIGHT.guide)(g, ui);
+  let [deepestBass, onStraightedge] = guide.station;
+  renderGuideKnot(deepestBass, pal.ink(0))(g, ui);
+  renderGuideKnot(guide.deepestTreble, pal.ink(0).faint(-3))(g, ui);
+  // the labels sit clear of the string where it passes the station, staggered along the board,
+  // treble toward the nut and bass toward the end
+  let gap = SCOOP_GUIDE_LABEL_SIZE * 1.5;
+  let root = s.neck.root!;
+  let lift = gap;
+  if (s.nutTop && s.bridgeTop) {
+    let share = dist(s.nutTop, onStraightedge) / dist(s.nutTop, s.bridgeTop);
+    lift = Math.max(gap, calcOffPlane(s.nutTop, root, normal) + (calcOffPlane(s.bridgeTop, root, normal) - calcOffPlane(s.nutTop, root, normal)) * share - calcOffPlane(onStraightedge, root, normal) + gap);
+  }
+  renderScoopLabel(onStraightedge, normal, up, lift, -gap, `bass ${ss.scoopBass} mm`, pal.ink(0))(g, ui);
+  renderScoopLabel(onStraightedge, normal, up, lift, gap, `treble ${ss.scoopTreble} mm`, pal.ink(0).faint(-3))(g, ui);
+};
+
+// the deepest station across the board, in the front view or on the face
+const renderScoopStation = (p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, onFace: boolean, pal: PanelPalette) => (g: any, ui: any): void => {
+  if (!calcScoopGuideGeometry(p, s, k)) return;
+  let scoopAt = p.stringSetup!.scoopAt;
+  let inPlan = pointAtDistanceToward(s.neck.neckTop!, s.fingerboardEnd!, scoopAt).y;
+  let half = neckHalfWidthAt(p, s.neck, inPlan);
+  let y = onFace ? -scoopAt : inPlan;
+  renderDashedLine(new Pt(-half, y), new Pt(half, y), pal.ink(0), '2 3', STROKE_WEIGHT.guide, 0.5)(g, ui);
+};
+
+const renderScoopHighlight = (
+  p: ViolinFamilyParams, s: StringSetupSolve, k: ScoopSolve, key: Exclude<DevFingerboardHighlightKey, 'marks'>, color: string,
+) => (g: any, ui: any): void => {
+  let guide = calcScoopGuideGeometry(p, s, k);
+  if (!guide) return;
+  let run = key === 'scoopAt' ? guide.station : key === 'scoopBass' ? guide.bass : guide.treble;
+  for (let i = 1; i < run.length; i++) renderSegmentHalo(run[i - 1], run[i], color)(g, ui);
+};
+
+// fails a scoop that can't be planed into the board as it stands
+function needScoop(p: ViolinFamilyParams, s: StringSetupSolve): void {
+  let { scoopAt, scoopBass, scoopTreble, fingerboardLength } = p.stringSetup!;
+  if (!s.fingerboardEnd) throw new DraftError(drawFirst('Scoop', 'fingerboard'), 'stringSetup');
+  needFields('Scoop', 'stringSetup', { scoopAt, scoopBass, scoopTreble });
+  if (scoopBass < 0) throw new DraftError(needsZeroOrMore('Scoop', 'bass depth'), 'stringSetup.scoopBass');
+  if (scoopTreble < 0) throw new DraftError(needsZeroOrMore('Scoop', 'treble depth'), 'stringSetup.scoopTreble');
+  if (!(scoopAt > 0 && scoopAt < fingerboardLength)) throw new DraftError(outOfRange('Scoop', 'scoop at', 0, fingerboardLength, 'mm'), 'stringSetup.scoopAt');
 }

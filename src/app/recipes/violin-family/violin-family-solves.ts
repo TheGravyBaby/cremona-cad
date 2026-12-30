@@ -469,9 +469,6 @@ export interface BassBarSolve {
   failures: SolveFailure[];
 }
 
-export type FemKey = 'mesh' | 'bar' | 'post' | 'wood';
-export type FemFailure = SolveFailure<FemKey>;
-
 // the wood in each part as it is carved, mm³, read without a mesh; null for a part not drafted far
 // enough to say
 export interface WoodVolumes {
@@ -522,7 +519,7 @@ export interface FemSolve {
   barVolume: number;
   webVolume: number;
   minAngle: number;
-  failures: FemFailure[];
+  failures: SolveFailure[];
 }
 
 // the rib garland as elements, standing on the back's gluing plane with z up to the top's. `plan`
@@ -554,7 +551,7 @@ export interface GarlandFemSolve {
   ribVolume: number;
   liningVolume: number;
   blockVolume: number;
-  failures: FemFailure[];
+  failures: SolveFailure[];
 }
 
 // the elements whose grain runs within a few degrees of `angle`, in degrees off +x in plan
@@ -584,7 +581,7 @@ export interface NeckFemSolve {
   bricks: number[][];
   neckVolume: number;
   boardVolume: number;
-  failures: FemFailure[];
+  failures: SolveFailure[];
 }
 
 // the whole instrument as one mesh, in the garland's frame. The garland stands as it does alone,
@@ -617,5 +614,5 @@ export interface InstrumentFemSolve {
   button: number[];
   shares: { ribs: number; linings: number; blocks: number; bassBar: number; soundPost: number };
   volumes: { top: number; back: number; bassBar: number; ribs: number; linings: number; blocks: number; neck: number; fingerboard: number; soundPost: number };
-  failures: FemFailure[];
+  failures: SolveFailure[];
 }

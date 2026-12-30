@@ -149,11 +149,11 @@ describe('the plate as shell elements', () => {
   it('reports a plate with no readings, a cleared wood field and a mesh too fine', () => {
     const q = seeded();
     q.graduation!.back.points = [];
-    expect(solvedFem(q, { plate: 'back', step, bar: false })!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFem(q, { plate: 'back', step, bar: false })!.failures.map(f => f.field)).toEqual(['graduation.back']);
     const r = seeded();
     (ownWood(r, 'back') as any).density = null;
-    expect(solvedFem(r, { plate: 'back', step, bar: false })!.failures.map(f => f.unsolved)).toEqual([['wood']]);
-    expect(solvedFem(p, { plate: 'back', step: 0.1, bar: false })!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFem(r, { plate: 'back', step, bar: false })!.failures.map(f => f.field)).toEqual(['wood.back']);
+    expect(solvedFem(p, { plate: 'back', step: 0.1, bar: false })!.failures.map(f => f.field)).toEqual(['mesh.step']);
   });
 
   it('writes a deck whose elements name only nodes it holds', () => {
@@ -326,13 +326,13 @@ describe('the rib garland as elements', () => {
   it('reports linings with no height or too tall, a cleared wood field and a mesh too fine', () => {
     const q = seeded();
     (q.graduation as any).liningHeight = undefined;
-    expect(solvedFemGarland(q, step)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemGarland(q, step)!.failures.map(f => f.field)).toEqual(['graduation.liningHeight']);
     q.graduation!.liningHeight = q.arching!.ribHeightUpper;
-    expect(solvedFemGarland(q, step)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemGarland(q, step)!.failures.map(f => f.field)).toEqual(['graduation.liningHeight']);
     const r = seeded();
     ownWood(r, 'blocks').stiffness[0] = null;
-    expect(solvedFemGarland(r, step)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
-    expect(solvedFemGarland(p, 0.1)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemGarland(r, step)!.failures.map(f => f.field)).toEqual(['wood.blocks']);
+    expect(solvedFemGarland(p, 0.1)!.failures.map(f => f.field)).toEqual(['mesh.step']);
   });
 
   it('writes a deck with a section for every element set, the solids among them', () => {
@@ -497,11 +497,11 @@ describe('the neck, head and fingerboard as elements', () => {
   it('reports a neck with no scroll drafted, a cleared wood field and a mesh too fine', () => {
     const q = seeded();
     delete q.scroll;
-    expect(solvedFemNeck(q, step)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemNeck(q, step)!.failures.map(f => f.field)).toEqual(['neck']);
     const r = seeded();
     (ownWood(r, 'fingerboard') as any).density = null;
-    expect(solvedFemNeck(r, step)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
-    expect(solvedFemNeck(p, 0.1)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemNeck(r, step)!.failures.map(f => f.field)).toEqual(['wood.fingerboard']);
+    expect(solvedFemNeck(p, 0.1)!.failures.map(f => f.field)).toEqual(['mesh.step']);
   });
 
   it('writes a deck of solids alone, a section for each set', () => {
@@ -723,13 +723,13 @@ describe('the instrument glued up', () => {
   it('reports what a part would alone: a plate with no readings, a neck with no scroll, a cleared wood field', () => {
     const q = seeded();
     q.graduation!.back.points = [];
-    expect(solvedFemInstrument(q, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemInstrument(q, step, true, true)!.failures.map(f => f.field)).toEqual(['graduation.back']);
     const r = seeded();
     delete r.scroll;
-    expect(solvedFemInstrument(r, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['mesh']]);
+    expect(solvedFemInstrument(r, step, true, true)!.failures.map(f => f.field)).toEqual(['neck']);
     const was = p.wood!.neck;
     ownWood(p, 'neck').stiffness[0] = null;
-    expect(solvedFemInstrument(p, step, true, true)!.failures.map(f => f.unsolved)).toEqual([['wood']]);
+    expect(solvedFemInstrument(p, step, true, true)!.failures.map(f => f.field)).toEqual(['wood.neck']);
     p.wood!.neck = was;
   });
 

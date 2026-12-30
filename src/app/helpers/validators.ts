@@ -43,10 +43,9 @@ export function safeRun(fn: () => void): void {
     }
 }
 
-// a calc split into independent sections reports what it couldn't solve rather than throwing,
-// so the rest still draws. a section returns a failure for a case it can name, else null; a
-// throw becomes a generic one. `unsolved` is what the renderer must skip, `circles`/`segments`/
-// `points` the constraint the failed step was trying to meet, drawn so the gap is visible
+// a solver split into parts reports what it couldn't solve rather than throwing, so the rest still
+// draws. `unsolved` names the part left out, `circles`/`segments`/`points` the constraint the failed
+// step was trying to meet, drawn so the gap is visible
 export interface SolveFailure<K extends string = string> {
   message: string;
   unsolved: K[];
@@ -57,29 +56,8 @@ export interface SolveFailure<K extends string = string> {
   points?: Pt[];
 }
 
-export function solveSection<K extends string>(
-  failures: SolveFailure<K>[],
-  section: string,
-  unsolved: K[],
-  run: () => SolveFailure<K> | null,
-): void {
-  try {
-    let failure = run();
-    if (failure) failures.push(failure);
-  } catch (e) {
-    console.error(e);
-    failures.push({ message: cannotDraw(section), unsolved, circles: [], segments: [] });
-  }
-}
-
 export function buildMiss<K extends string>(message: string, unsolved: K[], points?: Pt[]): SolveFailure<K> {
   return { message, unsolved, circles: [], segments: [], points };
-}
-
-// a field cleared mid-edit fails its own section rather than drawing NaN
-export function buildBlankMiss<K extends string>(section: string, unsolved: K[], values: number[]): SolveFailure<K> | null {
-  if (values.every(Number.isFinite)) return null;
-  return buildMiss(fillEveryField(section), unsolved);
 }
 
 // thrown by a solver when a part can't be drawn. The circles, segments and points are what wouldn't meet
