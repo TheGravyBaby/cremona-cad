@@ -4,7 +4,7 @@ import { applyMatrix } from '../../../../helpers/math/pathMath';
 import { dot, subVec, TURN, vecAtAngle } from '../../../../helpers/math/simpleGeometry';
 import { Pt } from '../../../../models/types';
 import {
-  calcSoundPostAnchor, fingerboardCrownAt, calcFingerboardCrownLine, fingerboardRadiusAt, solveStringSetup,
+  calcSoundPostAnchor, fingerboardCrownAt, calcFingerboardCrownLine, fingerboardRadiusAt, isBoardCrowned, solveStringSetup,
   StringSetupPanel,
 } from './string-setup-panel';
 import { NeckPanel, neckHalfWidthAt, calcScrollOnNeck } from '../neck-panel/neck-panel';
@@ -15,7 +15,7 @@ import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
 import { CornersPanel } from '../corners-panel/corners-panel';
 import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
-import { StringSetupKey, StringSetupSolve } from '../../violin-family-solves';
+import { StringSetupSolve } from '../../violin-family-solves';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, familyStandards } from '../../violin-family-seed';
 
 // what a maker would check with a ruler on the set-up instrument: the bridge stands its height off
@@ -38,12 +38,13 @@ const seeded = (p = blank()): ViolinFamilyParams => {
 const solved = (p: ViolinFamilyParams): StringSetupSolve => {
   const s = solveStringSetup(p)!;
   expect(s.failures).toEqual([]);
+  expect(s.lowNut).toBeNull();
   return s;
 };
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const normalOf = (p: ViolinFamilyParams) => vecAtAngle(p.neck!.angle * TURN.degree);
-const unsolved = (s: StringSetupSolve, key: StringSetupKey) => s.failures.some(f => f.unsolved.includes(key));
+const blamed = (s: StringSetupSolve) => s.failures.map(f => f.field);
 // how far a point stands off the fingerboard plane, along its normal
 const off = (p: ViolinFamilyParams, s: StringSetupSolve, pt: Pt) => {
   const normal = normalOf(p);
@@ -160,11 +161,14 @@ describe('the string setup solve', () => {
   });
 
   it('reports a soundpost with no offset or no diameter, and leaves the rest standing', () => {
-    for (const edit of [(p: ViolinFamilyParams) => { p.stringSetup!.soundPostOffset.x = null as any; }, (p: ViolinFamilyParams) => { p.stringSetup!.soundPostDiameter = 0; }]) {
+    for (const [field, edit] of [
+      ['stringSetup.soundPostOffset.x', p => { p.stringSetup!.soundPostOffset.x = null as any; }],
+      ['stringSetup.soundPostDiameter', p => { p.stringSetup!.soundPostDiameter = 0; }],
+    ] as [string, (p: ViolinFamilyParams) => void][]) {
       const p = seeded();
       edit(p);
       const s = solveStringSetup(p)!;
-      expect(s.failures.every(f => f.unsolved.includes('soundPost'))).toBe(true);
+      expect(blamed(s)).toEqual([field]);
       expect(s.soundPost).toBeNull();
       expect(s.bridgeFoot).not.toBeNull();
     }
@@ -184,17 +188,19 @@ describe('the string setup solve', () => {
       const p = seeded();
       (p.stringSetup as any)[key] = null;
       const s = solveStringSetup(p)!;
-      expect(s.failures.length, key).toBeGreaterThan(0);
+      expect(blamed(s), key).toContain(`stringSetup.${key}`);
     }
   });
 
   it('reports a stop off the body and a flat bridge, and leaves the rest standing', () => {
-    for (const edit of [(p: ViolinFamilyParams) => { p.stringSetup!.bodyStop = p.body.height + 5; }, (p: ViolinFamilyParams) => { p.stringSetup!.bridgeHeight = 0; }]) {
+    for (const [field, edit] of [
+      ['stringSetup.bodyStop', p => { p.stringSetup!.bodyStop = p.body.height + 5; }],
+      ['stringSetup.bridgeHeight', p => { p.stringSetup!.bridgeHeight = 0; }],
+    ] as [string, (p: ViolinFamilyParams) => void][]) {
       const p = seeded();
       edit(p);
       const s = solveStringSetup(p)!;
-      expect(unsolved(s, 'bridge')).toBe(true);
-      expect(unsolved(s, 'soundPost')).toBe(true);
+      expect(blamed(s)).toContain(field);
       expect(s.bridgeFoot).toBeNull();
       expect(s.soundPost).toBeNull();
       expect(s.nutTop).not.toBeNull();
@@ -205,21 +211,23 @@ describe('the string setup solve', () => {
   it('reports a radius tighter than the board\'s half width at its own end, keeping the board but not its crown', () => {
     const nut = (p: ViolinFamilyParams) => { p.stringSetup!.fingerboardNutRadius = p.neck!.topWidth / 2; };
     const end = (p: ViolinFamilyParams) => { p.stringSetup!.fingerboardEndRadius = neckHalfWidthAt(p, solved(p).neck, solved(p).fingerboardEnd!.y); };
-    for (const edit of [nut, end]) {
+    for (const [field, edit] of [['stringSetup.fingerboardNutRadius', nut], ['stringSetup.fingerboardEndRadius', end]] as const) {
       const p = seeded();
       edit(p);
       const s = solveStringSetup(p)!;
-      expect(unsolved(s, 'fingerboard')).toBe(true);
+      expect(blamed(s)).toEqual([field]);
+      expect(isBoardCrowned(p, s)).toBe(false);
       expect(s.fingerboardEnd).not.toBeNull();
       expect(calcFingerboardCrownLine(p, s)).toBeNull();
     }
   });
 
-  it('reports a nut sunk below the crown, and still stands it', () => {
+  it('notes a nut sunk below the crown, and still stands it', () => {
     const p = seeded();
     p.stringSetup!.nutThickness = p.stringSetup!.fingerboardThickness;
     const s = solveStringSetup(p)!;
-    expect(s.failures.map(f => f.message.split(':')[0])).toEqual(['Nut']);
+    expect(s.failures).toEqual([]);
+    expect(off(p, s, s.lowNut!.crown)).toBeGreaterThan(p.stringSetup!.nutThickness);
     expect(s.nutTop).not.toBeNull();
   });
 
@@ -227,7 +235,7 @@ describe('the string setup solve', () => {
     const p = seeded();
     p.neck!.length = null as any;
     const s = solveStringSetup(p)!;
-    for (const key of ['bridge', 'nut', 'fingerboard'] as const) expect(unsolved(s, key), key).toBe(true);
+    expect(blamed(s)).toEqual(['neck']);
     expect([s.bridgeFoot, s.nutTop, s.fingerboardEnd]).toEqual([null, null, null]);
   });
 });

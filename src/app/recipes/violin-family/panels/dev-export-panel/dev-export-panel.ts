@@ -29,7 +29,7 @@ import { leftSide } from '../../violin-family-sides';
 import { defineFholePaths } from '../fhole-contours-panel/fhole-contours-panel';
 import { calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
-import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
+import { isBoardCrowned, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { buildFaceJobs, defaultPositionMarks, defineFingerboardFace, FaceJob, fingerboardSurfaceZAt, PositionMarkSolve, readFaceCuts, readMarkers, solvePositionMarks, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 
 // G-code for the maker's own machine, offered on localhost only: the files drive a CNC, and nobody
@@ -1231,7 +1231,7 @@ function boardToolpaths(p: ViolinFamilyParams, s: StringSetupSolve, g: Fingerboa
   ]);
   if (!(bit.diameter > 0)) fail(out, needsAboveZero('Bit', 'bit diameter'));
   let board = defineFingerboardFace(p, s);
-  if (!board || s.failures.some(f => f.unsolved.includes('fingerboard')) || solveScoop(p, s).failures.length) {
+  if (!board || !isBoardCrowned(p, s) || solveScoop(p, s).failures.length) {
     fail(out, drawFirst('Export', 'fingerboard and scoop'));
     return { out, board: null, area: null };
   }

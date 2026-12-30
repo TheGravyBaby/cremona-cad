@@ -24,7 +24,7 @@ import { familyStandards, FamilyStandards } from '../../violin-family-seed';
 import { calcSideViewOffsetX } from '../long-arching-panel/long-arching-panel';
 import { neckHalfWidthAt } from '../neck-panel/neck-panel';
 import {
-  calcAlongBoard, defineFingerboardInPlan, fingerboardRadiusAt, renderFretTicks, renderStringSetupViews, calcSemitoneStop, solveStringSetup,
+  calcAlongBoard, defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, renderFretTicks, renderStringSetupViews, calcSemitoneStop, solveStringSetup,
 } from '../string-setup-panel/string-setup-panel';
 import { drawFirst, fillEveryField, marksPastBoard, needsAboveZero, needsValue, needsWholeNumber, needsZeroOrMore, outOfRange, tooLarge } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
@@ -483,7 +483,7 @@ export function calcScoopGuideGeometry(p: ViolinFamilyParams, s: StringSetupSolv
   { bass: Pt[]; treble: Pt[]; station: [Pt, Pt]; deepestTreble: Pt } | null {
   let neckTop = s.neck.neckTop;
   let end = s.fingerboardEnd;
-  if (!neckTop || !end || k.failures.length || s.failures.some(f => f.unsolved.includes('fingerboard'))) return null;
+  if (!neckTop || !end || k.failures.length || !isBoardCrowned(p, s)) return null;
   let ss = p.stringSetup!;
   let normal = vecAtAngle(p.neck!.angle * TURN.degree);
   let deepestAt = pointAtDistanceToward(neckTop, end, ss.scoopAt);

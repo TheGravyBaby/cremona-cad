@@ -124,6 +124,14 @@ describe('the failures held between commands', () => {
     expect(own[0].unsolved).toEqual([]);
   });
 
+  it('report a nut below the board\'s crown, which still draws, as leaving nothing unsolved', () => {
+    const p = blank();
+    p.stringSetup!.nutThickness = p.stringSetup!.fingerboardThickness;
+    const own = inspectUnweighed(p).failures.filter(f => f.stage === 'stringSetup');
+    expect(own).toHaveLength(1);
+    expect(own[0].unsolved).toEqual([]);
+  });
+
   it('answer as a full solve does, through edits early and late, a break and its repair', () => {
     const held: HeldChecks = {};
     const p = blank();

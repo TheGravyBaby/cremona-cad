@@ -29,7 +29,7 @@ import { calcTopPlatePlacement, placeOnTopPlate, ribHeightAt, solveRibTaper } fr
 import { calcScrollOnNeck, neckHalfWidthAt, renderNeckViews, solveNeck } from '../neck-panel/neck-panel';
 import { defineSideScrollPath, solveScroll } from '../pegbox-panel/pegbox-panel';
 import { calcPegboxCavity, calcScrollPathWidths, calcScrollWidthStations, pegboxBackWidthAt, pegboxWidthAt, ScrollPathWidths, ScrollStation } from '../scroll-widths-panel/scroll-widths-panel';
-import { defineFingerboardInPlan, fingerboardRadiusAt, solveStringSetup } from '../string-setup-panel/string-setup-panel';
+import { defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { fingerboardSurfaceZAt, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { plateZAt } from '../export-panel/export-panel';
 import { blockOffRibs, drawFirst, elementFolded, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
@@ -415,7 +415,7 @@ export const renderFemInstrument = (s: InstrumentFemSolve, pal: PanelPalette) =>
 // the string setup with its board and scoop standing, or null
 function solvedFingerboard(p: ViolinFamilyParams): StringSetupSolve | null {
   let s = p.stringSetup && p.neck ? solveStringSetup(p) : null;
-  if (!s?.fingerboardEnd || s.failures.some(f => f.unsolved.includes('fingerboard')) || solveScoop(p, s).failures.length) return null;
+  if (!s || !isBoardCrowned(p, s) || solveScoop(p, s).failures.length) return null;
   return s;
 }
 
@@ -1216,7 +1216,7 @@ function solveFemNeck(p: ViolinFamilyParams, step: number): NeckFemSolve {
     let n = setup.neck;
     let scroll = solveScroll(p);
     let boardEnd = setup.fingerboardEnd;
-    if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.B0 || !scroll.B6 || !scroll.F3 || !boardEnd || setup.failures.some(f => f.unsolved.includes('fingerboard'))) {
+    if (!n.neckTop || !n.bottomFront || !n.heel || !n.tip || !scroll?.spiral || !scroll.B0 || !scroll.B6 || !scroll.F3 || !boardEnd || !isBoardCrowned(p, setup)) {
       return buildMiss(drawFirst('Mesh', 'neck, scroll and fingerboard'), ['mesh']);
     }
     let ss = p.stringSetup;

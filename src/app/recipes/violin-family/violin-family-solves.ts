@@ -350,13 +350,11 @@ export interface NeckSolve {
   failures: SolveFailure[];
 }
 
-export type StringSetupKey = 'bridge' | 'nut' | 'fingerboard' | 'soundPost';
-export type StringSetupFailure = SolveFailure<StringSetupKey>;
-
 // the string setup in the side elevation, over the neck it was solved on: the bridge's foot on the
 // arch, its blank (neck-side foot, tail-side foot, tail-side top, neck-side top) and the string's
 // point on its top, the string's point on the nut, and the board's end on the fingerboard plane.
-// The soundpost is in plan, as the front view draws it
+// The soundpost is in plan, as the front view draws it. `lowNut` is a nut that stands below the board's
+// crown, whose top there is `crown`: it draws, and the panel warns of it
 export interface StringSetupSolve {
   neck: NeckSolve;
   bridgeFoot: Pt | null;
@@ -365,7 +363,8 @@ export interface StringSetupSolve {
   nutTop: Pt | null;
   fingerboardEnd: Pt | null;
   soundPost: Circle | null;
-  failures: StringSetupFailure[];
+  lowNut: { message: string; crown: Pt } | null;
+  failures: SolveFailure[];
 }
 
 // the scroll's side profile, every arc placed, the spiral (V0 at the eye) held outermost first. The

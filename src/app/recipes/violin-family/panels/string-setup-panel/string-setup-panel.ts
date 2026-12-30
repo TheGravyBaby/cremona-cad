@@ -5,11 +5,12 @@ import { dist, perp, pointAtDistanceToward, stepAlong, subVec, TURN, unitVec, ve
 import { applyMatrix, pathFromPolygon, pathFromPolyline } from '../../../../helpers/math/pathMath';
 import { occludePath } from '../../../../helpers/math/pathVibes';
 import {
-  renderCircle, renderPath, renderPointHalo, renderPolygon, renderSegment, renderSegmentHalo, renderSolveFailures, renderStroke, renderTranslatedLayers,
+  renderCircle, renderCrosshair, renderPath, renderPointHalo, renderPolygon, renderSegment, renderSegmentHalo, renderSolveFailures, renderStroke, renderTranslatedLayers,
 } from '../../../../helpers/renderFuncs';
 import { isLocalHost } from '../../../../helpers/debugDump';
-import { buildMiss, reportFailures, solveSection } from '../../../../helpers/validators';
+import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
 import { Circle, Pt } from '../../../../models/types';
+import { warn } from '../../../../shared/message-emitter';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { PanelPalette, ThemeService } from '../../../../theme/theme.service';
@@ -33,10 +34,23 @@ import {
 } from '../long-arching-panel/long-arching-panel';
 import { neckHalfWidthAt, defineNeckInPlan, renderNeck, calcScrollOnNeck, solveNeck } from '../neck-panel/neck-panel';
 import { buildScrollFrontViewStrokes, solveScrollWidths } from '../scroll-widths-panel/scroll-widths-panel';
-import { drawFirst, fillEveryField, needsAboveZero, needsZeroOrMore, outOfRange, tooSmall } from '../../../../docs/messages';
+import { drawFirst, needsAboveZero, needsZeroOrMore, outOfRange, tooSmall } from '../../../../docs/messages';
+
+// The bridge, the soundpost, the fingerboard and the nut, stood on the neck and the arch: reference
+// geometry, which never shapes the neck. Panel and solve, then the readings off the board, and the renders.
 
 export type StringSetupHighlightKey =
   'length' | 'angle' | 'bodyStop' | 'bridgeHeight' | 'bridgeWidth' | 'nutThickness' | 'fbLength' | 'fbThickness' | 'fbNutRadius' | 'fbEndRadius' | 'soundPost' | 'soundPostDiameter';
+
+const FINGERBOARD_CROWN_SAMPLES = 24;
+const FINGERBOARD_CROWN_OPACITY = 0.45;
+// how many semitones up the string to tick, and how far each tick reaches either side of it. Plain
+// semitones stay small so they read as a scale beside the landmarks: the fourth, fifth and octave
+// here, the position marks in the dev fingerboard panel
+const FRET_MARK_SEMITONES = 12;
+const FRET_TICK_HALF_LENGTH = 1;
+const LANDMARK_TICK_HALF_LENGTH = 3;
+export const FRET_LANDMARKS = [5, 7, 12];
 
 @Component({
   selector: 'app-vf-string-setup-panel',
@@ -64,15 +78,169 @@ export class StringSetupPanel extends PanelComponentBase<StringSetupHighlightKey
 
   // the neck's length is edited here too, so its failures are this panel's to report
   reportSolveFailures(): void {
-    reportFailures([...this.s.neck.failures, ...this.s.failures], 'String Setup');
+    reportFailures(this.shownFailures, 'String Setup');
+    if (this.s.lowNut) warn(this.s.lowNut.message, 'Low nut');
   }
 
   protected buildCanvasLayers(): RenderLayer[] {
     let s = this.s = solveStringSetup(this.params)!;
+    this.shownFailures = [...s.neck.failures, ...s.failures];
     let side = this.flags.showFretMarks ? [renderFretTicks(s, FRET_LANDMARKS, this.pal)] : [];
     let pc = solvedPlateContour(this.params)!;
     return renderStringSetupViews(this.params, s, pc, this.pal, { fingerboard: this.flags.showFingerboard, highlighted: this.highlightedPart, side });
   }
+}
+
+// a later panel reads the string setup by calling this; it returns and never writes to the params
+export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null {
+  if (!p.stringSetup || !p.neck) return null;
+  let neck = solveNeck(p)!;
+  let s: StringSetupSolve = { neck, bridgeFoot: null, bridge: null, bridgeTop: null, nutTop: null, fingerboardEnd: null, soundPost: null, lowNut: null, failures: [] };
+  if (!neck.neckTop || !neck.root) {
+    s.failures.push(readFailure(new DraftError(drawFirst('String setup', 'neck'), 'neck'), 'String setup'));
+    return s;
+  }
+
+  try { solveBridge(p, s); } catch (e) { s.failures.push(readFailure(e, 'Bridge')); }
+  try { solveSoundPost(p, s); } catch (e) { s.failures.push(readFailure(e, 'Soundpost')); }
+  try { solveFingerboard(p, s); } catch (e) { s.failures.push(readFailure(e, 'Fingerboard')); }
+  try { solveNut(p, s); } catch (e) { s.failures.push(readFailure(e, 'Nut')); }
+  return s;
+}
+
+// the bridge's feet sit on the top's arch along the channel's centreline, centred the body stop down
+// from the neck end. It stands plumb over them, whatever the arch and the rib taper do under it, and
+// carries the string over the middle of its top
+function solveBridge(p: ViolinFamilyParams, s: StringSetupSolve): void {
+  let { bodyStop, bridgeHeight, bridgeWidth } = p.stringSetup!;
+  needFields('Bridge', 'stringSetup', { bodyStop, bridgeHeight, bridgeWidth });
+  if (!(bodyStop > 0 && bodyStop < p.body.height)) throw new DraftError(outOfRange('Bridge', 'stop', 0, p.body.height, 'mm'), 'stringSetup.bodyStop');
+  if (!(bridgeHeight > 0)) throw new DraftError(needsAboveZero('Bridge', 'height'), 'stringSetup.bridgeHeight');
+  if (!(bridgeWidth > 0)) throw new DraftError(needsAboveZero('Bridge', 'width'), 'stringSetup.bridgeWidth');
+
+  let a = solveLongArching(p)!;
+  let y = p.body.height - bodyStop;
+  let blank = familyStandards(p.body.height).bridge;
+  let neckFoot = calcPointOnArch(p, a, y + blank.footThickness / 2), tailFoot = calcPointOnArch(p, a, y - blank.footThickness / 2);
+  let foot = s.bridgeFoot = calcPointOnArch(p, a, y);
+  let top = s.bridgeTop = new Pt(foot.x + bridgeHeight, foot.y);
+  s.bridge = [neckFoot, tailFoot, new Pt(top.x, top.y - blank.topThickness / 2), new Pt(top.x, top.y + blank.topThickness / 2)];
+}
+
+function solveSoundPost(p: ViolinFamilyParams, s: StringSetupSolve): void {
+  let { soundPostOffset: offset, soundPostDiameter } = p.stringSetup!;
+  let anchor = calcSoundPostAnchor(p, s);
+  if (!anchor) throw new DraftError(drawFirst('Soundpost', 'bridge'), 'stringSetup');
+  needFields('Soundpost', 'stringSetup.soundPostOffset', { x: offset?.x, y: offset?.y });
+  needFields('Soundpost', 'stringSetup', { soundPostDiameter });
+  if (!(soundPostDiameter > 0)) throw new DraftError(needsAboveZero('Soundpost', 'post diameter'), 'stringSetup.soundPostDiameter');
+  s.soundPost = new Circle(anchor.x + offset.x, anchor.y + offset.y, soundPostDiameter / 2);
+}
+
+// the board runs its length down the fingerboard plane. A radius that can't span it leaves the board
+// standing without its crown
+function solveFingerboard(p: ViolinFamilyParams, s: StringSetupSolve): void {
+  let { fingerboardLength, fingerboardThickness, fingerboardNutRadius, fingerboardEndRadius } = p.stringSetup!;
+  let neckTop = s.neck.neckTop!, root = s.neck.root!;
+  let normal = vecAtAngle(p.neck!.angle * TURN.degree);
+  needFields('Fingerboard', 'stringSetup', { fingerboardLength, fingerboardThickness, fingerboardNutRadius, fingerboardEndRadius });
+  if (!(fingerboardLength > 0)) throw new DraftError(needsAboveZero('Fingerboard', 'length'), 'stringSetup.fingerboardLength');
+  if (fingerboardThickness < 0) throw new DraftError(needsZeroOrMore('Fingerboard', 'thickness'), 'stringSetup.fingerboardThickness');
+
+  let end = s.fingerboardEnd = pointAtDistanceToward(neckTop, root, fingerboardLength);
+  let halfAtNut = neckHalfWidthAt(p, s.neck, neckTop.y);
+  let halfAtEnd = neckHalfWidthAt(p, s.neck, end.y);
+  if (fingerboardNutRadius <= halfAtNut)
+    throw new DraftError(tooSmall('Fingerboard', 'nut radius', halfAtNut), 'stringSetup.fingerboardNutRadius', [], [], [stepAlong(neckTop, normal, fingerboardThickness)]);
+  if (fingerboardEndRadius <= halfAtEnd)
+    throw new DraftError(tooSmall('Fingerboard', 'end radius', halfAtEnd), 'stringSetup.fingerboardEndRadius', [], [], [stepAlong(end, normal, fingerboardThickness)]);
+}
+
+// a nut below the crown still draws, since that's where the strings would lie on the board. The
+// crown at the nut stands whenever the radius spans the board's half width there, a board too
+// round to pass as one or not
+function solveNut(p: ViolinFamilyParams, s: StringSetupSolve): void {
+  let { nutThickness, fingerboardThickness, fingerboardNutRadius } = p.stringSetup!;
+  let neckTop = s.neck.neckTop!;
+  let normal = vecAtAngle(p.neck!.angle * TURN.degree);
+  if (!(nutThickness > 0)) throw new DraftError(needsAboveZero('Nut', 'nut thickness'), 'stringSetup.nutThickness');
+  s.nutTop = stepAlong(neckTop, normal, nutThickness);
+
+  if (!s.fingerboardEnd || !(fingerboardNutRadius > neckHalfWidthAt(p, s.neck, neckTop.y))) return;
+  let crownAtNut = fingerboardThickness + fingerboardCrownAt(p, s, neckTop.y);
+  if (nutThickness < crownAtNut) s.lowNut = { message: tooSmall('Nut', 'nut thickness', crownAtNut), crown: stepAlong(neckTop, normal, crownAtNut) };
+}
+
+function calcPointOnArch(p: ViolinFamilyParams, a: LongArchingSolve, at: number): Pt {
+  let outerZ = a.ribs!.zLower + p.arching!.top.thickness;
+  return placeOnTopPlate(calcTopPlatePlacement(p, a.ribs!), new Pt(outerZ + channelCenterlineZAt(p, p.fluting!.top, a.top, at), at));
+}
+
+// what the soundpost's offset is measured from: the bridge's treble edge, across the middle of its
+// feet, in plan. Null while the bridge doesn't solve
+export function calcSoundPostAnchor(p: ViolinFamilyParams, s: StringSetupSolve): Pt | null {
+  return s.bridgeFoot ? new Pt(p.stringSetup!.bridgeWidth / 2, s.bridgeFoot.y) : null;
+}
+
+// where y stands along the board: 0 at the nut, 1 at the end, held past either
+export function calcAlongBoard(s: StringSetupSolve, y: number): number {
+  let topY = s.neck.neckTop!.y, endY = s.fingerboardEnd!.y;
+  return Math.min(1, Math.max(0, (topY - y) / (topY - endY)));
+}
+
+// the crown's radius at y: the nut's at the nut, the end's at the board's end, linear between
+export function fingerboardRadiusAt(p: ViolinFamilyParams, s: StringSetupSolve, y: number): number {
+  let { fingerboardNutRadius: nut, fingerboardEndRadius: end } = p.stringSetup!;
+  return nut + (end - nut) * calcAlongBoard(s, y);
+}
+
+// how far the board's conical crown stands above its edges, over its width and radius at y
+export function fingerboardCrownAt(p: ViolinFamilyParams, s: StringSetupSolve, y: number): number {
+  let r = fingerboardRadiusAt(p, s, y);
+  let half = neckHalfWidthAt(p, s.neck, y);
+  return r - Math.sqrt(r * r - half * half);
+}
+
+// whether the crown stands: its radius spans the board's half width at both ends, and so everywhere
+// between, both running linearly down the board
+export function isBoardCrowned(p: ViolinFamilyParams, s: StringSetupSolve): boolean {
+  let neckTop = s.neck.neckTop, end = s.fingerboardEnd;
+  if (!neckTop || !end) return false;
+  let { fingerboardNutRadius, fingerboardEndRadius } = p.stringSetup!;
+  return fingerboardNutRadius > neckHalfWidthAt(p, s.neck, neckTop.y) && fingerboardEndRadius > neckHalfWidthAt(p, s.neck, end.y);
+}
+
+// the board's top along the centre, from its edge at the nut over the crown to its edge at the end.
+// The crown's rise follows the board's width and radius, both growing linearly. Null while a radius
+// can't span the board
+export function calcFingerboardCrownLine(p: ViolinFamilyParams, s: StringSetupSolve): Pt[] | null {
+  let neckTop = s.neck.neckTop;
+  let end = s.fingerboardEnd;
+  if (!neckTop || !end || !isBoardCrowned(p, s)) return null;
+  let thickness = p.stringSetup!.fingerboardThickness;
+  let normal = vecAtAngle(p.neck!.angle * TURN.degree);
+  let line = [stepAlong(neckTop, normal, thickness)];
+  for (let i = 0; i <= FINGERBOARD_CROWN_SAMPLES; i++) {
+    let at = pointAtDistanceToward(neckTop, end, i * dist(neckTop, end) / FINGERBOARD_CROWN_SAMPLES);
+    line.push(stepAlong(at, normal, thickness + fingerboardCrownAt(p, s, at.y)));
+  }
+  line.push(stepAlong(end, normal, thickness));
+  return line;
+}
+
+// equal temperament: each semitone shortens the sounding length by the twelfth root of 2, so
+// semitone n stops the string `length * (1 - 2^(-n/12))` from the nut
+export function calcSemitoneStop(semitone: number, stringLength: number): number {
+  return stringLength * (1 - 2 ** (-semitone / 12));
+}
+
+// the board in plan, nut to end, over the neck it covers. Null while the board doesn't solve
+export function defineFingerboardInPlan(p: ViolinFamilyParams, s: StringSetupSolve): string | null {
+  let n = s.neck;
+  if (!n.neckTop || !s.fingerboardEnd) return null;
+  let topY = n.neckTop.y, endY = s.fingerboardEnd.y;
+  let topHalf = p.neck!.topWidth / 2, endHalf = neckHalfWidthAt(p, n, endY);
+  return pathFromPolygon([new Pt(-endHalf, endY), new Pt(endHalf, endY), new Pt(topHalf, topY), new Pt(-topHalf, topY)]);
 }
 
 // the front view and the side elevation, the body under the neck in both. `front` and `side` are
@@ -96,6 +264,7 @@ export function renderStringSetupViews(
     ...(opts.side ?? []),
     renderStringSetupHighlight(p, s, opts.highlighted ?? null),
     renderSolveFailures([...s.neck.failures, ...s.failures], pal.alert),
+    ...(s.lowNut ? [renderCrosshair(s.lowNut.crown, pal.alert, 4)] : []),
   ];
   return [
     renderStringSetupFrontView(p, s, pc, scrollInPlan, pal, {
@@ -105,22 +274,6 @@ export function renderStringSetupViews(
     ...(opts.front ?? []),
     renderTranslatedLayers(side, sideX),
   ];
-}
-
-const FINGERBOARD_CROWN_SAMPLES = 24;
-const FINGERBOARD_CROWN_OPACITY = 0.45;
-// how many semitones up the string to tick, and how far each tick reaches either side of it. Plain
-// semitones stay small so they read as a scale beside the landmarks: the fourth, fifth and octave
-// here, the position marks in the dev fingerboard panel
-const FRET_MARK_SEMITONES = 12;
-const FRET_TICK_HALF_LENGTH = 1;
-const LANDMARK_TICK_HALF_LENGTH = 3;
-export const FRET_LANDMARKS = [5, 7, 12];
-
-// equal temperament: each semitone shortens the sounding length by the twelfth root of 2, so
-// semitone n stops the string `length * (1 - 2^(-n/12))` from the nut
-export function calcSemitoneStop(semitone: number, stringLength: number): number {
-  return stringLength * (1 - 2 ** (-semitone / 12));
 }
 
 // ticks stop at the board's end
@@ -222,15 +375,6 @@ const renderStringSetupHighlight = (
   }
 };
 
-// the board in plan, nut to end, over the neck it covers. Null while the board doesn't solve
-export function defineFingerboardInPlan(p: ViolinFamilyParams, s: StringSetupSolve): string | null {
-  let n = s.neck;
-  if (!n.neckTop || !s.fingerboardEnd) return null;
-  let topY = n.neckTop.y, endY = s.fingerboardEnd.y;
-  let topHalf = p.neck!.topWidth / 2, endHalf = neckHalfWidthAt(p, n, endY);
-  return pathFromPolygon([new Pt(-endHalf, endY), new Pt(endHalf, endY), new Pt(topHalf, topY), new Pt(-topHalf, topY)]);
-}
-
 // the instrument from the front: the top plate with whatever the neck and board cover cut away, the
 // bridge across the upper eyes' inner edges, the board (or the bare neck with the board off), the nut
 // past its end and the scroll's front on up from it. Worked out here, once a draw; the canvas replays
@@ -293,132 +437,3 @@ const renderStringSetupFrontView = (
     }
   };
 };
-
-// what the soundpost's offset is measured from: the bridge's treble edge, across the middle of its
-// feet, in plan. Null while the bridge doesn't solve
-export function calcSoundPostAnchor(p: ViolinFamilyParams, s: StringSetupSolve): Pt | null {
-  return s.bridgeFoot ? new Pt(p.stringSetup!.bridgeWidth / 2, s.bridgeFoot.y) : null;
-}
-
-// where y stands along the board: 0 at the nut, 1 at the end, held past either
-export function calcAlongBoard(s: StringSetupSolve, y: number): number {
-  let topY = s.neck.neckTop!.y, endY = s.fingerboardEnd!.y;
-  return Math.min(1, Math.max(0, (topY - y) / (topY - endY)));
-}
-
-// the crown's radius at y: the nut's at the nut, the end's at the board's end, linear between
-export function fingerboardRadiusAt(p: ViolinFamilyParams, s: StringSetupSolve, y: number): number {
-  let { fingerboardNutRadius: nut, fingerboardEndRadius: end } = p.stringSetup!;
-  return nut + (end - nut) * calcAlongBoard(s, y);
-}
-
-// how far the board's conical crown stands above its edges, over its width and radius at y
-export function fingerboardCrownAt(p: ViolinFamilyParams, s: StringSetupSolve, y: number): number {
-  let r = fingerboardRadiusAt(p, s, y);
-  let half = neckHalfWidthAt(p, s.neck, y);
-  return r - Math.sqrt(r * r - half * half);
-}
-
-// the board's top along the centre, from its edge at the nut over the crown to its edge at the end.
-// The crown's rise follows the board's width and radius, both growing linearly. Null while a radius
-// can't span the board
-export function calcFingerboardCrownLine(p: ViolinFamilyParams, s: StringSetupSolve): Pt[] | null {
-  let neckTop = s.neck.neckTop;
-  let end = s.fingerboardEnd;
-  if (!neckTop || !end || s.failures.some(f => f.unsolved.includes('fingerboard'))) return null;
-  let thickness = p.stringSetup!.fingerboardThickness;
-  let normal = vecAtAngle(p.neck!.angle * TURN.degree);
-  let line = [stepAlong(neckTop, normal, thickness)];
-  for (let i = 0; i <= FINGERBOARD_CROWN_SAMPLES; i++) {
-    let at = pointAtDistanceToward(neckTop, end, i * dist(neckTop, end) / FINGERBOARD_CROWN_SAMPLES);
-    line.push(stepAlong(at, normal, thickness + fingerboardCrownAt(p, s, at.y)));
-  }
-  line.push(stepAlong(end, normal, thickness));
-  return line;
-}
-
-function calcPointOnArch(p: ViolinFamilyParams, a: LongArchingSolve, at: number): Pt {
-  let outerZ = a.ribs!.zLower + p.arching!.top.thickness;
-  return placeOnTopPlate(calcTopPlatePlacement(p, a.ribs!), new Pt(outerZ + channelCenterlineZAt(p, p.fluting!.top, a.top, at), at));
-}
-
-// a later panel reads the string setup by calling this; it returns and never writes to the params.
-// The bridge's feet sit on the top's arch along the channel's centreline, centred the body stop down
-// from the neck end. It stands plumb over them, whatever the arch and the rib taper do under it, and
-// carries the string over the middle of its top. The nut and the board square to the fingerboard plane
-export function solveStringSetup(p: ViolinFamilyParams): StringSetupSolve | null {
-  if (!p.stringSetup || !p.neck) return null;
-  let ss = p.stringSetup;
-  let neck = solveNeck(p)!;
-  let s: StringSetupSolve = { neck, bridgeFoot: null, bridge: null, bridgeTop: null, nutTop: null, fingerboardEnd: null, soundPost: null, failures: [] };
-  let { neckTop, root } = neck;
-  if (!neckTop || !root) {
-    s.failures.push(buildMiss(drawFirst('String setup', 'neck'), ['bridge', 'nut', 'fingerboard', 'soundPost']));
-    return s;
-  }
-  let normal = vecAtAngle(p.neck.angle * TURN.degree);
-
-  solveSection(s.failures, 'Bridge', ['bridge'], () => {
-    if (![ss.bodyStop, ss.bridgeHeight, ss.bridgeWidth].every(Number.isFinite)) return buildMiss(fillEveryField('Bridge'), ['bridge']);
-    if (!(ss.bodyStop > 0 && ss.bodyStop < p.body.height)) return buildMiss(outOfRange('Bridge', 'stop', 0, p.body.height, 'mm'), ['bridge']);
-    if (!(ss.bridgeHeight > 0)) return buildMiss(needsAboveZero('Bridge', 'height'), ['bridge']);
-    if (!(ss.bridgeWidth > 0)) return buildMiss(needsAboveZero('Bridge', 'width'), ['bridge']);
-    let a = solveLongArching(p)!;
-    let y = p.body.height - ss.bodyStop;
-    let blank = familyStandards(p.body.height).bridge;
-    let neckFoot = calcPointOnArch(p, a, y + blank.footThickness / 2), tailFoot = calcPointOnArch(p, a, y - blank.footThickness / 2);
-    let foot = s.bridgeFoot = calcPointOnArch(p, a, y);
-    let top = s.bridgeTop = new Pt(foot.x + ss.bridgeHeight, foot.y);
-    s.bridge = [neckFoot, tailFoot, new Pt(top.x, top.y - blank.topThickness / 2), new Pt(top.x, top.y + blank.topThickness / 2)];
-    return null;
-  });
-
-  solveSection(s.failures, 'Soundpost', ['soundPost'], () => {
-    let anchor = calcSoundPostAnchor(p, s);
-    if (!anchor) return buildMiss(drawFirst('Soundpost', 'bridge'), ['soundPost']);
-    let offset = ss.soundPostOffset;
-    if (![offset?.x, offset?.y, ss.soundPostDiameter].every(Number.isFinite)) return buildMiss(fillEveryField('Soundpost'), ['soundPost']);
-    if (!(ss.soundPostDiameter > 0)) return buildMiss(needsAboveZero('Soundpost', 'post diameter'), ['soundPost']);
-    s.soundPost = new Circle(anchor.x + offset.x, anchor.y + offset.y, ss.soundPostDiameter / 2);
-    return null;
-  });
-
-  // the board's width and the crown's radius both run linearly down the board, so a radius that
-  // spans the half width at both ends spans it everywhere between
-  solveSection(s.failures, 'Fingerboard', ['fingerboard'], () => {
-    let typed = [ss.fingerboardLength, ss.fingerboardThickness, ss.fingerboardNutRadius, ss.fingerboardEndRadius];
-    if (!typed.every(Number.isFinite)) return buildMiss(fillEveryField('Fingerboard'), ['fingerboard']);
-    if (!(ss.fingerboardLength > 0)) return buildMiss(needsAboveZero('Fingerboard', 'length'), ['fingerboard']);
-    if (ss.fingerboardThickness < 0) return buildMiss(needsZeroOrMore('Fingerboard', 'thickness'), ['fingerboard']);
-    let end = s.fingerboardEnd = pointAtDistanceToward(neckTop, root, ss.fingerboardLength);
-    let ends: [string, number, Pt][] = [
-      ['nut', ss.fingerboardNutRadius, neckTop],
-      ['end', ss.fingerboardEndRadius, end],
-    ];
-    for (let [name, r, at] of ends) {
-      let half = neckHalfWidthAt(p, neck, at.y);
-      if (r <= half) {
-        return buildMiss(tooSmall('Fingerboard', `${name} radius`, half), ['fingerboard'],
-          [stepAlong(at, normal, ss.fingerboardThickness)]);
-      }
-    }
-    return null;
-  });
-
-  // a nut below the crown still draws, since that's where the strings would lie on the board. The
-  // crown at the nut stands whenever the radius spans the board's half width there, a board too
-  // round to pass as one or not
-  solveSection(s.failures, 'Nut', ['nut'], () => {
-    if (!Number.isFinite(ss.nutThickness) || !(ss.nutThickness > 0)) return buildMiss(needsAboveZero('Nut', 'nut thickness'), ['nut']);
-    s.nutTop = stepAlong(neckTop, normal, ss.nutThickness);
-    if (!s.fingerboardEnd || !(ss.fingerboardNutRadius > neckHalfWidthAt(p, neck, neckTop.y))) return null;
-    let crownAtNut = ss.fingerboardThickness + fingerboardCrownAt(p, s, neckTop.y);
-    if (ss.nutThickness < crownAtNut) {
-      return buildMiss(tooSmall('Nut', 'nut thickness', crownAtNut), [],
-        [stepAlong(neckTop, normal, crownAtNut)]);
-    }
-    return null;
-  });
-
-  return s;
-}

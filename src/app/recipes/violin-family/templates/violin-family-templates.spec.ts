@@ -69,6 +69,7 @@ describe('CORPUS_TEMPLATES', () => {
         solve ? solve.failures.map(f => `${t.key} ${name}: ${f.message}`) : [`${t.key} ${name}: no solve`]);
       expect(failed).toEqual([]);
       if (p.arching) expect([...long!.kinks, ...cross!.kinks], t.key).toEqual([]);
+      if (p.stringSetup) expect(solveStringSetup(p)!.lowNut, t.key).toBeNull();
     }
     // cross arching every template takes a few seconds; the default 5 s flakes under a full run
   }, 20000);
