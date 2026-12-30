@@ -2,13 +2,13 @@ import { Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Pt, Rectangle } from '../../../../models/types';
 import { renderRect, renderSolveFailures } from '../../../../helpers/renderFuncs';
-import { buildMiss, reportFailures } from '../../../../helpers/validators';
+import { DraftError, readFailure, reportFailures, SolveFailure } from '../../../../helpers/validators';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { STROKE_WEIGHT } from '../../../../theme/palettes';
 import { ThemeService } from '../../../../theme/theme.service';
 import { RenderLayer, ViolinFamilyParams, ViolinFamilyRecipe, ViolinFamilyToggleKey } from '../../violin-family-types';
 import { PanelComponentBase } from '../panel-component-base';
-import { BodyFailure, BodyKey, BodySolve } from '../../violin-family-solves';
+import { BodySolve } from '../../violin-family-solves';
 import { ViolinFamilyRatios } from '../../violin-family-seed';
 import { renderMainBouts, solveMainBouts } from '../main-bouts-panel/main-bouts-panel';
 import { renderCorners, solveCorners } from '../corners-panel/corners-panel';
@@ -44,6 +44,7 @@ export class BaseMeasurementsPanel extends PanelComponentBase<never, ViolinFamil
   protected buildCanvasLayers(): RenderLayer[] {
     let p = this.params;
     this.body = solveBody(p);
+    this.shownFailures = this.body.failures;
     this.ratios = calcBodyRatios(p);
     let m = solveMainBouts(p);
     let c = solveCorners(p);
@@ -78,11 +79,11 @@ export class BaseMeasurementsPanel extends PanelComponentBase<never, ViolinFamil
 // keeps what was typed
 export function solveBody(p: ViolinFamilyParams): BodySolve {
   let b = p.body;
-  let failures: BodyFailure[] = [];
-  pushMeasurementMiss(failures, 'height', 'height', b.height, 10, 3000);
-  pushMeasurementMiss(failures, 'width', 'width', b.width, 10, 3000);
-  pushMeasurementMiss(failures, 'rib', 'rib thickness', b.rib, 0.1, 5);
-  pushMeasurementMiss(failures, 'overhang', 'overhang', b.overhang, 1, 10);
+  let failures: SolveFailure[] = [];
+  try { needMeasurement('height', 'body.height', b.height, 10, 3000); } catch (e) { failures.push(readFailure(e, 'Height')); }
+  try { needMeasurement('width', 'body.width', b.width, 10, 3000); } catch (e) { failures.push(readFailure(e, 'Width')); }
+  try { needMeasurement('rib thickness', 'body.rib', b.rib, 0.1, 5); } catch (e) { failures.push(readFailure(e, 'Rib thickness')); }
+  try { needMeasurement('overhang', 'body.overhang', b.overhang, 1, 10); } catch (e) { failures.push(readFailure(e, 'Overhang')); }
 
   let inset = b.overhang + b.rib;
   if (failures.length) return { inset, outer: null, ribBox: null, failures };
@@ -93,15 +94,12 @@ export function solveBody(p: ViolinFamilyParams): BodySolve {
   return { inset, outer, ribBox, failures };
 }
 
-function pushMeasurementMiss(failures: BodyFailure[], key: BodyKey, label: string, value: number, min: number, max: number): void {
-  let message =
-    !Number.isFinite(value) ? needsValue('Body', label) :
-    value < min ? tooSmall('Body', label, min) :
-    value > max ? tooLarge('Body', label, max) :
-    null;
-  if (message) failures.push(buildMiss(message, [key]));
-}
-
 export function calcBodyRatios(p: ViolinFamilyParams): Partial<ViolinFamilyRatios> {
   return { HtoW: p.body.height / p.body.width };
+}
+
+function needMeasurement(label: string, field: string, value: number, min: number, max: number): void {
+  if (!Number.isFinite(value)) throw new DraftError(needsValue('Body', label), field);
+  if (value < min) throw new DraftError(tooSmall('Body', label, min), field);
+  if (value > max) throw new DraftError(tooLarge('Body', label, max), field);
 }

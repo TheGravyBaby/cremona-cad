@@ -335,13 +335,16 @@ describe('the takeoffs', () => {
   });
 
   it('run off their runs, or so far into a corner that the gouge can\'t follow, fail rather than drawing', () => {
-    const takeoffs = [{ lowerBout: 1e4 }, { lowerCBout: 1e3, upperCBout: 1e3 }, { lowerBout: -1e4 }, { upperCBout: -100 }, { upperBout: -16, lowerBout: -20 }];
-    for (const takeoff of takeoffs) {
+    const takeoffs = [
+      [{ lowerBout: 1e4 }, 'lowerBout'], [{ lowerCBout: 1e3, upperCBout: 1e3 }, 'upperCBout'], [{ lowerBout: -1e4 }, 'lowerBout'],
+      [{ upperCBout: -100 }, 'upperCBout'], [{ upperBout: -16, lowerBout: -20 }, 'lowerBout'],
+    ] as const;
+    for (const [takeoff, blamed] of takeoffs) {
       const p = seeded();
       Object.assign(p.fluting!.takeoff, takeoff);
       const s = solveFluting(p)!;
       expect(s.top).toBeNull();
-      expect(s.failures.length).toBeGreaterThan(0);
+      expect(new Set(s.failures.map(f => f.field))).toEqual(new Set([`fluting.takeoff.${blamed}`]));
     }
   });
 });
@@ -392,7 +395,7 @@ describe('what cannot be cut', () => {
     const p = seeded();
     p.fluting!.top.depth = p.fluting!.top.width;
     const s = solveFluting(p)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['top']]);
+    expect(s.failures.map(f => f.field)).toEqual(['fluting.top.depth']);
     expect(s.failures[0].message).toBe(tooLarge('Top plate', 'channel depth', p.fluting!.top.width / 2));
     expect(s.top).toBeNull();
     expect(s.back).not.toBeNull();
@@ -401,7 +404,7 @@ describe('what cannot be cut', () => {
   it('fails the plate whose C bout channel no gouge cuts this deep, until it is widened', () => {
     const p = seeded();
     p.fluting!.back.cBoutWidth = p.fluting!.back.depth;
-    expect(solveFluting(p)!.failures.map(f => f.unsolved)).toEqual([['back']]);
+    expect(solveFluting(p)!.failures.map(f => f.field)).toEqual(['fluting.back.cBoutWidth']);
     p.fluting!.back.cBoutWidth = p.fluting!.back.width;
     expect(solveFluting(p)!.failures).toEqual([]);
   });
@@ -410,16 +413,16 @@ describe('what cannot be cut', () => {
     const p = seeded();
     (p.fluting!.top as any).width = null;
     let s = solveFluting(p)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['top']]);
+    expect(s.failures.map(f => f.field)).toEqual(['fluting.top.width']);
     expect(s.back).not.toBeNull();
 
     const q = seeded();
     (q.fluting as any).flutingEdge = null;
     s = solveFluting(q)!;
-    expect(s.failures.map(f => f.unsolved)).toEqual([['top', 'back']]);
+    expect(s.failures.map(f => f.field)).toEqual(['fluting.flutingEdge']);
     expect(s.flutingEdge).toBeNull();
     q.fluting!.flutingEdge = -1;
-    expect(solveFluting(q)!.failures.map(f => f.unsolved)).toEqual([['top', 'back']]);
+    expect(solveFluting(q)!.failures.map(f => f.field)).toEqual(['fluting.flutingEdge']);
   });
 
   it('fails everything, once, while the plate edge has not solved', () => {

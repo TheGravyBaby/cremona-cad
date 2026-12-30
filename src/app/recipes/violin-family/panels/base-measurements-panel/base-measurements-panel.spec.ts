@@ -29,7 +29,7 @@ describe('the body', () => {
     const p = blank();
     p.body.overhang = 0.5;
     const body = solveBody(p);
-    expect(body.failures.map(f => f.unsolved)).toEqual([['overhang']]);
+    expect(body.failures.map(f => f.field)).toEqual(['body.overhang']);
     expect(body.failures[0].message).toBe(tooSmall('Body', 'overhang', 1));
     expect(body.outer).toBeNull();
     expect(p.body.overhang).toBe(0.5);

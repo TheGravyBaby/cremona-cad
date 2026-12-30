@@ -30,12 +30,14 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Height</span>
-            <input class="basic-input" type="number" step="1" min="1" [(ngModel)]="params.body.height" (input)="recordEditAndRedraw()" />
+            <input class="basic-input" type="number" step="1" min="1" [(ngModel)]="params.body.height" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('body.height')" />
         </label>
         <span class="field-separator" aria-hidden="true"></span>
         <label class="field-cell">
             <span class="field-title">Width</span>
-            <input class="basic-input" type="number" step="1" min="1" [(ngModel)]="params.body.width" (input)="recordEditAndRedraw()" />
+            <input class="basic-input" type="number" step="1" min="1" [(ngModel)]="params.body.width" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('body.width')" />
         </label>
         <span class="field-separator" aria-hidden="true"></span>
         <label class="field-cell">
@@ -49,12 +51,14 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Overhang</span>
-            <input class="basic-input" type="number" step="1" min="0" [(ngModel)]="params.body.overhang" (input)="recordEditAndRedraw()" />
+            <input class="basic-input" type="number" step="1" min="0" [(ngModel)]="params.body.overhang" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('body.overhang')" />
         </label>
         <span class="field-separator" aria-hidden="true"></span>
         <label class="field-cell">
             <span class="field-title">Ribs</span>
-            <input class="basic-input" type="number" step="1" min="0" [(ngModel)]="params.body.rib" (input)="recordEditAndRedraw()" />
+            <input class="basic-input" type="number" step="1" min="0" [(ngModel)]="params.body.rib" (input)="recordEditAndRedraw()"
+                [attr.aria-invalid]="isFailed('body.rib')" />
         </label>
         <span class="field-separator" aria-hidden="true"></span>
         <label class="field-cell">

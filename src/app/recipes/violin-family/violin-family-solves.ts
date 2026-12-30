@@ -66,15 +66,12 @@ export interface ViolinFamilySolved {
   woodVolumes: { solve: WoodVolumes | undefined; children: (keyof ViolinFamilySolved)[]; lastParams: string };
 }
 
-export type BodyKey = 'height' | 'width' | 'overhang' | 'rib';
-export type BodyFailure = SolveFailure<BodyKey>;
-
 // the boxes are null while a measurement is missing or out of range
 export interface BodySolve {
   inset: number;
   outer: Rectangle | null;
   ribBox: Rectangle | null;
-  failures: BodyFailure[];
+  failures: SolveFailure[];
 }
 
 
@@ -148,9 +145,6 @@ export interface PlateContourSolve {
   failures: SolveFailure[];
 }
 
-export type FlutingKey = 'top' | 'back';
-export type FlutingFailure = SolveFailure<FlutingKey>;
-
 // one plate's channel as three closed loops: its outer edge on the fluting edge, its centreline,
 // and its inner edge, each half the channel's width further in, with the inner edge's offset from
 // the plate edge read off for the arching, and the sweep of the gouge that cuts each width. The
@@ -171,7 +165,7 @@ export interface FlutingSolve {
   flutingEdgePieces: OutlinePieces | null;
   top: ChannelSolve | null;
   back: ChannelSolve | null;
-  failures: FlutingFailure[];
+  failures: SolveFailure[];
 }
 
 // the parts of each f-hole that have gone over the edge of the top; one list for both while they are mirrored
