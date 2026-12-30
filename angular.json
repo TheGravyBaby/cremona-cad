@@ -78,7 +78,14 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "runnerConfig": true
+            "runnerConfig": true,
+            "exclude": ["**/*.slow.spec.ts"]
+          },
+          "configurations": {
+            "slow": {
+              "include": ["**/*.slow.spec.ts"],
+              "exclude": []
+            }
           }
         }
       }

@@ -6,27 +6,21 @@ import { pathFromCircle, samplePathToPolyline } from '../../../../helpers/math/p
 import { buildPolylineIndex, distPointToPolylineIndexed, polylineCumulativeLengths } from '../../../../helpers/math/vibeMath';
 import { Pt } from '../../../../models/types';
 import { ViolinFamilyParams } from '../../violin-family-types';
-import { DEFAULT_VIOLIN_FAMILY_PARAMS } from '../../violin-family-seed';
-import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
-import { calcCornerPoints, CornersPanel } from '../corners-panel/corners-panel';
-import { PlateContourPanel } from '../plate-contour-panel/plate-contour-panel';
-import { FHolePlacementPanel } from '../fhole-placement-panel/fhole-placement-panel';
+import { calcCornerPoints } from '../corners-panel/corners-panel';
 import { setMirrored } from '../../violin-family-sides';
-import { FHoleContoursPanel, defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
-import { FlutingPanel } from '../fluting-panel/fluting-panel';
-import { LongArchingPanel } from '../long-arching-panel/long-arching-panel';
+import { defineFholePath, solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel';
 import { solveCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
 import { solvePlateContour } from '../plate-contour-panel/plate-contour-panel';
-import { MOULD_EXPORT_STEP, MouldPanel, solveMould } from '../mould-panel/mould-panel';
-import { NeckPanel, solveNeck } from '../neck-panel/neck-panel';
-import { VolutePanel } from '../volute-panel/volute-panel';
+import { MOULD_EXPORT_STEP, solveMould } from '../mould-panel/mould-panel';
+import { solveNeck } from '../neck-panel/neck-panel';
 import { solveScroll } from '../pegbox-panel/pegbox-panel';
-import { solveStringSetup, StringSetupPanel } from '../string-setup-panel/string-setup-panel';
+import { solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { defaultPositionMarks, defineFingerboardFace, FaceCut, FaceJob, fingerboardSurfaceZAt, solvePositionMarks } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { archingToolpaths, contourToolpaths, cradleToolpaths, fholeToolpaths, fingerboardToolpaths, inlayToolpaths, mouldToolpaths, planExport, purflingToolpaths, scrollToolpaths, sideOutline } from './dev-export-panel';
-import { Bit, CRADLE, CradleSettings, DEFAULT_SETTINGS, EXPORTS, ExportId, FHOLE, FholeSettings, FINGERBOARD, FingerboardSettings, MACHINE, MOULD_TABS, PLATE_TABS, PlateSettings, SCROLL, ScrollSettings, SURFACE, TOOLS } from './dev-export-shop';
+import { Bit, CRADLE, CradleSettings, DEFAULT_SETTINGS, EXPORTS, FHOLE, FholeSettings, FINGERBOARD, FingerboardSettings, MACHINE, MOULD_TABS, PLATE_TABS, PlateSettings, SCROLL, ScrollSettings, SURFACE, TOOLS } from './dev-export-shop';
 import { cutPlan, gcodeJob, jobNotes, Tab } from './dev-export-toolpaths';
 import { ThemeService } from '../../../../theme/theme.service';
+import { asBit, bitFor, eyeBit, flat, seeded } from './dev-export-spec-seeds';
 
 // what a maker would check before cutting: the bit's centre runs a bit's radius off the cut line,
 // the climbing way round, the windows before the outline; the tabs are where the machine says, the
@@ -35,31 +29,7 @@ import { ThemeService } from '../../../../theme/theme.service';
 // surface and does reach it; and the file the writer gets steps down to the floor and stays
 // inside the sheet
 
-const seeded = (): ViolinFamilyParams => {
-  const p: ViolinFamilyParams = JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
-  MainBoutsPanel.seed(p);
-  CornersPanel.seed(p);
-  PlateContourPanel.seed(p);
-  FHolePlacementPanel.seed(p);
-  FHoleContoursPanel.seed(p);
-  FlutingPanel.seed(p);
-  LongArchingPanel.seed(p);
-  NeckPanel.seed(p);
-  VolutePanel.seed(p);
-  MouldPanel.seed(p);
-  StringSetupPanel.seed(p);
-  return p;
-};
-
-const flat: Bit = { diameter: TOOLS[0].diameter, shape: 'flat', feeds: TOOLS[0].feeds.soft };
-const purflingBit = (): Bit => {
-  const t = TOOLS.find(t => t.diameter === 1.2)!;
-  return { diameter: t.diameter, shape: t.shape, feeds: t.feeds.soft };
-};
-const asBit = (t: { diameter: number; shape: Bit['shape']; angle?: number; feeds: { soft: Bit['feeds'] } }): Bit => ({ diameter: t.diameter, shape: t.shape, angle: t.angle, feeds: t.feeds.soft });
-const eyeBit = (): Bit => asBit(TOOLS.find(t => t.number === DEFAULT_SETTINGS.tools.eyes)!);
 const vBit = (): Bit => asBit(TOOLS.find(t => t.shape === 'v')!);
-const bitFor = (id: ExportId, p: ViolinFamilyParams): Bit => id === 'mould' ? { diameter: p.mould!.bitDiameter, shape: 'flat', feeds: null } : id === 'purfling' ? purflingBit() : id === 'fholes' ? eyeBit() : flat;
 const ball: Bit = { diameter: 6.35, shape: 'ball', feeds: null };
 
 const runLength = (tab: Tab): number => {
@@ -219,19 +189,16 @@ describe('the exports on offer', () => {
 
   // a row in the dropdown with no planner behind it would offer a download that never comes; and
   // the plan the panel shows is the file's header, which has to know the cut's length either way
-  it('plan every export the dropdown lists, finely for the file as well, and say how long the cut is', () => {
+  it('plan every export the dropdown lists and say how long the cut is', () => {
     for (const { id } of EXPORTS) {
-      for (const fine of [false, true]) {
-        const plan = planExport(p, { ...DEFAULT_SETTINGS, job: id }, bitFor(id, p), pal, flags, fine);
-        expect(plan, `${id} fine=${fine}`).not.toBeNull();
-        expect(plan!.toolpaths.failures, `${id} fine=${fine}`).toEqual([]);
-        expect(plan!.toolpaths.paths.length + (fine ? plan!.toolpaths.surfaces.length : 1)).toBeGreaterThan(0);
-        expect(plan!.layers.length).toBeGreaterThan(0);
-        expect(cutPlan(plan!.toolpaths, feeds).metres, `${id} fine=${fine}`).toBeGreaterThan(0);
-        expect(jobNotes(plan!.toolpaths, feeds).join('\n'), `${id} fine=${fine}`).toMatch(/^Z-?[\d.]+ to Z-?[\d.]+ in \d+ pass/m);
-      }
+      const plan = planExport(p, { ...DEFAULT_SETTINGS, job: id }, bitFor(id, p), pal, flags);
+      expect(plan, id).not.toBeNull();
+      expect(plan!.toolpaths.failures, id).toEqual([]);
+      expect(plan!.layers.length).toBeGreaterThan(0);
+      expect(cutPlan(plan!.toolpaths, feeds).metres, id).toBeGreaterThan(0);
+      expect(jobNotes(plan!.toolpaths, feeds).join('\n'), id).toMatch(/^Z-?[\d.]+ to Z-?[\d.]+ in \d+ pass/m);
     }
-  }, 30000);
+  });
 
   it('name a tool\'s feeds for every row they are filled in, within the machine\'s reach', () => {
     for (const tool of TOOLS) for (const feeds of Object.values(tool.feeds)) {
@@ -792,7 +759,7 @@ describe('the f-hole toolpaths', () => {
       const c = cradle({ plate });
       const pocket = cradleToolpaths(p, seat(c), pc, flat, c);
       for (const fh of [fholes(), fholes({ stage: 'scribe' })]) {
-        const tp = fholeToolpaths(p, surface, seat(c), pc, fh.stage === 'eyes' ? eyeBit() : vBit(), c, fh, true);
+        const tp = fholeToolpaths(p, surface, seat(c), pc, fh.stage === 'eyes' ? eyeBit() : vBit(), c, fh);
         expect(tp.failures).toEqual([]);
         expect(tp.sheetOffset).toEqual(pocket.sheetOffset);
         expect(tp.stockOrigin).toEqual({ x: 0, y: 0 });
@@ -803,7 +770,7 @@ describe('the f-hole toolpaths', () => {
         for (const run of tp.surfaces) for (const pt of run.pts) expect(pt.z).toBeLessThan(crown);
       }
     }
-  }, 30000);
+  });
 
   it('writes both files as surface runs, the caution at the pause', () => {
     for (const fh of [fholes(), fholes({ stage: 'scribe' })]) {

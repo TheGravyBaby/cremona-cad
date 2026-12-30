@@ -5,7 +5,7 @@
 import { Delaunay } from 'd3';
 import { Pt, Pt3D, Vec3 } from '../models/types';
 import { cross3, dot3, pointInPolygon, signedPolygonArea, stepAlong3 } from './math/simpleGeometry';
-import { buildPolylineIndex, distPointToPolylineIndexed, pointAtPolylineLength, polylineCumulativeLengths } from './math/vibeMath';
+import { buildPolylineIndex, distPointToPolylineIndexed, pointAtPolylineLength, polylineCumulativeLengths, projectOntoPolyline } from './math/vibeMath';
 
 // six-node triangles over a region in plan. The corner nodes come first, `corners` of them, then one
 // midside node per edge. A triangle lists its corners counterclockwise, then the midsides of the
@@ -31,6 +31,8 @@ const CORNER_TURN = Math.PI / 6;
 // a triangle flatter than this share of its spacing squared is three nodes in a row along a
 // straight edge, not an element
 const FLAT_AREA = 1e-4;
+// how many times the lost stretches of the holes are halved before the mesh is given up on
+const SPLIT_ROUNDS = 4;
 
 // `outer` and `holes` are closed loops, `lines` open polylines that
 // element edges must follow (a stiffener's foot). The loops and lines are stepped off evenly, the
@@ -38,13 +40,40 @@ const FLAT_AREA = 1e-4;
 // Delaunay triangulation joins the lot, and the triangles off the region are dropped. `keep` names
 // points of the outline that stay nodes however close they stand to a corner or to one another.
 // `stepped` are lines too, their nodes taken as given, so lines close beside each other can be
-// stepped off alike
-export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], step: number, holeStep = step, keep: Pt[] = [], stepped: Pt[][] = []): TriangleMesh {
+// stepped off alike, and `given` holes whose nodes are, for a mesh already standing in them. Where a
+// slot is too narrow for `holeStep` a stretch of a hole can be lost to a node across it, so those are halved
+export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], step: number, holeStep = step, keep: Pt[] = [], stepped: Pt[][] = [], given: Pt[][] = []): TriangleMesh {
   outer = openLoop(outer);
   holes = holes.map(openLoop);
+  let holeNodes = holes.map(hole => stepAlongLoop(hole, holeStep));
+  let mesh = triangulateRegion(outer, holes, holeNodes, lines, step, holeStep, keep, stepped, given);
+  for (let round = 0; round < SPLIT_ROUNDS && mesh.lost.length; round++) {
+    let halved = holeNodes.map((nodes, h) => halveLostStretches(holes[h], nodes, mesh.lost));
+    if (halved.every((nodes, h) => nodes.length === holeNodes[h].length)) break;
+    holeNodes = halved;
+    mesh = triangulateRegion(outer, holes, holeNodes, lines, step, holeStep, keep, stepped, given);
+  }
+  return mesh;
+}
+
+// a hole's nodes with one more halfway along the hole between the ends of each lost stretch
+function halveLostStretches(hole: Pt[], nodes: Pt[], lost: [Pt, Pt][]): Pt[] {
+  let closed = [...hole, hole[0]];
+  let cum = polylineCumulativeLengths(closed);
+  let around = cum[cum.length - 1];
+  return nodes.flatMap((a, i) => {
+    let b = nodes[(i + 1) % nodes.length];
+    if (!lost.some(([u, v]) => u === a && v === b)) return [a];
+    let from = projectOntoPolyline(a, closed, cum).s, to = projectOntoPolyline(b, closed, cum).s;
+    if (to <= from) to += around;
+    return [a, pointAtPolylineLength(closed, cum, ((from + to) / 2) % around)];
+  });
+}
+
+function triangulateRegion(outer: Pt[], holes: Pt[][], holeNodes: Pt[][], lines: Pt[][], step: number, holeStep: number, keep: Pt[], stepped: Pt[][], given: Pt[][]): TriangleMesh {
   let chains: { nodes: Pt[]; closed: boolean }[] = [
     { nodes: stepAlongLoop(outer, step, keep), closed: true },
-    ...holes.map(hole => ({ nodes: stepAlongLoop(hole, holeStep), closed: true })),
+    ...[...holeNodes, ...given].map(nodes => ({ nodes, closed: true })),
     ...lines.map(line => ({ nodes: stepAlongLine(line, step), closed: false })),
     ...stepped.map(line => ({ nodes: line, closed: false })),
   ];
@@ -61,8 +90,11 @@ export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], ste
   let guards = [
     { idx: buildPolylineIndex([...outer, outer[0]]), clear: EDGE_CLEARANCE * step },
     ...holes.map(hole => ({ idx: buildPolylineIndex([...hole, hole[0]]), clear: EDGE_CLEARANCE * holeStep })),
+    // a given hole's stretch may be longer than the step, and needs that much more room to be kept
+    ...given.map(hole => ({ idx: buildPolylineIndex([...hole, hole[0]]), clear: EDGE_CLEARANCE * Math.max(holeStep, ...hole.map((q, i) => Math.hypot(hole[(i + 1) % hole.length].x - q.x, hole[(i + 1) % hole.length].y - q.y))) })),
     ...[...lines, ...stepped].map(line => ({ idx: buildPolylineIndex(line), clear: EDGE_CLEARANCE * step })),
   ];
+  let gaps = [...holes, ...given];
   let minX = Math.min(...outer.map(q => q.x)), maxX = Math.max(...outer.map(q => q.x));
   let minY = Math.min(...outer.map(q => q.y)), maxY = Math.max(...outer.map(q => q.y));
   let rise = step * Math.sqrt(3) / 2;
@@ -72,7 +104,7 @@ export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], ste
     let shift = k % 2 ? step / 2 : 0;
     for (let i = Math.ceil((minX - shift) / step); i * step + shift <= maxX; i++) {
       let q = { x: i * step + shift, y };
-      if (!pointInPolygon(q, outer) || holes.some(hole => pointInPolygon(q, hole))) continue;
+      if (!pointInPolygon(q, outer) || gaps.some(gap => pointInPolygon(q, gap))) continue;
       if (guards.some(g => distPointToPolylineIndexed(q, g.idx) < g.clear)) continue;
       pts.push(q);
     }
@@ -85,7 +117,7 @@ export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], ste
     let area = ((pts[b].x - pts[a].x) * (pts[c].y - pts[a].y) - (pts[c].x - pts[a].x) * (pts[b].y - pts[a].y)) / 2;
     if (Math.abs(area) < FLAT_AREA * step * step) continue;
     let centre = { x: (pts[a].x + pts[b].x + pts[c].x) / 3, y: (pts[a].y + pts[b].y + pts[c].y) / 3 };
-    if (!pointInPolygon(centre, outer) || holes.some(hole => pointInPolygon(centre, hole))) continue;
+    if (!pointInPolygon(centre, outer) || gaps.some(gap => pointInPolygon(centre, gap))) continue;
     kept.push(area > 0 ? [a, b, c] : [a, c, b]);
   }
 

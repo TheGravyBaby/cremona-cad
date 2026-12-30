@@ -178,6 +178,10 @@ export function blockOffRibs(): string {
   return "Mesh: a block doesn't sit flat against the ribs. Resize it on the Mould panel.";
 }
 
+export function liningOffBlock(block: string): string {
+  return `Mesh: a lining can't end cleanly on the ${block}. Resize it on the Mould panel.`;
+}
+
 export function leftOutOfMesh(section: string, part: string): string {
   return `${section}: the ${part} isn't drawn, so it is left out of the mesh.`;
 }

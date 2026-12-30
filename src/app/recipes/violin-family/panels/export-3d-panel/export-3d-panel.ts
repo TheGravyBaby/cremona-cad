@@ -32,7 +32,7 @@ import { calcPegboxCavity, calcScrollPathWidths, calcScrollWidthStations, pegbox
 import { defineFingerboardInPlan, fingerboardRadiusAt, isBoardCrowned, solveStringSetup } from '../string-setup-panel/string-setup-panel';
 import { fingerboardSurfaceZAt, solveScoop } from '../dev-fingerboard-panel/dev-fingerboard-panel';
 import { plateZAt } from '../export-panel/export-panel';
-import { blockOffRibs, drawFirst, elementFolded, fillEveryField, garlandOpen, graduateFirst, leftOutOfMesh, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
+import { blockOffRibs, drawFirst, elementFolded, fillEveryField, garlandOpen, graduateFirst, leftOutOfMesh, liningOffBlock, needsAboveZero, outOfRange, tooLarge, tooSmall } from '../../../../docs/messages';
 
 // The instrument as files in three dimensions: solids for a CNC or a printer, and, on localhost once
 // the plates are graduated, meshes for finite element analysis, each with a CalculiX deck asking for
@@ -67,6 +67,8 @@ const ON_RIB = 0.1;
 const MIDSIDE_ON_RIB = 0.15;
 // the rib line turning more than this at one node is two ribs meeting, not one bending
 const RIB_JOINT_TURN = Math.PI / 3;
+// a brick of lining whose inner edge runs on less than this share of its rib's has doubled back on the block it ends at
+const MIN_LINING_RUN = 0.2;
 // how finely the neck's side view is read before it is stepped off, and how many chords the heel's
 // cove is read as
 const SIDE_READ = 0.25;
@@ -574,7 +576,7 @@ function buildGluedPlateMesh(outline: Pt[], holes: Pt[][], lines: Pt[][], step: 
   if (loop.length !== inner) return null;
 
   let edge = loop.map(n => at[n]);
-  let open = buildTriangleMesh(edge, hexagon ? [...holes, hexagon] : holes, lines, step, holeStep, edge);
+  let open = buildTriangleMesh(edge, holes, lines, step, holeStep, edge, [], hexagon ? [hexagon] : []);
   let onLoop = new Map(loop.map(n => [`${at[n].x.toFixed(6)} ${at[n].y.toFixed(6)}`, n]));
   let corners: Pt[] = [];
   let seat: number[] = [];
@@ -774,18 +776,28 @@ function solveGarlandMesh(p: ViolinFamilyParams, step: number, s: GarlandFemSolv
   let twice = [...once, ...once.slice(1)];
   let twiceCum = polylineCumulativeLengths(twice);
 
-  let faces: { nodes: number[]; from: number; to: number }[] = [];
+  let mouldBlocks = [
+    { path: g.blocks.neck, name: 'neck block', field: 'mould.neckBlock.width' },
+    { path: g.blocks.end, name: 'end block', field: 'mould.endBlock.width' },
+    ...g.blocks.corners.map((path, i) => i < 2
+      ? { path, name: 'upper corner block', field: 'mould.upperCornerBlock.width' }
+      : { path, name: 'lower corner block', field: 'mould.lowerCornerBlock.width' }),
+  ];
+  let faces: { nodes: number[]; from: number; to: number; block: { name: string; field: string } }[] = [];
   // where a lining butts against a block: the rib node at the block's edge, and the block's own
   // nodes halfway through the lining and on its inner edge
   let butts: { rib: number; halfway: number; inner: number }[] = [];
   let wedgePlans: number[][] = [];
-  for (let block of [g.blocks.neck, g.blocks.end, ...g.blocks.corners]) {
+  for (let block of mouldBlocks) {
     // the block's edge gets a node where it leaves the ribs and another a lining's thickness in,
     // so the stretch between is one element's edge: the face the lining's end is glued to
-    let edge = flattenPath(block, 0.5)[0];
+    let edge = flattenPath(block.path, 0.5)[0];
     let off = edge.map(q => projectOntoPolyline(q, once, onceCum).dist);
     let keep: Pt[] = [];
     let added: { after: number; at: Pt }[] = [];
+    // a block's square corner can stand on that stretch, the ribs leaving by one side of it and the
+    // lining by the other; the lining is cut straight across it
+    let cutOff = new Set<number>();
     for (let way of [1, -1]) {
       let leaves = edge.findIndex((_, i) => off[i] < ON_RIB && off[(i + way + edge.length) % edge.length] >= ON_RIB);
       for (let i = leaves, walked = 0; leaves >= 0 && walked < edge.length; walked++) {
@@ -798,12 +810,15 @@ function solveGarlandMesh(p: ViolinFamilyParams, step: number, s: GarlandFemSolv
           let held = [edge[i], edge[next]].find(q => dist(q, meet) < ON_RIB);
           keep.push(edge[leaves], held ?? meet);
           if (!held) added.push({ after: way > 0 ? i : next, at: meet });
+          for (let k = (leaves + way + edge.length) % edge.length; k !== next; k = (k + way + edge.length) % edge.length) {
+            if (edge[k] !== held) cutOff.add(k);
+          }
           break;
         }
         i = next;
       }
     }
-    let mesh = buildTriangleMesh(edge.flatMap((q, i) => [q, ...added.filter(a => a.after === i).map(a => a.at)]), [], [], step, step, keep);
+    let mesh = buildTriangleMesh(edge.flatMap((q, i) => [...(cutOff.has(i) ? [] : [q]), ...added.filter(a => a.after === i).map(a => a.at)]), [], [], step, step, keep);
     let ring = mesh.loopNodes[0];
     if (mesh.lost.length || !ring.length) throw new DraftError(tooLarge('Mesh', 'element size'), 'mesh.step', [], mesh.lost);
     let base = s.plan.length;
@@ -821,11 +836,12 @@ function solveGarlandMesh(p: ViolinFamilyParams, step: number, s: GarlandFemSolv
     if (first < 0 || last - first !== glued.filter(is => is).length) throw new DraftError(blockOffRibs(), 'mould', [], [], mesh.nodes.slice(0, 1));
     for (let [end, way] of [[2 * first, -1], [2 * last, 1]]) {
       let [rib, halfway, inner] = [0, way, 2 * way].map(k => ring[(end + k + ring.length) % ring.length]);
-      if (keep.some(q => dist(q, mesh.nodes[inner]) < 1e-6)) butts.push({ rib: rib + base, halfway: halfway + base, inner: inner + base });
+      if (!keep.some(q => dist(q, mesh.nodes[inner]) < 1e-6)) throw new DraftError(liningOffBlock(block.name), block.field, [], [], [mesh.nodes[rib]]);
+      butts.push({ rib: rib + base, halfway: halfway + base, inner: inner + base });
     }
     let from = on[2 * first].s, to = on[(2 * last) % ring.length].s;
     if (from > to) { face.reverse(); [from, to] = [to, from]; }
-    faces.push({ nodes: face.map(n => n + base), from, to });
+    faces.push({ nodes: face.map(n => n + base), from, to, block });
   }
 
   faces.sort((u, v) => u.from - v.from);
@@ -888,6 +904,17 @@ function solveGarlandMesh(p: ViolinFamilyParams, step: number, s: GarlandFemSolv
       s.plan.push(new Pt(s.plan[n].x - out.x * gr.lining / 2, s.plan[n].y - out.y * gr.lining / 2));
     }
   });
+
+  // where the ribs leave a block at a shallow angle its face is long, and the lining's next node can
+  // stand behind the end of it
+  for (let face of faces) {
+    let start = s.ribLine.indexOf(face.nodes[0]), end = s.ribLine.indexOf(face.nodes[face.nodes.length - 1]);
+    for (let [from, way] of [[start, -2], [end, 2]]) {
+      let a = s.ribLine[from], b = s.ribLine[(from + way + s.ribLine.length) % s.ribLine.length];
+      let rib = subVec(s.plan[b], s.plan[a]), lining = subVec(s.plan[inner.get(b)!], s.plan[inner.get(a)!]);
+      if (dot(rib, lining) < MIN_LINING_RUN * dot(rib, rib)) throw new DraftError(liningOffBlock(face.block.name), face.block.field, [], [[s.plan[inner.get(a)!], s.plan[inner.get(b)!]]]);
+    }
+  }
 
   let liningRows = Math.max(1, Math.round(liningHeight / step));
   let openRows = Math.max(1, Math.round((ribHeight - 2 * liningHeight) / step));

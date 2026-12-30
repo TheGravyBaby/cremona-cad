@@ -11,12 +11,17 @@ boundary: read it before adding to a file.
 
 ```bash
 ng serve        # dev server, localhost:4200
-ng test         # vitest, full suite (~80s). Run once before considering work done.
+ng test         # vitest, everything but the slow specs (~90s). Run once before considering work done.
 ng build
 ```
 
 The `cremona` command line (`cli/`) has its own suite, which `ng test` doesn't run: `npm run test:cli`
 (typecheck, then specs, ~30s). Run it after changing `cli/`, a panel's `solve*` or `seed`, or the params.
+
+`npm run test:slow` (~55s) runs what neither suite above does: the `*.slow.spec.ts` files, which hold the
+fine meshes, the toolpaths planned as finely as for the file, and the CalculiX solves of the garland,
+neck and instrument. Run it before a merge to master, and after changing the meshes, `femExporter.ts`,
+the dev export toolpaths or `cli/modes.ts`. A check goes in one only when a coarse case can't stand in for it.
 
 `npm run compare -- <stage>` solves the same few thousand random designs with the solver in git and the
 one in the working tree, and counts every way they disagree (`tools/compare-solver.mjs`; stages as in
@@ -26,7 +31,8 @@ While iterating, run only the area you touched (see `package.json` for the globs
 `test:outline` (2D panels, neck and scroll, templates), `test:arching` (fluting, long and cross
 arching), `test:export` (export, 3D export and dev export), `test:violin-family` (the whole recipe),
 `test:draft-canvas`, `test:helpers`, `test:shell`, `test:fast` (~35s, all but the export, 3D export, dev
-export and graduation specs). A new spec file outside these globs only runs under the full `ng test`.
+export and dev graduation specs). The 3D export specs are a file per part: run one alone with
+`ng test --watch=false --include "**/export-3d-neck.spec.ts"`. A new spec file outside these globs only runs under the full `ng test`.
 
 Development happens on an 8 GB machine with several agents running suites at once, so
 `vitest-base.config.ts` caps each run at 2 workers; don't raise it. A timeout here points to load or
