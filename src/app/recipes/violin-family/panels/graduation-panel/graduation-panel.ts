@@ -1004,7 +1004,7 @@ function solvedLand(p: ViolinFamilyParams, plate: GraduationPlate): Land | null 
   return held.solve;
 }
 
-// a plate's land from the params, calculated at every call (~300ms: the surface read at every
+// a plate's land from the params, calculated at every call (~100ms: the surface read at every
 // vertex of the boundary, a row solve each). Null until the boundary has solved
 function solveLand(p: ViolinFamilyParams, plate: GraduationPlate): Land | null {
   let ground = solvedGraduation(p)?.ground;

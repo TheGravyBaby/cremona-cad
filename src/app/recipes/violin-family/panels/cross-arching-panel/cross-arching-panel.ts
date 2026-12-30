@@ -395,9 +395,9 @@ export class CrossArchingPanel extends PanelComponentBase<{ plate: Plate; index:
   };
 }
 
-// both plates' surfaces from the params, calculated at every call (~30ms a plate, most of it the
-// look for kinks) and never writing
-// to them. Everything but a spec reads solvedCrossArching() rather than calling this
+// both plates' surfaces from the params, calculated at every call (~3ms a plate, ~50 for an uneven
+// spline, most of it the look for kinks) and never writing to them. Everything but a spec reads
+// solvedCrossArching() rather than calling this
 export function solveCrossArching(p: ViolinFamilyParams): CrossArchingSolve | null {
   if (!p.arching || !p.fluting) return null;
   let top = solvePlateArching(p, 'top');
@@ -695,6 +695,14 @@ function solveCrownSideTakeoff(
   archH: number, xPeak: number, frame: CrownFrame, row: CrossArchRow, centerHalf: number, width: number, depth: number, side: 1 | -1,
   endL: CrownEnd, endR: CrownEnd, symmetric: boolean,
 ): ArchTakeoff | null {
+  // a cycloid crown is one shape stretched to its landing, so its end slope is found once and stretched
+  // with it, rather than its spline rebuilt at every landing tried
+  if (row.kind === 'knots' && row.fromTakeoff && symmetric) {
+    let eps = 1e-4;
+    let unitEnd: CrownEnd = { xEnd: 1, zEnd: 0 };
+    let unitSlope = buildCrownProfile(1, 0, frame, row.left, row.right, unitEnd, unitEnd)(1 - eps) / eps;
+    return solveArchTakeoff(width, depth, (takeoffDepth, contactS) => unitSlope * (archH + takeoffDepth) / (centerHalf - contactS));
+  }
   return solveArchTakeoff(width, depth, (takeoffDepth, contactS) =>
     calcCrownArrivalSlope(archH, xPeak, frame, row, centerHalf, side, endL, endR, symmetric, takeoffDepth, contactS));
 }

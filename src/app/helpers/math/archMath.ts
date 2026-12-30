@@ -40,19 +40,23 @@ export function channelProfileSlopeAt(s: number, width: number, depth: number): 
   return denom <= 0 ? 0 : s / denom;
 }
 
-// the catenary's shape parameter a for a sag H over a span L, from a (cosh(L / 2a) - 1) = H by
-// bisection. Station sweeps re-solve the same arch hundreds of times a redraw and the bisection is
-// 64 cosh evaluations, so a single-entry memo pays for itself
+// the catenary's shape parameter a for a sag H over a span L, from a (cosh(L / 2a) - 1) = H. In
+// u = L / 2a that is cosh u - 1 = rho u, a convex curve crossing a line, so Newton closes in from any
+// start past the crossing: 2 rho always is, and near it for a shallow arch, the log for a deep one.
+// An arch is read at many points in a row, so the last one is kept
 let lastCatenary: { H: number; L: number; a: number } | null = null;
 export function solveCatenaryA(H: number, L: number): number {
   if (lastCatenary && lastCatenary.H === H && lastCatenary.L === L) return lastCatenary.a;
-  let lo = L * 1e-4;
-  let hi = L * 1e4;
-  for (let i = 0; i < 64; i++) {
-    let mid = (lo + hi) / 2;
-    if (mid * (Math.cosh(L / (2 * mid)) - 1) - H > 0) lo = mid; else hi = mid;
-  }
-  let a = (lo + hi) / 2;
+  let rho = (2 * H) / L;
+  let u = Math.min(2 * rho, 2 * Math.log1p(2 * rho));
+  let step: number;
+  do {
+    // cosh u - 1, written so a shallow arch keeps its digits
+    let rise = 2 * Math.sinh(u / 2) ** 2;
+    step = (rise - rho * u) / (Math.sinh(u) - rho);
+    u -= step;
+  } while (step > 1e-12 * u);
+  let a = L / (2 * u);
   lastCatenary = { H, L, a };
   return a;
 }
