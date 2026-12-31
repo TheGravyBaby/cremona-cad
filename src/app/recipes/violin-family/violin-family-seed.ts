@@ -220,6 +220,31 @@ export function familyStandards(bodyHeight: number): FamilyStandards {
   return FAMILY_STANDARDS.find(s => bodyHeight < s.below)!;
 }
 
+// the scroll drafted from nothing, one head in millimetres as read on a body `height` tall and
+// scaled from there by the body's height, the eye to the quarter mm and the rest to the mm. Not
+// ratios yet: there is no head to take them from
+export const SCROLL_SEED = {
+  height: 350,
+  eyeRadius: 3.5,
+  eyeHeight: 83,
+  // about the Salviati's own opening, its front as far out
+  pitchToEyeRadius: 1.9,
+  B0R: 21, B0Sweep: 80,
+  B1R: 28, B1Sweep: 85,
+  B2R: 35, B2Sweep: 50,
+  B3Length: 25,
+  B4R: 35,
+  B6R: 10,
+  F1R: 60, F1Sweep: 45,
+  F2Length: 18,
+  F3R: 9,
+  // placeholders about a Stradivari head, to be set from the scroll being copied: hips a little
+  // proud of the nut, the first turn wide enough that the pegbox runs in under it out of sight,
+  // and the duck tail's round the neck's width
+  widths: { hip: 25, throat: 20, duckTail: 26, foot: 26, poll: 20, crown: 13, turn1Bottom: 26, turn2Top: 30, turn2Bottom: 34, eye: 41 },
+  wall: 5,
+};
+
 export const DEFAULT_VIOLIN_FAMILY_PARAMS: ViolinFamilyParams = {
   body: {
     height: SEED_RATIOS.height,

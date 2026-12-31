@@ -28,6 +28,7 @@ import { calcDuckTailRoundTop } from '../scroll-widths-panel/scroll-widths-panel
 import { calcNeckTaper } from '../neck-panel/neck-panel';
 import { fourPointRadii, needsAboveZero, needsValue, outOfRange } from '../../../../docs/messages';
 import { IconDirective } from '../../../../icons/icon.directive';
+import { SCROLL_SEED } from '../../violin-family-seed';
 
 // The scroll's side as far as the head reaches, in the order it is solved:
 //   V0…         the spiral, from the eye out to its front, two turns on
@@ -67,35 +68,43 @@ export class VolutePanel extends PanelComponentBase<VoluteHighlightKey> {
   // its centres on his
   static seed(p: ViolinFamilyParams): void {
     if (p.scroll || !p.neck) return;
-    let k = p.body.height / 350;
-    let eyeRadius = Math.round(3.5 * k * 4) / 4;
+    let k = p.body.height / SCROLL_SEED.height;
+    let eyeRadius = Math.round(SCROLL_SEED.eyeRadius * k * 4) / 4;
+    let w = SCROLL_SEED.widths;
     let scroll: ScrollParams = {
       style: 'salviati',
-      eye: { x: 0, y: Math.round(83 * k), r: eyeRadius },
+      eye: { x: 0, y: Math.round(SCROLL_SEED.eyeHeight * k), r: eyeRadius },
       fitToNeck: true,
-      // about the Salviati's own opening, its front as far out
-      pitch: Math.round(1.9 * eyeRadius * 10) / 10,
+      pitch: Math.round(SCROLL_SEED.pitchToEyeRadius * eyeRadius * 10) / 10,
       seedLength: eyeRadius,
       arcRadii: solveKellySpiral(eyeRadius, eyeRadius).reverse().map(a => Math.round(a.r * 100) / 100),
-      B0R: Math.round(21 * k), B0Sweep: 80,
-      B1R: Math.round(28 * k), B1Sweep: 85,
-      B2R: Math.round(35 * k), B2Sweep: 50,
-      B3Length: Math.round(25 * k),
-      B4R: Math.round(35 * k),
+      B0R: Math.round(SCROLL_SEED.B0R * k), B0Sweep: SCROLL_SEED.B0Sweep,
+      B1R: Math.round(SCROLL_SEED.B1R * k), B1Sweep: SCROLL_SEED.B1Sweep,
+      B2R: Math.round(SCROLL_SEED.B2R * k), B2Sweep: SCROLL_SEED.B2Sweep,
+      B3Length: Math.round(SCROLL_SEED.B3Length * k),
+      B4R: Math.round(SCROLL_SEED.B4R * k),
       hang: 0,
       B5Angle: 0,
-      B6R: Math.round(10 * k),
+      B6R: Math.round(SCROLL_SEED.B6R * k),
       F0Length: 0,
-      F1R: Math.round(60 * k), F1Sweep: 45,
-      F2Length: Math.round(18 * k),
-      F3R: Math.round(9 * k),
-      // placeholders about a Stradivari head, to be set from the scroll being copied: hips a little
-      // proud of the nut, the first turn wide enough that the pegbox runs in under it out of sight,
-      // and the duck tail's round the neck's width
-      widths: { hip: Math.round(25 * k), throat: Math.round(20 * k), duckTail: Math.round(26 * k), foot: Math.round(26 * k), poll: Math.round(24 * k), crown: Math.round(13 * k), turn1Bottom: Math.round(26 * k), turn2Top: Math.round(30 * k), turn2Bottom: Math.round(34 * k), eye: Math.round(41 * k) },
+      F1R: Math.round(SCROLL_SEED.F1R * k), F1Sweep: SCROLL_SEED.F1Sweep,
+      F2Length: Math.round(SCROLL_SEED.F2Length * k),
+      F3R: Math.round(SCROLL_SEED.F3R * k),
+      widths: {
+        hip: Math.round(w.hip * k),
+        throat: Math.round(w.throat * k),
+        duckTail: Math.round(w.duckTail * k),
+        foot: Math.round(w.foot * k),
+        poll: Math.round(w.poll * k),
+        crown: Math.round(w.crown * k),
+        turn1Bottom: Math.round(w.turn1Bottom * k),
+        turn2Top: Math.round(w.turn2Top * k),
+        turn2Bottom: Math.round(w.turn2Bottom * k),
+        eye: Math.round(w.eye * k),
+      },
       hipHeight: 0,
       duckTailStraight: 0,
-      wall: Math.round(5 * k),
+      wall: Math.round(SCROLL_SEED.wall * k),
     };
     p.scroll = scroll;
     let s = solveScroll(p)!;
