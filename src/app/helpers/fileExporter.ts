@@ -65,9 +65,7 @@ export const PAPER_FORMATS: Record<string, PaperFormat> = {
   A0:       { name: 'A0',     width: 841, height: 1189 },
 };
 
-// what a page of the scaled drawings keeps clear of its drawing for the title block and the two
-// scales: `pageContentSize` is the paper less these, and `helpers/sheetDraft.ts` lays the frame
-// out inside them
+// what a page keeps clear for the title block and scales; sheetDraft.ts lays the frame inside
 const DRAWING_FRAME_WIDTH = 36;
 const DRAWING_FRAME_HEIGHT = 50;
 // mm of empty sheet round the content on every side: content starts on x = 0, y = 0, so with none a
@@ -90,13 +88,8 @@ function buildPathMarkup(paths: SvgPathExport[], strokeWidth: (p: SvgPathExport)
     .join('');
 }
 
-// The root <g> flips Y so drafting coordinates (Y-up) land correctly in SVG's Y-down
-// space; that flip would also mirror text glyphs, so each <text> carries its own
-// counter-transform — translate to its drafting position, undo the flip, then rotate —
-// keeping labels upright (and rotated the intended way) regardless of the outer flip. A browser
-// centres a label on its point by `dominant-baseline`; the PDF writer only reads
-// `alignment-baseline`, so a label carries both.
-// `laser` draws the glyphs as outlines in that colour, unfilled, since the cutter reads strokes only
+// each <text> undoes the root's Y flip. both baseline attributes: browsers read dominant-, the PDF
+// writer alignment-. `laser` outlines glyphs, since the cutter reads strokes only
 function buildTextMarkup(texts: SvgTextExport[], laser?: string): string {
   const paint = (t: SvgTextExport) => laser
     ? `fill="none" stroke="${laser}" stroke-width="${LASER.hairline}" font-family="monospace"`
@@ -114,9 +107,7 @@ const forLaser = (p: SvgPathExport): SvgPathExport =>
 // empty sheet round it
 const sheetViewBox = (width: number, height: number) => `${-width / 2 - SHEET_PAD} ${-SHEET_PAD} ${width + 2 * SHEET_PAD} ${height + 2 * SHEET_PAD}`;
 
-// a laser cutter's software drops a bare viewBox's units and zeroes on its origin, so the sheet
-// starts at 0 0, states its size in mm, and carries a whole-mm box round the content with the
-// box's dimensions written beside it
+// laser software drops a bare viewBox's units and zeroes on its origin: start at 0 0, size in mm
 const BOX_MARGIN = 10;
 function dimensionedSvg(width: number, height: number, markup: string, laser = false): string {
   const w = Math.ceil(width + 1);
@@ -143,13 +134,8 @@ export function buildMirroredSvg(
 
 export type SvgPiece = { paths: SvgPathExport[]; texts?: SvgTextExport[] };
 
-// many sheets' worth of pieces laid out on one, each still in its own frame, `dx`/`dy` the move
-// that places it, in the sheet frame `sheetViewBox` draws. Skyline packing, tallest first: each piece
-// drops from the top into the lowest place across the sheet it fits, leftmost on a tie, so short
-// pieces fill in under a tall one's neighbours rather than starting a row of their own. The sheet is
-// `maxWidth` wide, or failing that the side of a square that holds them all, and never narrower than
-// the widest piece. A piece is placed by a move rather than by rewriting its path data, so arcs and
-// relative commands come through untouched
+// skyline packing, tallest first. pieces are moved, never rewritten, so arcs and relative commands
+// survive; never narrower than the widest piece
 export function packPieces(pieces: SvgPiece[], gap = 10, maxWidth?: number): { width: number; height: number; placed: Array<{ piece: SvgPiece; dx: number; dy: number }> } {
   const sized = pieces
     .map(piece => ({ piece, b: pathsBounds(piece.paths.map(p => p.d)) }))
@@ -186,9 +172,7 @@ export function packPieces(pieces: SvgPiece[], gap = 10, maxWidth?: number): { w
   };
 }
 
-// the packed pieces as one SVG, each its own group so it moves as one in an editor. This is the
-// sheet that goes to the laser, so it alone is drawn in the machine's codes (`LASER`): every
-// stroke a hairline, the passes told apart by colour, labels etched
+// the laser sheet, so alone in the machine's codes (LASER): hairlines, passes told apart by colour
 export function buildPackedSvg(pieces: SvgPiece[], gap = 10): string {
   const { width, height, placed } = packPieces(pieces, gap);
   const groups = placed.map(({ piece, dx, dy }) =>
@@ -261,10 +245,8 @@ export function pageSizeFor(width: number, height: number, paper: PaperFormat | 
 
 export type PieceGroup = { label: string; pieces: SvgPiece[] };
 
-// groups of pieces onto pages of one paper. A group joins the page before it if it fits there beside
-// what's on it and starts a page of its own if not; only a group too big for one page is split, piece
-// by piece. A page is labelled with every group on it. With no paper, each group is a page sized to
-// itself
+// a group joins the previous page if it fits, and only one too big for a page is split. with no
+// paper, one page per group
 export function paginatePieces(groups: PieceGroup[], format: PaperFormat | null, gap = 10): PdfPage[] {
   if (!format) return groups.map(g => ({ label: g.label, ...packedPage(g.pieces, gap) }));
   const fit = (pieces: SvgPiece[]) => {

@@ -51,10 +51,7 @@ export function signedRadianDelta(rad: number): number {
   return Math.atan2(Math.sin(rad), Math.cos(rad));
 }
 
-// the angles φ at which Σ aᵢ·sin(φ + cᵢ) = target. The terms add as phasors into one sinusoid
-// R·sin(φ + δ), so there are two solutions, one where the target is R itself, and none past it.
-// What a chain of arcs reaches in one direction is a sum like this when each centre is set off
-// the last by a fixed radius at an angle that turns with the first
+// Σ aᵢ·sin(φ + cᵢ) = target: the phasors sum to one sinusoid, so two solutions, one or none
 export function solveSineSum(terms: { a: number; c: number }[], target: number): number[] {
   let x = 0, y = 0;
   for (const { a, c } of terms) { x += a * Math.cos(c); y += a * Math.sin(c); }
@@ -73,9 +70,7 @@ export function dist(a: Pt, b: Pt): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** The point `distance` mm from `from`, along the direction toward `toward` — i.e. `from`
- * pushed out/in along the existing `from`→`toward` ray, preserving its angle. Falls back to
- * `toward` unchanged when the two points coincide (no direction to preserve). */
+// the point `distance` from `from` toward `toward`; returns `toward` when the two coincide
 export function pointAtDistanceToward(from: Pt, toward: Pt, distance: number): Pt {
   const dx = toward.x - from.x;
   const dy = toward.y - from.y;
@@ -84,9 +79,7 @@ export function pointAtDistanceToward(from: Pt, toward: Pt, distance: number): P
   return { x: from.x + (dx / len) * distance, y: from.y + (dy / len) * distance };
 }
 
-/** Rotates `point` about `center` by `angle` radians (counterclockwise, matching the Y-up
- * world). Pass a negative angle to map a world point back into an unrotated object's local
- * frame. */
+// counterclockwise, radians
 export function rotatePointAbout(point: Pt, center: Pt, angle: number): Pt {
   if (angle === 0) return { x: point.x, y: point.y };
   const c = Math.cos(angle);
@@ -188,11 +181,7 @@ export function placeCircleOnPointAtAngle(r: number, point: Pt, angle: number): 
   };
 }
 
-// ===== Lines =====
-//
-// A Line is slope-intercept (m, y) with the x field unused — except for a vertical line, which
-// has no slope-intercept form: there m is Infinity, x holds the line's (constant) x, and y is
-// meaningless. isVerticalLine is the one check every Line-consuming function below guards with.
+// a Line is slope-intercept with x unused, except vertical: m is Infinity, x is set, y is NaN
 
 export function lineFromTwoPoints(a: Pt, b: Pt): Line {
   if (a.x === b.x) return { m: Infinity, y: NaN, x: a.x };
@@ -224,14 +213,7 @@ export function tangentAngleFromLine(line: Line): number {
   return Math.atan(line.m) + TURN.quarter;
 }
 
-/**
- * Shifts a line perpendicular to itself — the line equivalent of offsetArcRadius/
- * offsetCircleRadius. Positive `offset` moves it to the right of the line's own forward
- * direction (increasing x, or increasing y when vertical) — rotate the direction vector -90°,
- * matching the "radially outward" convention those two use for arcs/circles: at any point on a
- * CCW arc the direction of travel is the tangent angle +90°, so radially-outward there is -90°
- * from travel — i.e. "right of travel".
- */
+// positive offset is right of travel (increasing x, or y when vertical), outward on a ccw arc
 export function offsetLineByDistance(line: Line, offset: number): Line {
   const normal = lineNormal(line);
   if (isVerticalLine(line)) return { m: Infinity, y: NaN, x: line.x + offset };
@@ -275,11 +257,8 @@ export function lineCircleIntersection(line: Line, circle: Circle): Pt[] {
   ];
 }
 
-// scale-aware tolerance, same idea as circleCircleIntersections' eps and solveTangentCircleAndLine's:
-// a steep line (large m) blows up a/b/c into the thousands or millions, so a fixed absolute
-// tolerance gets swamped by ordinary floating-point noise long before it catches a genuine miss —
-// a circle built tangent to this very line by solveTangentCircleAndLine can come back with a
-// discriminant of -1e-6 for what is mathematically exactly 0
+// scale-aware tolerance: steep lines blow up the coefficients, and a tangent built by
+// solveTangentCircleAndLine can read a discriminant of -1e-6
 export function lineCircleIntersectionWithTolerance(line: Line, circle: Circle, tolerance = 1e-9): Pt[] {
   if (isVerticalLine(line)) {
     const dx = line.x - circle.x;
@@ -513,11 +492,7 @@ export function travelAtArcStart(arc: Arc): number {
   return arc.start + Math.sign(signedArcSweep(arc)) * TURN.quarter;
 }
 
-/**
- * Intersections of the horizontal line y = `y` with the drawn span of the arc.
- * Circle crossings are computed analytically, then filtered to the minor sweep
- * that pathFromArc actually renders.
- */
+// only the minor sweep pathFromArc draws
 export function arcHorizontalIntersections(arc: Arc, y: number): Pt[] {
   const dy = y - arc.y;
   if (Math.abs(dy) > arc.r) return [];
@@ -546,11 +521,7 @@ export function offsetArcRadius(arc: Arc, offset: number): Arc {
   return arcFromCircle(offsetCircle, arc.start, arc.end);
 }
 
-// this function exists because when defining outer corner arcs
-// the user might change the inner trace corner circle
-// which effects the outer circle
-// in those situations we need to recalculate that outer circle position and its start position
-// but we will keep the user
+// recomputes an outer corner arc's centre and start after the inner trace circle moves
 export function redefineArcCircle(arc: Arc, c: Arc, offset?: number): Arc {
   if (offset !== undefined) {
     c = offsetArcRadius(c, offset);
@@ -577,9 +548,7 @@ export function flipRectAboutY(rect: Rectangle): Rectangle {
   return new Rectangle(flippedPt1, flippedPt2);
 }
 
-/** Grows or shrinks an axis-aligned rectangle by moving all four edges outward (positive
- * `offset`) or inward (negative) by that distance — the rectangle equivalent of
- * offsetCircleRadius/offsetLineByDistance. Pt1/Pt2 need not already be in min/max order. */
+// positive offset grows, negative shrinks; Pt1/Pt2 in any order
 export function offsetRectangle(rect: Rectangle, offset: number): Rectangle {
   const x0 = Math.min(rect.Pt1.x, rect.Pt2.x) - offset;
   const x1 = Math.max(rect.Pt1.x, rect.Pt2.x) + offset;

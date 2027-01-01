@@ -37,12 +37,8 @@ describe('arcBetweenTravels', () => {
 });
 
 describe('interceptCirclesAndPoint', () => {
-  /**
-   * An unfittable corner has to come back as "no solutions", not as a pair of NaN centres.
-   * Nothing downstream tests for NaN — it survives arc construction, angle math and path building,
-   * and first surfaces as the browser refusing an SVG attribute, long after the render pass that
-   * could have reported it. Empty is what the caller already knows how to fail on.
-   */
+  // no solution must come back empty, not NaN: nothing downstream tests for NaN, and it only surfaces
+  // as the browser refusing an SVG attribute
   it('returns both centres when a circle of that radius can be fitted', () => {
     const solutions = interceptCirclesAndPoint(new Circle(0, 0, 100), { x: 130, y: 0 }, 20);
     expect(solutions).toHaveLength(2);
@@ -123,9 +119,7 @@ describe('fitArcThroughPoints', () => {
   });
 
   it('still fits an arc flat enough to look like a line at drafting scale', () => {
-    // The collinearity guard is relative to the points' own spread for exactly this: a violin's
-    // long arch is a 200mm chord over a fraction of a millimetre of rise, and an absolute epsilon
-    // would refuse it while accepting rounding noise on a small drawing.
+    // the collinearity guard is relative: a long arch is a 200 mm chord with under 1 mm of rise
     const fit = fitArcThroughPoints({ x: -100, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 0.5 })!;
     expect(fit).not.toBeNull();
     expect(fit.radius).toBeCloseTo(10000.25, 6);

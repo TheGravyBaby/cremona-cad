@@ -181,24 +181,12 @@ function unifyTwoConnectedPaths(path1: string, path2: string): string {
   throw new Error('Paths do not share a common endpoint.');
 }
 
-/**
- * Orders and joins a set of connected SVG segments into one path string,
- * greedily attaching whichever segment can connect to either end of the chain.
- */
+// joins connected segments, attaching greedily to either end of the chain
 export function unifyConnectedSvgPaths(paths: string[]): string {
   if (paths.length === 0) return '';
 
-  // Bridge-priority sort ─────────────────────────────────────────────────────
-  // A "bridge" segment connects two junction points: nodes where more than two
-  // segments meet (endpoint frequency > 2).  If the greedy loop picks any other
-  // segment as its seed first, it eventually buries those junction points as
-  // interior nodes of the growing chain, leaving the bridge stranded with no
-  // free end to attach to.
-  //
-  // Fix: rank every segment by (freq(start) + freq(end)) and seed the chain
-  // with the highest-ranking segment.  The bridge rises naturally to the top
-  // because its endpoints each appear in 3+ segments while regular chain arcs
-  // have endpoints that appear exactly twice.
+  // seed with the segment whose ends have the most neighbours: a bridge between junctions (3+ segments)
+  // gets stranded if the chain buries its ends first
   const bridgeEps = 1e-3;
   const quantize   = (v: number) => Math.round(v / bridgeEps) * bridgeEps;
   const ptKey      = (pt: { x: number; y: number }) => `${quantize(pt.x)},${quantize(pt.y)}`;
@@ -255,9 +243,7 @@ export function unifyConnectedSvgPaths(paths: string[]): string {
       }
     }
 
-    // false fails closed — an unjoinable path throws rather than being drawn as
-    // disconnected pieces. True draws it anyway, which reads on the canvas as a
-    // stray whisker off whichever end was left stranded.
+    // false throws on an unjoinable path; true draws it, leaving a visible stray whisker
     let debug = false; // set by developer
     if (!stitched) {
       console.warn("Could not unify all paths. Remaining paths do not share endpoints.");
@@ -285,9 +271,8 @@ export function unifyConnectedSvgPaths(paths: string[]): string {
   return unified;
 }
 
-// the same for segments that make several separate chains, each unified on its own and drawn as a
-// subpath of one path: a drawing in progress whose chains haven't met yet. A finished outline goes
-// through unifyConnectedSvgPaths instead, so a gap in it still fails loudly
+// for a drawing in progress: each chain becomes its own subpath. finished outlines use
+// unifyConnectedSvgPaths, so a gap still fails
 export function unifyConnectedSvgPathGroups(paths: string[]): string {
   const ends = paths.map(path => {
     const props = new svgPathProperties(path.trim());
@@ -309,13 +294,7 @@ export function unifyConnectedSvgPathGroups(paths: string[]): string {
   return [...chains.values()].map(unifyConnectedSvgPaths).join(' ');
 }
 
-/**
- * Stitches a one-sided chain of arcs/line-segments, mirrored about the Y axis, into one closed
- * loop — the shared shape behind every symmetric cutout in this app: only one half needs to be
- * built, and the mirror plus the seam are handled here. `closers` are additional segments that
- * already span both halves (e.g. a horizontal face crossing the centerline) and are added as-is,
- * not mirrored. The chain and closers together must connect end-to-end once combined.
- */
+// one half plus its mirror about x = 0 as a closed loop; closers span both halves, added unmirrored
 export function mirroredLoop(chain: (Arc | [Pt, Pt])[], closers: [Pt, Pt][] = []): string {
   const segs = chain.flatMap(seg => Array.isArray(seg)
     ? [pathFromLine(seg[0], seg[1]), pathFromLine(flipPointAboutY(seg[0]), flipPointAboutY(seg[1]))]
@@ -324,17 +303,8 @@ export function mirroredLoop(chain: (Arc | [Pt, Pt])[], closers: [Pt, Pt][] = []
   return unifyConnectedSvgPaths(segs);
 }
 
-// `differenceFromTwoPaths`/`intersectionFromTwoPaths` need polygon-clipping's robust
-// topology resolution (it correctly handles a block swallowing part of an arc, two
-// blocks overlapping the same arc, a block straddling a join between two arcs, etc.)
-// but its raw output is a flat point cloud with all curve identity destroyed. Every
-// shape fed into these ops here is built from a small, known set of arcs and lines, so
-// the result's boundary can only ever be made of sub-pieces of those same primitives.
-// Rather than approximate the clipped polygon, we tag every sampled point with the
-// primitive it came from, let polygon-clipping resolve topology on the coordinates
-// alone, then walk the result and re-emit one exact A/L command per contiguous run of
-// same-tagged points — collapsing thousands of points back down to a handful of arcs
-// and lines instead of a dense polyline.
+// polygon-clipping resolves the topology but loses the curves, so each sample is tagged with its
+// source arc or line and each same-tagged run re-emitted as one A or L
 
 type PathLineSeg = { type: 'line'; p0: Pt; p1: Pt };
 
@@ -438,9 +408,7 @@ function distanceToBoundedSegment(px: number, py: number, p0: Pt, p1: Pt): numbe
   return Math.hypot(px - (p0.x + dx * t), py - (p0.y + dy * t));
 }
 
-// Most output points pass through polygon-clipping unchanged and resolve via the exact
-// coordinate lookup; only the handful of brand-new vertices it creates at true
-// intersections need this geometric fallback.
+// the exact coordinate lookup catches most points; only new intersection vertices need geometry
 function classifyPoint(px: number, py: number, segments: PathSeg[], lookup: Map<string, number>): number {
   const hit = lookup.get(quantizeKey(px, py));
   if (hit !== undefined) return hit;
@@ -459,12 +427,8 @@ type Run = { segIndex: number; points: [number, number][] };
 
 const MAX_SNAP_DIST = 1; // mm — comfortably above sampling-induced sagitta error, comfortably below any real feature size
 
-// The vertex polygon-clipping computes where a clip edge crosses a sampled arc is only
-// approximate — it's intersecting a polyline approximation of the circle, not the true
-// circle — leaving a hair's-width gap to the arc's nearest exact sample point. Recompute
-// the crossing analytically from the two exact primitives that actually meet there, so
-// the arc can start exactly on target instead of needing a connector segment to close
-// the gap.
+// the clipper intersects a sampled arc, leaving a hair's gap, so the crossing is recomputed from the
+// two exact primitives
 function exactIntersection(segA: PathSeg, segB: PathSeg, hint: [number, number]): [number, number] | null {
   let candidates: Pt[];
 
@@ -506,9 +470,7 @@ function snapRunBoundaries(runs: Run[], segments: PathSeg[]): void {
     const first = runs[j].points[0];
     const gap = Math.hypot(last[0] - first[0], last[1] - first[1]);
     if (gap < 1e-6) continue;
-    // a vertex two source segments share is tagged to only one of them, and polygon-clipping can drop
-    // the collinear samples beside it, leaving a gap past MAX_SNAP_DIST: hand the vertex to the other
-    // run too, so a straight isn't drawn as a connector and a shortened copy of itself
+    // a shared vertex is tagged to one segment only and can leave a gap: give it to the other run too
     if (isSegEndpoint(segments[runs[j].segIndex], last)) {
       runs[j].points.unshift(last);
       continue;
@@ -560,9 +522,7 @@ function ringToPrimitivePath(ring: [number, number][], segments: PathSeg[], look
     const first = run.points[0];
     const last = run.points[run.points.length - 1];
 
-    // Corner-tie classification (a shared vertex between two segments) can hand a run
-    // a first point that isn't exactly where the pen currently sits — connect to it
-    // explicitly rather than silently cutting a shortcut across the gap.
+    // a corner vertex can leave the run starting off the pen: draw to it rather than cut the gap
     if (!penMatches(first)) {
       d += ` L ${first[0]} ${first[1]}`;
       pen = first;
@@ -581,9 +541,7 @@ function ringToPrimitivePath(ring: [number, number][], segments: PathSeg[], look
     const a0 = angleOf(first);
     const aEnd = angleOf(last);
 
-    // direction comes from an interior sample, not points[1]: a run's first point is the
-    // clip crossing (approximate, then snapped exact), which can land just past points[1] —
-    // the first step then reads backwards, flipping the sweep and drawing the major arc
+    // direction from a middle sample: the snapped crossing can land past points[1] and flip the sweep
     const ccw = run.points.length > 2
       ? normalizeRadians(angleOf(run.points[Math.floor(run.points.length / 2)]) - a0) <= normalizeRadians(aEnd - a0)
       : normalizeRadians(aEnd - a0) <= TURN.half;
@@ -599,12 +557,8 @@ function ringToPrimitivePath(ring: [number, number][], segments: PathSeg[], look
   return d + ' Z';
 }
 
-// Takes every clip path in one shot (polygon-clipping natively subtracts/intersects
-// against the union of any number of clip geoms in a single pass). Doing this instead
-// of folding clip paths in one at a time matters: each pass re-samples and
-// re-classifies the *entire* subject boundary, including joints nowhere near that
-// particular clip shape, so chaining N calls gives N chances for floating-point noise
-// to nick the same untouched joint and compound into a cluster of stray micro-segments.
+// all clips in one pass: each pass re-samples the whole subject, so chaining them piles up stray
+// micro-segments
 function booleanOpFromPaths(subjectPath: string, clipPaths: string[], op: 'difference' | 'intersection', distancePerSample = 0.5): string {
   type Pair = [number, number];
   type MultiPolygon = Pair[][][];
@@ -663,11 +617,8 @@ export function intersectionFromTwoPaths(path1: string, path2: string): string {
   return booleanOpFromPaths(path1, [path2], 'intersection');
 }
 
-// `bottom` is a stroke, not an area: it is cut wherever it crosses `top`'s outline and each piece
-// sorted by whether `top` covers it, so unlike the booleans above nothing of `top`'s own outline
-// enters the result. `bottom`'s lines, arcs and cubics come back exact; `top`'s curves are
-// flattened to `stepMm`. Several `top` paths cover as their union, and subpaths within one cover
-// even-odd, so a ring leaves its hole uncovered. A piece lying along `top`'s edge stays visible.
+// `bottom` is a stroke, cut where it crosses `top`; its curves stay exact, top's are flattened.
+// `top` paths cover as a union, even-odd within one; edges along `top` stay visible
 export function occludePath(bottom: string, top: string | string[], stepMm = 0.25): { visible: string; hidden: string } {
   const covers = (Array.isArray(top) ? top : [top]).map(path =>
     parseStrokeSubpaths(path).map(sub => flattenSubpath(sub, stepMm)).filter(poly => poly.length >= 3));
@@ -861,14 +812,7 @@ function strokeSegCrossings(seg: StrokeSeg, q0: Pt, q1: Pt): number[] {
   return ts.filter(t => onEdge(along(cubicBezierPoint(seg.p0, seg.c1, seg.c2, seg.p1, t))));
 }
 
-// a closed subpath as a polygon: lines by their own ends, curves cut into chords of at most stepMm
-// a path's subpaths as polylines, every command's endpoint a vertex and its curves flattened to
-// `stepMm`: the corners stay exact, which sampling by length alone cuts. Each comes back as a ring,
-// its last point left off; `withEnds` adds it, a closed subpath's being its first again, for
-// telling an open run from a loop and walking either to its end
-// a path carried through a smooth map of the plane, each line, arc and cubic of it as cubic spans
-// through the map's own images, halved until they keep within tolMm. The map bends straight lines
-// and circles into curves of its own, so nothing comes back as a line or an arc
+// curves go through the map as cubic spans within tolMm; no line or arc comes back as one
 export function warpPath(d: string, warp: (pt: Pt) => Pt, tolMm: number): string {
   return combinePathStrings(parseStrokeSubpaths(d).map(sub => pathFromSpans(sub.segs.flatMap(seg => calcFittedSpans(t => {
     const q = warp(strokeSegAt(seg, t));
@@ -1036,9 +980,7 @@ function cubicCurvature(p: PathPiece & { kind: 'cubic' }, t: number): number {
   return (v.x * acc.y - v.y * acc.x) / (speed * speed * speed);
 }
 
-// `left` to the left of travel. A line shifts and an arc keeps its centre, both exactly; a cubic
-// is rebuilt from pieces carrying the offset's own tangent, which runs parallel to the original's
-// and is scaled by 1 − left·κ — the factor that reaching zero means the offset has folded.
+// lines and arcs offset exactly; cubics are rebuilt, and 1 − left·κ reaching 0 means a fold
 function offsetPiece(p: PathPiece, left: number): PathPiece[] | null {
   if (p.kind === 'line') {
     const n = leftOf(pieceTangent(p, 0));
@@ -1192,10 +1134,8 @@ function offsetSubpath(pieces: PathPiece[], closed: boolean, left: number): Path
         trimmedCorners.add(i);
         continue;
       }
-      // a sliver of a piece beside an inside turn is swallowed whole, its offset lying past where
-      // its neighbours' offsets meet: the step a mould's block notch leaves where it lands just
-      // inside the outline. The neighbours are trimmed against each other instead, which takes
-      // off no more than the sliver's length, so only one well under the offset is let go
+      // a sliver beside an inside turn is swallowed (the step at a mould's block notch): neighbours trim
+      // each other, losing at most the sliver's length, so only one well under the offset goes
       const k = (j + 1) % n, h = (i - 1 + n) % n;
       const ahead = sliver(pieces[j]) && j !== 0 && k !== i && (closed || j + 1 < n) ? meet(chains[i], chains[k]) : null;
       if (ahead) {
@@ -1231,14 +1171,8 @@ function offsetSubpath(pieces: PathPiece[], closed: boolean, left: number): Path
   return chains.flatMap((chain, i) => [...chain, ...joins[i]]);
 }
 
-/**
- * A parallel copy of a path `distance` away: positive grows a closed loop (one ending with Z, or
- * drawn back to its start) and moves an open run to the right of its travel, the same side a
- * positive offset takes an arc drawn counterclockwise.
- * Corners are mitred. A sliver of a piece at an inside turn, under a quarter of the distance, is
- * swallowed. Null when the offset would fold over itself — an inward step deeper than a bend or
- * past a corner's neighbours — or when the path holds something it can't offset.
- */
+// positive grows a closed loop, or moves an open run right of travel. mitred corners; null when the
+// offset would fold or the path can't be offset
 export function offsetPath(d: string, distance: number): string | null {
   const subpaths = pathPieces(d);
   if (!subpaths || subpaths.length === 0) return null;
@@ -1260,15 +1194,7 @@ export function offsetPath(d: string, distance: number): string | null {
   return out.join(' ');
 }
 
-/**
- * Build an SVG polyline path for a catenary arch curve.
- *
- * @param hEff   Effective arch height above the plate-edge reference level.
- * @param span   Length of the arch span along canvas Y.
- * @param yStart Canvas Y at the bottom end of the span.
- * @param xBase  Canvas X at zero arch contribution (plate edge at the rib ends).
- * @param sign   +1 for top plate (arches right), −1 for back plate (arches left).
- */
+// sign: +1 top plate (arches right), −1 back; xBase is x at zero arch
 export function buildCatenaryPath(
   hEff: number,
   span: number,
@@ -1301,9 +1227,7 @@ function hermitePath(start: Pt, end: Pt, us: number[], at: (u: number) => Pt, sl
   return parts.join(' ');
 }
 
-// a chain hung from start and end, its axis square to the chord and its lowest point `sag` off the
-// chord's middle — positive sags to the left of start→end. Steps are even in arc length, so a deep
-// U is followed as closely at its steep ends as at the bottom.
+// axis square to the chord, positive sag left of start→end; steps even in arc length
 export function catenaryBetween(start: Pt, end: Pt, sag: number, segments = 16): string {
   const L = dist(start, end);
   if (L < 1e-9 || Math.abs(sag) < 1e-9) return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
@@ -1334,9 +1258,7 @@ export function battenPath(pins: Pt[], closed: boolean): string {
   return `M ${spans[0][0].x} ${spans[0][0].y} ${cubics.join(' ')}${closed && spans.length > 2 ? ' Z' : ''}`;
 }
 
-// the trochoid arch of trochoidNorm stood on the chord from start to end, its crown `depth` off the
-// chord's middle — positive to the left of start→end. Steps are even in the rolling angle, which
-// crowds them towards the ends where a full cycloid turns hardest.
+// crown `depth` off the chord, positive left of start→end; steps even in rolling angle
 export function cycloidBetween(start: Pt, end: Pt, depth: number, factor: number, pct: number, segments = 24): string {
   const L = dist(start, end);
   if (L < 1e-9 || Math.abs(depth) < 1e-9) return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
@@ -1358,11 +1280,7 @@ export function cycloidBetween(start: Pt, end: Pt, depth: number, factor: number
   return hermitePath(start, end, Array.from({ length: segments + 1 }, (_, i) => i / segments), at, slope);
 }
 
-/**
- * Build an SVG polyline path for a trochoid/cycloid arch curve.
- * d=0 gives a raised cosine; d=1 gives the standard cycloid.
- * `pct` (see {@link trochoidNorm}) clips the flat cusp ends; default 1 (full).
- */
+// d = 0 is a raised cosine, d = 1 a cycloid; pct clips the flat ends (see trochoidNorm)
 export function buildCycloidPath(
   hEff: number,
   span: number,
@@ -1384,12 +1302,7 @@ export function buildCycloidPath(
   return pts.join(' ');
 }
 
-/**
- * Build an SVG polyline path for a spline arch curve. Control points `{ t, z }`
- * where `t` is normalized full-span position (0 = upper plate edge, 1 = lower
- * plate edge) and `z` is arch height there; `peak` is where the arch reaches
- * `hEff`. See {@link archSplineKnots}.
- */
+// control points {t, z}: t runs 0 at the upper plate edge to 1 at the lower, z is arch height
 export function buildSplinePath(
   hEff: number,
   span: number,
@@ -1413,15 +1326,9 @@ export function buildSplinePath(
 }
 
 
-// ===== Arch curve evaluators =====
-// The evaluable counterparts of the path builders above, for querying an arch
-// height at a single station. Out-of-span positions return 0 (the plate-edge
-// reference level).
 
-// the polygon shrunk by `d` on every side: what is left of it further than `d` from its edge,
-// the largest piece when the shrink cuts it in two. Where a parallel offset folds over, at a sharp
-// corner or across a narrow neck, this does not: the band within `d` of the edge is discs set
-// along it, `step` apart, taken away. Null when nothing is left
+// the polygon shrunk by d, largest piece only, null if none. takes a band of discs off the edge, so
+// it holds up where a parallel offset folds
 export function erodePolygon(ring: Pt[], d: number, step = d / 4): Pt[] | null {
   if (ring.length < 3 || !(d > 0)) return null;
   const closed = dist(ring[0], ring[ring.length - 1]) < 1e-9 ? ring : [...ring, ring[0]];
@@ -1468,9 +1375,8 @@ export function erodePolygon(ring: Pt[], d: number, step = d / 4): Pt[] | null {
   return best ? best.map(([x, y]) => new Pt(x, y)) : null;
 }
 
-// the ground a scalar field stands at or above each level, traced on a grid over the box and cut to
-// a loop, with `holes` cut out of it: per level, polygons each of an outer ring and its holes, the
-// levels in the order given
+// per level, in the order given: the area at or above it inside the loop, less `holes`, as polygons
+// with holes
 export function fieldBands(valueAt: (x: number, y: number) => number, box: { minX: number; maxX: number; minY: number; maxY: number }, gridMm: number, levels: number[], clip: Pt[] | null, holes: Pt[][] = []): { level: number; polygons: Pt[][][] }[] {
   const x0 = box.minX - gridMm, y0 = box.minY - gridMm;
   const nx = Math.floor((box.maxX + gridMm - x0) / gridMm) + 2;
@@ -1495,21 +1401,15 @@ export function fieldBands(valueAt: (x: number, y: number) => number, box: { min
   return out;
 }
 
-// a height field sampled row by row: whatever one row shares between every sample on it (a
-// section solve, the outline's crossings) is built once by rowAt and handed to every zAt on that
-// row. zAt is null off the surface; halfAt is the row's half width about x = 0, null where the
-// row misses the surface
+// rowAt builds what one row shares, once. zAt is null off the surface, halfAt where a row misses it
 export interface RowSampledField<R> {
   rowAt: (y: number) => R;
   halfAt: (row: R) => number | null;
   zAt: (x: number, y: number, row: R) => number | null;
 }
 
-// a height field's surface carried in square to itself by a depth read where it's carried from, as
-// a shell's inside stands under its outside: the inside's height over (x, y), or null off the field.
-// The carried point lands beside the one it left, so the start is walked back by each miss; on the
-// slopes of a carved plate the miss is under a millimetre and a few steps settle it. `normal` and
-// `depth` are the surface's where the start came to rest
+// the inside surface, `depth` in along the normal. the start point is walked back by each miss, which
+// converges in a few steps on a plate's slopes
 export function normalOffsetAt(zAt: (x: number, y: number) => number | null, depthAt: (x: number, y: number) => number, x: number, y: number, h = 0.25, tolerance = 1e-3, maxSteps = 8): { z: number; normal: Vec3; depth: number } | null {
   let ux = x, uy = y, inner: { z: number; normal: Vec3; depth: number } | null = null;
   for (let step = 0; step < maxSteps; step++) {
@@ -1540,10 +1440,8 @@ export function heightFieldNormalAt(zAt: (x: number, y: number) => number | null
   return unitVec3({ x: -zx, y: -zy, z: 1 });
 }
 
-// the field's contour map: heights on a grid, marching squares, every ring clipped to the outline.
-// Positive levels never reach the outline (a flat margin always separates them from the edge), so
-// only the levels at or below zero are clipped. Off the surface the grid reads far below for the
-// positive levels and far above for the rest, so a ring closes on the surface's edge either way
+// positive levels never reach the outline, so only those <= 0 are clipped. off the surface the grid
+// reads low or high by level, so rings still close
 export function buildContourRings<R>(
   field: RowSampledField<R>, outline: Pt[], box: { xMax: number; yMin: number; yMax: number }, stepMm: number, gridMm: number,
 ): { level: number; rings: [number, number][][] }[] {

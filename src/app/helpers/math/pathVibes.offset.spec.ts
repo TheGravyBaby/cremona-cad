@@ -77,10 +77,8 @@ describe('offsetPath', () => {
     expect(corners(offsetPath(d, -3)!)).toContainEqual([+(10 - Math.sqrt(13 * 13 - 9)).toFixed(9), 3]);
   });
 
-  // a notch edge landing a hair inside the outline leaves a step thinner than the bit: the grown
-  // loop meets past both neighbours' ends, cuts the step's tip back by no more than its width, and
-  // still runs around everything else. Drawn both ways round, so the step comes before and after
-  // the inside turn
+  // a notch landing just inside the outline leaves a step thinner than the bit, which may be cut back
+  // by its own width. drawn both ways, so the step falls before and after the inside turn
   it('swallows a sliver step at an inside turn', () => {
     const step = 0.05;
     const ccw = `M 0 0 L 20 0 L 20 10 L ${20 + step} 10 L 15 20 L 0 20 Z`;

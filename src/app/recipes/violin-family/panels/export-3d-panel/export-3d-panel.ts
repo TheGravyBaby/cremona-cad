@@ -341,7 +341,7 @@ export class Export3dPanel extends PanelComponentBase implements OnInit, OnDestr
       let outline = back ? [renderBackPlate(p, pc, this.pal, solvedRibArcs(p))] : [renderPlateContour(p, pc, this.pal, this.flags, false, false), renderFholes(p, this.pal)];
       return [
         ...outline,
-        renderTranslatedLayers([renderFemMesh(s, this.pal), renderSolveFailures(s.failures, this.pal.alert)], back ? -p.body.width * PLATE_LAYOUT_GAP : 0),
+        renderTranslatedLayers([renderFemMesh(s, p.body.height, this.pal), renderSolveFailures(s.failures, this.pal.alert)], back ? -p.body.width * PLATE_LAYOUT_GAP : 0),
       ];
     }
     return views ? renderNeckViews(p, n!, pc, this.pal, { ground: true, front }) : [renderPlateContour(p, pc, this.pal, this.flags, false), renderFholes(p, this.pal), ...front];
@@ -1754,7 +1754,7 @@ function calcSoundPostVolume(p: ViolinFamilyParams): number | null {
 // the mesh in plan, every element filled in the thickness it carries, banded as the graduation
 // map is, so what the deck holds can be checked against what was graduated; the bar's web is the
 // line it stands on
-export const renderFemMesh = (s: FemSolve, pal: PanelPalette) => (g: any, ui: any): void => {
+export const renderFemMesh = (s: FemSolve, bodyHeight: number, pal: PanelPalette) => (g: any, ui: any): void => {
   if (!s.triangles.length) return;
   let bands = new Map<number, string[]>();
   for (let [a, b, c] of s.triangles) {
@@ -1764,7 +1764,7 @@ export const renderFemMesh = (s: FemSolve, pal: PanelPalette) => (g: any, ui: an
     else bands.set(level, [d]);
   }
   for (let [level, paths] of bands) {
-    renderFilledPath(paths.join(' '), rampFill((level + 0.5) * CONTOUR_INTERVAL), 1, 'nonzero')(g, ui);
+    renderFilledPath(paths.join(' '), rampFill((level + 0.5) * CONTOUR_INTERVAL, bodyHeight), 1, 'nonzero')(g, ui);
   }
   renderPath([...bands.values()].flat().join(' '), pal.neutral, STROKE_WEIGHT.guide, 0.5)(g, ui);
   if (s.web.length) {

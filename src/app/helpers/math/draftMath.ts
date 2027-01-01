@@ -7,12 +7,7 @@ import {
 
 // ===== Circles =====
 
-/**
- * The two points on circle `C` where a line from external point `P` is tangent to it — PT ⊥ CT,
- * so triangle P-C-T is right-angled at T, giving the tangent points' angle off `C` as
- * `angleFromCenter(C, P) ± acos(C.r / dist(P, C))`. Returns `[]` when `P` is inside or on `C`
- * (no tangent line exists).
- */
+// [] when P is inside or on C
 export function tangentPointsFromExternalPoint(P: Pt, C: Circle): Pt[] {
   const d = dist(P, C);
   if (d <= C.r) return [];
@@ -24,13 +19,8 @@ export function tangentPointsFromExternalPoint(P: Pt, C: Circle): Pt[] {
   ];
 }
 
-/**
- * Every line tangent to both circles, as its pair of tangent points `[onC1, onC2]` — the two
- * outer tangents, then the two crossing between the circles. With the line's unit normal `n`, the
- * points are `C1 + r1·n` and `C2 ± r2·n`, and the line being square to `n` pins `n`'s component
- * along the centre line to `(r1 ∓ r2) / d`. Pairs that can't exist (one circle inside the other,
- * or overlapping for the crossing pair) are left out.
- */
+// pairs of tangent points [onC1, onC2], the two outer tangents then the two crossing ones. pairs that
+// can't exist are left out
 export function commonTangents(C1: Circle, C2: Circle): [Pt, Pt][] {
   const d = dist(C1, C2);
   if (d < 1e-9) return [];
@@ -78,11 +68,8 @@ export function circleCircleIntersections(C1: Circle, C2: Circle, approx: boolea
   ];
 }
 
-// T is a line, Q is a fixed circle, solve the position of P given a R where P is tangent to both T and Q
-// in this case m is a standard y/x slope
-// side (+1/-1) picks which side of T the solved circle sits on. The line has up to two tangent
-// solutions on that side; near picks whichever one's center sits closest to it. Returns null when
-// the two constraints can't be met at all.
+// a circle of radius Pr tangent to line t (m = y/x slope) and circle Q. side (+1/-1) picks the side
+// of t, near picks between the two solutions; null when none
 export function solveTangentCircleAndLine(t: Line, Q: Circle, Pr: number, diff: boolean, side: 1 | -1, near: Pt): Circle | null {
   // we know that the line drawn from C center to the center of Q must have some properties
   // if diff, dist = P.r - Q.r; if sum, dist = P.r +  Q.r
@@ -93,16 +80,11 @@ export function solveTangentCircleAndLine(t: Line, Q: Circle, Pr: number, diff: 
   let normalToT = lineNormal(t)
   let parallelLine = offsetLineByDistance(t, side * Pr);
 
-  // now we need to solve for the point along Cy where the distance to Q is equal to dist
-  // first find the distance between the line t and the center of Q — signed, so moving Q by it
-  // lands exactly on parallelLine regardless of which side Q started on
+  // signed distance from t to Q's centre, so moving Q by it lands on parallelLine from either side
   let Qfoot = closestPointOnLine(Q, parallelLine).point
   let QtoT = dot(subVec(Qfoot, Q), normalToT)
 
-  // we have two sides of a right triangle, we can solve for the third
-  // scale-aware tolerance so a genuinely-tangent case doesn't get knocked negative
-  // by floating point noise and reported as "no solution" (same idea as
-  // circleCircleIntersections' eps and lineCircleIntersectionWithTolerance)
+  // scale-aware tolerance, so a tangent case isn't lost to float noise
   let discriminant = PtoQ * PtoQ - QtoT * QtoT;
   let scale = Math.max(1, Math.abs(PtoQ), Math.abs(QtoT));
   let eps = 1e-9 * scale * scale;
@@ -121,13 +103,7 @@ export function solveTangentCircleAndLine(t: Line, Q: Circle, Pr: number, diff: 
 
 
 export function interceptCirclesAndPoint(L: Circle, P: Pt, Cr: number): Circle[] {
-  //  P *
-  //     /\ Cr
-  //    / / Cr
-  //   / /
-  //  / /
-  //  //  <-phi inside that lil triangle
-  //  L
+  // phi is the angle at L in the triangle of L, P and the wanted centre
 
   let LP = dist(L, P);
   let outside = LP > L.r
@@ -140,10 +116,7 @@ export function interceptCirclesAndPoint(L: Circle, P: Pt, Cr: number): Circle[]
   // Cr^2 = LP^2 + CrLr^2 - 2*LP*CrLr*cos(phi)
   let cosPhi = (LP*LP + LrCr*LrCr - Cr*Cr) / (2 * LP * LrCr);
 
-  // No triangle closes when that leaves the cosine domain — no circle of radius Cr is both tangent
-  // to L and through P. Report it as no solutions, the way interceptCirclesAndPointCompound does:
-  // Math.acos would hand back NaN instead, and a NaN centre travels all the way to the SVG before
-  // anything notices, so the caller never gets the chance to fail.
+  // no such circle: return none, since acos would hand a NaN centre all the way to the SVG
   if (!Number.isFinite(cosPhi) || cosPhi < -1 || cosPhi > 1) return [];
 
   let phi = Math.acos(cosPhi);
@@ -164,27 +137,8 @@ export function interceptCirclesAndPoint(L: Circle, P: Pt, Cr: number): Circle[]
 }
 
 export function interceptCirclesAndPointCompound(L: Circle, P: Pt, Cr1: number, Cr2: number, Ctheta: number): {C1: Circle, C2: Circle}[] {
-  // C1 is externally tangent to L, so its center is always at distance (L.r + Cr1) from L's center.
-  // C2 is internally tangent to C1 (since Cr2 < Cr1), so C2's center sits (Cr1 - Cr2) from C1's center
-  // along the direction Ctheta — the same direction as the tangent point T on C1's boundary.
-  //
-  //   T = C1.center + Cr1 * (cos Ctheta, sin Ctheta)       <- tangent point on C1
-  //   C2.center = C1.center + (Cr1 - Cr2) * (cos Ctheta, sin Ctheta)
-  //
-  // The final constraint is that C2 must reach P:
-  //   dist(C2.center, P) = Cr2
-  //
-  // Substituting C2.center = C1.center + offset:
-  //   dist(C1.center + offset, P) = Cr2
-  //   dist(C1.center, P - offset) = Cr2      <- shift P by -offset
-  //
-  // So C1's center must lie on TWO circles simultaneously:
-  //   1. Circle centered at L       with radius (L.r ± Cr1)   [tangent to L]
-  //        - P outside L → C1 outside L → external tangency → L.r + Cr1
-  //        - P inside  L → C1 inside  L → internal tangency → L.r - Cr1
-  //   2. Circle centered at Q=P-offset with radius Cr2        [C2 reaches P]
-  //
-  // Their intersections give the two possible C1 centers directly.
+  // C2 is tangent inside C1 at T (angle Ctheta), so its centre is C1 + (Cr1 - Cr2) along Ctheta.
+  // dist(C1, P - offset) = Cr2 and dist(C1, L) = L.r ± Cr1 (+ when P is outside L): intersect them
 
   const offset: Pt = {
     x: (Cr1 - Cr2) * Math.cos(Ctheta),
@@ -213,11 +167,8 @@ export function interceptCirclesAndPointCompound(L: Circle, P: Pt, Cr1: number, 
   });
 }
 
-// the compound pair placed by how far C2 turns rather than where it takes over: `sweep` is the
-// signed turn round C2, counterclockwise positive, from its tangency with C1 to P. From C1's
-// centre, C2's centre and then P are two fixed legs that turn together, so C1 sits a fixed
-// distance from P as well as from L: closed form, no search. The first pair is the one with C1
-// counterclockwise of the line from L to P. Equal radii make one circle, with no handover to find
+// sweep is C2's signed turn (ccw +) from tangency with C1 to P. C1 sits a fixed distance from P and
+// from L, so no search. first result is C1 ccw of L→P; equal radii have no handover
 export function interceptCirclesAndPointCompoundBySweep(L: Circle, P: Pt, Cr1: number, Cr2: number, sweep: number): { C1: Circle; C2: Circle }[] {
   if (Math.abs(Cr1 - Cr2) < 1e-9) return [];
   const pInsideL = dist(L, P) < L.r;
@@ -257,19 +208,8 @@ export function findJoiningCircleFromCircleAndPoint(U: Circle, P: Pt): Circle {
 }
 
 export function findJoiningCircleOfKnownRadius(U: Circle, R: number, max: boolean = true): Circle {
-  //        C(0, Cy)
-  //        | \
-  //        |  \
-  // C.r- b |   \ C.r - U.r
-  //        |    \
-  //        |-----\ (U.x, U.y)
-  //     b  |  x   \ U.r
-  //        |
-  //        P(0, Cy-C.r)
+  // right triangle: (C.r - U.r)² = (C.r - b)² + U.x², with C at (0, Cy) and P at (0, Cy - C.r)
 
-  // the length b is the defined by the "cutoff" from the center of U
-  // we make a right triangle above with two known sides, meaning we can solve the other
-  // (C.r-U.r)^2 = (C.r-b)^2 + x^2
 
   let RadDiff = R - U.r
   let bPlus = R + Math.sqrt(RadDiff*RadDiff - U.x*U.x);
@@ -291,12 +231,7 @@ export function inscribeCircleWithinCircle(outerCirle: Circle, innerCircleRadius
 }
 
 
-/**
- * Rounds a right-angle corner at `P` — where a vertical edge meets a horizontal one — with an
- * arc of the given radius. `into` says which quadrant the round cuts into, relative to `P`: each
- * component is +1 or -1, the direction (x, then y) from the corner toward the region being
- * smoothed. Returns null when radius is non-positive.
- */
+// into is ±1 per axis, from the corner toward the side being rounded; null when radius <= 0
 export function filletRightAngleCorner(P: Pt, into: Pt, radius: number): Arc | null {
   if (radius <= 0) return null;
   const center: Pt = { x: P.x + into.x * radius, y: P.y + into.y * radius };
@@ -307,13 +242,8 @@ export function filletRightAngleCorner(P: Pt, into: Pt, radius: number): Arc | n
 
 export type FilletPiece = { line: [Pt, Pt] } | { circle: Circle };
 
-/**
- * A round of radius `r` tangent to two pieces — lines taken as running on past their ends, arcs as
- * their whole circle — with each clicked (`pickA`, `pickB`) on the part to keep. Its centre sits
- * where the two pieces, each moved `r` towards it, cross; of those crossings the one wanted is the
- * one that makes a smooth run from pickA along A, round the fillet, and along B to pickB. Ties go
- * to the shortest round. Null when nothing fits.
- */
+// lines run on past their ends, arcs are whole circles; pickA and pickB mark the parts to keep.
+// takes the smooth run from pickA to pickB, the shortest round on ties, null if none
 export function filletBetween(a: FilletPiece, b: FilletPiece, r: number, pickA: Pt, pickB: Pt):
   { center: Pt; atA: Pt; atB: Pt; ccw: boolean; sweep: number } | null {
   if (!(r > 0)) return null;
@@ -372,18 +302,10 @@ export function filletBetween(a: FilletPiece, b: FilletPiece, r: number, pickA: 
 }
 
 
-// ===== Arc construction =====
-// These take center/radius/angles loose rather than an Arc, because their callers are the canvas
-// tools, whose ArcShape stores `center: Pt` and `radius` separately. Arc's own `start`/`end` carry
-// the *minor*-sweep convention of pathFromArc; the functions below sweep strictly CCW (see
-// arcPathData), so reusing Arc here would silently mix two conventions in one type.
+// loose center/radius/angles, not Arc: these sweep strictly ccw (see arcPathData), while Arc's
+// start/end mean the minor sweep of pathFromArc
 
-/**
- * Given two boundary angles on a circle, returns them as (startAngle, endAngle) oriented so
- * the CCW arc between them is the minor (<=180°) one by default, or the major (>180°) one when
- * `preferLong` is true — swapping which angle is "start" is the only way to pick between the
- * two arcs that share the same two boundary points, since arcPathData always sweeps CCW.
- */
+// angles ordered so the ccw sweep between them is the minor arc, or the major with preferLong
 export function pickArcOrientation(a: number, b: number, preferLong: boolean): { startAngle: number; endAngle: number } {
   const span = normalizeRadians(b - a);
   const isMinor = span <= TURN.half;
@@ -394,17 +316,8 @@ export function pickArcOrientation(a: number, b: number, preferLong: boolean): {
  * below returns, whatever constraints it solved from. */
 export type ArcFit = { center: Pt; radius: number; startAngle: number; endAngle: number };
 
-/**
- * The arc ending at `start` and `end`, centered wherever on their perpendicular bisector sits
- * nearest `centerHint`. A center equidistant from both ends can only lie on that bisector, so the
- * third click is free to land anywhere and only its position *along* the bisector changes the
- * radius — projecting rather than rejecting is what lets the center be clicked by eye. Returns
- * null when the two ends coincide, leaving no bisector to project onto.
- *
- * The minor (<=180°) arc by default and the major one when `preferLong` is true, same as the
- * center-first constructions — so the arc always bulges away from the center, and pulling the
- * center further off widens the sweep rather than flipping it.
- */
+// the arc from start to end with its centre projected from centerHint onto their bisector; minor arc
+// unless preferLong, null when the ends coincide
 export function fitArcFromEndsAndCenter(start: Pt, end: Pt, centerHint: Pt, preferLong = false): ArcFit | null {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -425,17 +338,8 @@ export function fitArcFromEndsAndCenter(start: Pt, end: Pt, centerHint: Pt, pref
   return { center, radius, startAngle, endAngle };
 }
 
-/**
- * The unique circle through `start` and `end` that is tangent to direction
- * `startTangent` at `start` — lets an arc continue smoothly from an existing
- * line/arc endpoint instead of being built from an independent center point.
- * Returns null when `end` lies on the tangent line itself (no finite circle fits).
- *
- * That circle still has two arcs connecting `start` and `end`; only one of them actually
- * continues smoothly from `startTangent` (the other kinks backwards at `start`) — that's the
- * one returned by default. Pass `preferOther: true` (e.g. while an angle-lock-style modifier
- * is held) to deliberately take the other one instead, trading the smooth join for its sweep.
- */
+// the arc leaving start along startTangent to end; null when end is on that line. preferOther takes
+// the other arc, which kinks back at start
 export function fitTangentArc(start: Pt, startTangent: number, end: Pt, preferOther = false): ArcFit | null {
   const tx = Math.cos(startTangent);
   const ty = Math.sin(startTangent);
@@ -456,38 +360,22 @@ export function fitTangentArc(start: Pt, startTangent: number, end: Pt, preferOt
   const startAngle = angleFromCenter(center, start);
   const endAngle = angleFromCenter(center, end);
 
-  // arcPathData always sweeps CCW from startAngle to endAngle, but the CCW direction of travel
-  // at `start` only matches `startTangent` when r > 0 — when r < 0 it points exactly backwards,
-  // so swapping which boundary angle is labeled "start" is what actually continues smoothly
-  // from the tangent, rather than (depending on where `end` lands) rendering the wrong one of
-  // the two arcs that share these boundary points. `preferOther` inverts that choice.
+  // r < 0 means ccw travel at start runs backwards from startTangent, so the angles swap;
+  // preferOther inverts the choice
   const useAsIs = preferOther ? !(r > 0) : r > 0;
   return useAsIs
     ? { center, radius, startAngle, endAngle }
     : { center, radius, startAngle: endAngle, endAngle: startAngle };
 }
 
-/**
- * The unique circle through three points, returned as the arc that actually passes through
- * `through` — the one arc construction that needs no center at all, which is what makes it the
- * tool for tracing a curve you can see. Returns null when the three points are collinear (no
- * finite circle fits) or two of them coincide.
- *
- * Which of that circle's two arcs comes back is decided by `through` itself rather than by any
- * minor/major rule, so dragging the third point across the chord grows the sweep continuously
- * past 180° instead of snapping back. `preferOther: true` takes the complementary arc — the same
- * circle, swept the far way round, the part that does *not* contain `through`.
- */
+// the arc from start to end passing through `through`, or the rest of the circle with preferOther;
+// null when collinear or coincident
 export function fitArcThroughPoints(start: Pt, end: Pt, through: Pt, preferOther = false): ArcFit | null {
-  // Collinearity is measured against the points' own spread rather than an absolute epsilon:
-  // the determinant scales with area, so a fixed threshold would reject a genuinely flat arc
-  // (a violin's long arch is exactly that) at one drawing scale and accept noise at another.
+  // relative to the points' spread: a fixed epsilon would reject a long arch, which is a flat arc
   const scale = Math.max(dist(start, end), dist(start, through), dist(end, through));
   if (scale < 1e-9) return null;
 
-  // solved with `start` at the origin and translated back, rather than straight from world
-  // coordinates: the determinant differences the squares of the inputs, so a drawing sitting far
-  // from the origin would lose most of its precision to cancellation before the divide
+  // solved about `start`: far from the origin, the squared terms lose precision to cancellation
   const bx = end.x - start.x;
   const by = end.y - start.y;
   const cx = through.x - start.x;
@@ -521,9 +409,8 @@ export function arcContinuingFrom(P: Pt, travel: number, radius: number, sweep: 
   return new Arc(cx, cy, radius, start, start + sweep);
 }
 
-// G1 chain closing step: the one arc from P tangent to `travel` that lands tangent to the line
-// through A along lineDir; radius and turn direction fall out of a single signed solve, so an
-// overshot chain still closes (as an inflection). null if parallel or the turn exceeds 180°.
+// closes a G1 chain: the arc from P along `travel` tangent to the line through A. an overshot chain
+// closes as an inflection; null if parallel or past 180°
 export function arcTangentToLine(P: Pt, travel: number, A: Pt, lineDir: Pt): Arc | null {
   const exit = Math.atan2(lineDir.y, lineDir.x);
   // exit point is P + r*(N(travel) - N(exit)); on the line, that's linear in r
@@ -540,9 +427,8 @@ export function arcTangentToLine(P: Pt, travel: number, A: Pt, lineDir: Pt): Arc
   return arcContinuingFrom(P, travel, Math.abs(r), turn);
 }
 
-// G1 chain closing step: run along `travel` from A, then one arc onto target arriving along
-// `exit`; naming the exit direction fixes the sweep, leaving run/radius a linear pair with one
-// solution. null if parallel with no finite radius, turn exceeds 180°, or the run goes backwards.
+// closes a G1 chain: a straight from A, then one arc onto target arriving along `exit`. null if
+// parallel, past 180°, or the run goes backwards
 export function arcBetweenTravels(
   A: Pt, travel: number, target: Pt, exit: number,
 ): { run: number; arc: Arc } | null {
@@ -581,11 +467,8 @@ function calcBiarcFrame(start: Pt, startTangent: number, end: Pt, endTangent: nu
   };
 }
 
-// the family's member at `p` (his eq. 18): its joint runs along one circle through both ends, from
-// `start` as p nears 0 to `end` as it grows, the arc between them inside the lens of the two single
-// arcs. p = 1 is the member with the least jump in curvature at the joint; negative p loops out
-// past the ends. Each arc is then the tangent arc from its own end to the joint. Null where the
-// joint lands on an end or runs off to infinity
+// the biarc at parameter p (eq. 18 of the source): p = 1 has the least curvature jump, negative p
+// loops past the ends. null where the joint lands on an end or at infinity
 export function solveBiarcAt(start: Pt, startTangent: number, end: Pt, endTangent: number, p: number): ArcFit[] | null {
   const { half, c, s, mid, gamma } = calcBiarcFrame(start, startTangent, end, endTangent);
   if (half < 1e-9 || !Number.isFinite(p) || Math.abs(p) < 1e-9 || Math.abs(p) > 1e9) return null;
@@ -634,10 +517,7 @@ export function isArcChainCrossed(chain: Arc[]): boolean {
   return false;
 }
 
-// the cubic rounding a corner between two arcs' ends, its control points slid along each arc's
-// outward tangent toward where the tangents meet by `sharpness` (0–1): low gives a gradual curve,
-// high long flat approaches and a tight peak. Null where the tangents never meet, the corner a
-// straight
+// control points slide toward where the tangents meet by sharpness (0–1); null where they never meet
 export function calcCornerCubic(arc1: Arc, arc2: Arc, sharpness: number): [Pt, Pt, Pt, Pt] | null {
   const P1 = pointOnCircle(arc1, arc1.end);
   const P2 = pointOnCircle(arc2, arc2.end);

@@ -1,14 +1,11 @@
 import { smoothstep, TURN } from './simpleGeometry';
 import { makeC2SplineWithFlatKnot, makeMonotoneSpline } from './vibeMath';
 
-// arching math for any carved plate: the channel a gouge cuts as a circular segment, the arch
-// curves (catenary, trochoid, spline through knots), an arch landing tangent on the channel's
-// flank, and the crown profile between two landings. Heights are relative to the plate's surface,
-// negative into the wood. Channel section, then the curves, then the landing, then the crown
+// plate arching math: the gouge's channel, the arch curves, the landing on the channel, the crown.
+// heights are relative to the plate's surface, negative into the wood
 
-// half the channel's width, the chord where its circular section comes back up to the plate's
-// surface. Zero when nothing cuts it: a channel no wider than twice its depth is past a semicircle,
-// undercut
+// half the channel's width at the plate's surface; 0 when nothing cuts it, including a channel no
+// wider than twice its depth (past a semicircle, undercut)
 export function calcChannelHalfWidth(width: number, depth: number): number {
   if (!(width > 0 && depth > 0) || width <= 2 * depth) return 0;
   return width / 2;
@@ -20,9 +17,8 @@ export function calcChannelSweep(width: number, depth: number): number {
   return (width * width / 4 + depth * depth) / (2 * depth);
 }
 
-// the channel's section across its run: the height relative to the plate's surface at s mm from
-// the centreline, -depth at the trough, 0 at the cut's edges and flat beyond. A true arc, not a
-// curve fitted to it; the arching lands on it
+// height against the plate's surface, s mm from the centreline: -depth at the trough, 0 at and
+// beyond the edges. a true arc, which the arching lands on
 export function channelProfileZAt(s: number, width: number, depth: number): number {
   let w = calcChannelHalfWidth(width, depth);
   if (w <= 0 || Math.abs(s) >= w) return 0;
@@ -40,10 +36,8 @@ export function channelProfileSlopeAt(s: number, width: number, depth: number): 
   return denom <= 0 ? 0 : s / denom;
 }
 
-// the catenary's shape parameter a for a sag H over a span L, from a (cosh(L / 2a) - 1) = H. In
-// u = L / 2a that is cosh u - 1 = rho u, a convex curve crossing a line, so Newton closes in from any
-// start past the crossing: 2 rho always is, and near it for a shallow arch, the log for a deep one.
-// An arch is read at many points in a row, so the last one is kept
+// a in a(cosh(L / 2a) - 1) = H, by Newton on cosh u - 1 = rho u (u = L / 2a), convex, so any start
+// past the crossing closes in. the last is kept: an arch is read at many points in a row
 let lastCatenary: { H: number; L: number; a: number } | null = null;
 export function solveCatenaryA(H: number, L: number): number {
   if (lastCatenary && lastCatenary.H === H && lastCatenary.L === L) return lastCatenary.a;
@@ -68,12 +62,8 @@ export function catenaryZAt(hEff: number, span: number, s: number): number {
   return hEff + a - a * Math.cosh((s - span / 2) / a);
 }
 
-// a point of the windowed trochoid arch, x and z both normalised to [0, 1], at frac of the way
-// through the window. pct in (0, 1] takes the central share of the full cusp-to-cusp arch
-// (t in [0, 2π]) and stretches it over the span: 1 is the whole arch, leaving the baseline tangent,
-// less clips the flat cusps for a takeoff slope a channel can meet at more than a graze. frac is
-// linear in the generating parameter, not in x, so uniform steps cluster where the curve bends
-// hardest, which is what a sampler wants
+// x and z in [0, 1] at frac through the window; pct is the central share of the cusp-to-cusp arch
+// kept. frac is linear in the generating angle, so samples crowd where it bends hardest
 export function trochoidNorm(frac: number, d: number, pct: number): { x: number; z: number } {
   let t0 = (1 - pct) * TURN.half;
   let t1 = TURN.full - t0;
@@ -88,9 +78,8 @@ export function trochoidNorm(frac: number, d: number, pct: number): { x: number;
   };
 }
 
-// arch height at s along a trochoid arch. Inverts the monotone windowed x-map (Kepler's equation)
-// by bisection, which holds at the d = 1 cusps where Newton stalls; 24 halvings bound t to
-// sub-micron in z, and this runs once per surface sample, so the count is a real cost
+// inverts the x-map by bisection, since Newton stalls at the d = 1 cusps. 24 halvings give
+// sub-micron z, and this runs per surface sample, so the count is a real cost
 export function cycloidZAt(hEff: number, span: number, d: number, s: number, pct = 1): number {
   if (hEff <= 0 || span <= 0 || s <= 0 || s >= span) return 0;
   let t0 = (1 - pct) * TURN.half;
@@ -119,9 +108,8 @@ export interface ArchSplineControlPoint {
 // ArchSplineKnot.source for the peak, which every spline has exactly one of
 export const SPLINE_PEAK_SOURCE = -1;
 
-// one knot the spline passes through, tagged with the control point it came from: its index in
-// the points, or SPLINE_PEAK_SOURCE. A mirrored twin carries its origin's index, so both knots of
-// one point share a source and a panel can highlight the pair together
+// a spline knot and the index of its control point (or SPLINE_PEAK_SOURCE). a mirrored twin shares
+// its origin's source, so a panel highlights both
 export interface ArchSplineKnot {
   t: number;
   z: number;
@@ -133,11 +121,8 @@ const SPLINE_KNOT_EPS = 1e-3;
 const SPLINE_POINT_MARGIN = 0.005;
 const SPLINE_PEAK_MARGIN = 0.02;
 
-// the interior knots a spline arch interpolates, in normalised full-span position: the peak at
-// hEff, every control point and, for a mirrored one, its reflection about the mid-span. Sorted by
-// t with coincident knots collapsed, the peak outranking a point it lands on and earlier points
-// outranking later. The two ends, (0, 0) and (1, 0), are not included. Shared by the path builder,
-// the height evaluator and the panels' guides so all agree where the knots ended up
+// interior knots over the full span: peak, points and mirrored twins, sorted by t. coincident knots
+// collapse, the peak outranking, then the earlier point. the ends are not included
 export function archSplineKnots(hEff: number, points: ArchSplineControlPoint[], peak = 0.5): ArchSplineKnot[] {
   let hold = (t: number, margin: number) => Math.min(Math.max(t, margin), 1 - margin);
   let raw = [{ t: hold(peak, SPLINE_PEAK_MARGIN), z: hEff, rank: 0, source: SPLINE_PEAK_SOURCE }];
@@ -170,9 +155,8 @@ export function splineZAt(hEff: number, span: number, points: ArchSplineControlP
   return makeArchSplineZOf(hEff, span, points, peak, endZ)(s);
 }
 
-// where an arch lands on the channel: how far from the channel's centreline (0 the trough,
-// negative on the outer flank), how deep it is there, the channel's slope there, whether the meeting is
-// a true tangency or the closest the arch could come, and the angle it turns through if not, in radians
+// contactS is from the channel's centreline (0 the trough, negative on the outer flank); turn is the
+// angle left in radians when the arch can't meet tangent
 export interface ArchTakeoff {
   contactS: number;
   takeoffDepth: number;
@@ -181,10 +165,8 @@ export interface ArchTakeoff {
   kink: number;
 }
 
-// the slope the arch arrives with if it is made to land at contactS, takeoffDepth deep there.
-// Picking the contact fixes everything else about the arch (its depth from the channel, its span
-// from the contacts, its height as typed), so the caller builds that arch and reads its end slope.
-// The long arch and the cross arch build their curves differently, which is why it is supplied
+// the arch's slope if made to land at contactS, takeoffDepth deep. supplied by the caller because the
+// long and cross arches build their curves differently
 export type ArchArrivalSlopeAt = (takeoffDepth: number, contactS: number) => number;
 
 // how far from tangent a landing at s would be: the arch's arrival slope minus the channel's own.
@@ -200,9 +182,8 @@ function buildTakeoffAt(width: number, depth: number, contactS: number, tangent:
   return { contactS, takeoffDepth, slope, tangent, kink };
 }
 
-// walks one flank from the trough outward in coarse steps until the mismatch changes sign, and
-// hands back the two steps it changed between as [s0, mismatch0, s1]; null when it never does.
-// Along the way `nearest` remembers the step that came closest to tangent
+// steps one flank from the trough until the mismatch changes sign, returning [s0, mismatch0, s1];
+// `nearest` keeps the step closest to tangent
 function scanFlankForSlopeCrossing(
   width: number, depth: number, arrivalSlopeAt: ArchArrivalSlopeAt, lo: number, hi: number, dir: 1 | -1, steps: number,
   nearest: { s: number; mag: number },
@@ -220,19 +201,8 @@ function scanFlankForSlopeCrossing(
   return null;
 }
 
-// Where an arch lands on the channel: the one point on the flank where the arch, made to end
-// there, arrives at the flank's own slope. Nobody chooses where the blend begins at the bench
-// either; the tool and the wood decide.
-//
-// The arch never lowers to meet the channel: its height stays as typed and the contact slides
-// along the flank, which shortens the span. So the search is one-dimensional, along the flank.
-// It scans the inner flank first in coarse steps for the mismatch between the two slopes to
-// change sign, then the outer flank (past the trough, where an arch arriving sloping down lands),
-// then bisects inside the step it found to pin the contact. The inner flank goes first so an arch
-// that met it lands where it did. With no crossing anywhere the closest approach comes back
-// flagged, never nothing: near the caps the two slopes go to zero together and whether they cross
-// comes down to the last digits, and a station pinned at the flank's top beside neighbours at the
-// trough rang a seam round the cap
+// the arch height never changes: the contact slides along the flank, inner flank first, then outer.
+// no crossing returns the closest approach, flagged: near the caps a miss would leave a seam
 export function solveArchTakeoff(width: number, depth: number, arrivalSlopeAt: ArchArrivalSlopeAt, scanSteps = 32): ArchTakeoff | null {
   let w = calcChannelHalfWidth(width, depth);
   if (w <= 0) return null;
@@ -252,9 +222,8 @@ export function solveArchTakeoff(width: number, depth: number, arrivalSlopeAt: A
   return buildTakeoffAt(width, depth, (x0 + x1) / 2, true, arrivalSlopeAt);
 }
 
-// a one-sided catenary from the crown out to xEnd, where it meets the channel at zEnd. Evaluated
-// afresh at each xEnd the tangency search tries, since a catenary's shape depends on its
-// height-to-span ratio; each side stands alone
+// one side of the crown, a catenary from the top out to (xEnd, zEnd). rebuilt at every xEnd the
+// search tries, since its shape depends on height over span
 export function catenarySideZAt(archH: number, zEnd: number, xEnd: number, x: number): number {
   if (xEnd <= 0) return archH;
   let rise = archH - zEnd;
@@ -273,12 +242,8 @@ export interface CrownEnd {
   zEnd: number;
 }
 
-// what a crown's knots are measured against: the wood before the cross arch is carved, so the
-// frame never moves when a knot does. Across, from the joint to innerEdge; every takeoff lands
-// outboard of it. Up, from plate level as a fraction of the crown's height; where the crown hasn't
-// climbed clear the datum eases down onto each side's end, `lift` 1 at plate level. A generated
-// curve whose end is the takeoff sets fromTakeoff, and both axes then run to it. trough is the
-// lowest the channel goes
+// the frame crown knots are measured in, taken from the uncarved wood so it never moves with a knot.
+// fromTakeoff runs both axes to the takeoff instead; trough is the channel's lowest
 export interface CrownFrame {
   innerEdge: number;
   lift: number;
@@ -302,11 +267,8 @@ function placeCrownKnots(archH: number, frame: CrownFrame, knots: CrownKnot[], e
 // step in the arrival slope
 const CROWN_GAP = 1e-4;
 
-// the whole transverse profile as one spline: left end, left knots, the crown, right knots, right
-// end. Built across the full width so the crown is an interior knot between secants of opposite
-// sign, which the monotone filter zeroes into a smooth maximum; as an endpoint of a one-sided
-// spline it would carry a slope and peak in a ridge. The run into each end is this spline's
-// outermost segment, curvature-continuous with the rest for free
+// one spline across the full width, so the crown is an interior knot the monotone filter rounds
+// smooth. two one-sided splines would meet in a ridge
 export function buildCrownProfile(archH: number, xPeak: number, frame: CrownFrame, left: CrownKnot[], right: CrownKnot[], endL: CrownEnd, endR: CrownEnd): (x: number) => number {
   let inner = [...placeCrownKnots(archH, frame, left, endL, -1, endL, endR), ...placeCrownKnots(archH, frame, right, endR, 1, endL, endR)].sort((a, b) => a.x - b.x);
 
@@ -324,9 +286,8 @@ export function buildCrownProfile(archH: number, xPeak: number, frame: CrownFram
   return makeMonotoneSpline(xs, zs);
 }
 
-// whether a smooth profile carves outside what was asked: above the highest height or below the
-// channel's trough (a knot set below it lowers the floor). Sampled about every millimetre, since
-// a sag through the trough fits between quarter points of a long run into the channel
+// above the highest height or below the trough. sampled every millimetre: a sag fits between the
+// quarter points of a long run into the channel
 function isOutsideSpec(f: (x: number) => number, xs: number[], zs: number[], trough: number): boolean {
   let ceiling = Math.max(...zs) + 1e-4;
   let floor = Math.min(...zs, trough) - 1e-4;
@@ -340,12 +301,8 @@ function isOutsideSpec(f: (x: number) => number, xs: number[], zs: number[], tro
   return false;
 }
 
-// how much of a station its chord describes, from the distance from the joint to the nearest
-// channel over the station's half chord. Through the body that is 1; approaching a cap the channel
-// wraps across and the nearest one is ahead, not beside. A surface reads position by distance
-// exactly where the chord stops describing the plate, and distance can't tell the two sides of the
-// joint apart, so the crown's offset has to be gone wherever distance is leaned on: one curve for
-// both, the offset only beginning once the blend has finished
+// how far a station's chord describes the plate (distance to the nearest channel over half chord).
+// near the caps the channel is ahead, not beside, so the crown's offset must be gone by then
 const CHORD_TRUST_LO = 0.15;
 const CHORD_TRUST_FULL = 0.5;
 const CROWN_OFFSET_BAND = 0.2;

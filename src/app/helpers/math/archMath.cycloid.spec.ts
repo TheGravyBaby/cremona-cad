@@ -47,10 +47,8 @@ describe('cycloidZAt windowed percentage', () => {
   });
 
   it('peaks in edge steepness partway down, rather than steepening all the way', () => {
-    // Deliberately pinned, because it is the surprising half of how `pct` behaves and an
-    // earlier version of the test above assumed the opposite. The curve is renormalised to
-    // reach exactly hEff, so past roughly pct = 0.6 further clipping stretches the retained
-    // window back over the same span and the takeoff flattens off again.
+    // pinned because it surprises: the curve is renormalised to reach hEff, so past pct ≈ 0.6 more
+    // clipping stretches the window back over the span and the takeoff flattens again
     const edgeSlope = (pct: number) =>
       cycloidZAt(hEff, span, 0.6, 1, pct) - cycloidZAt(hEff, span, 0.6, 1e-6, pct);
     expect(edgeSlope(0.6)).toBeGreaterThan(edgeSlope(0.9));

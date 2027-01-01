@@ -1,17 +1,7 @@
 import { bezierSplineKnots, downloadDxfFile, pathToDxfEntities } from './dxfExporter';
 
-/**
- * DXF output — the format that goes to a CNC or a CAD package.
- *
- * Untested until now, and the least forgiving of the three exporters: a wrong
- * group code or a mis-parsed command does not throw here, it produces a file
- * that another program opens as empty, or as the right shape with one curve
- * replaced by a chord. Nothing in this app would show it.
- *
- * The load-bearing claim is that arcs stay arcs. Flattening an outline to line
- * segments would still cut roughly the right shape, which is exactly why it
- * would go unnoticed on screen and show up as faceting on the wood.
- */
+// DXF goes to CNC and CAD and fails silently. arcs must stay arcs: flattened ones look right on
+// screen and facet the wood
 
 /** Captures what a download helper would have written, without navigating. */
 async function captured(run: () => void): Promise<{ text: string }> {
@@ -69,10 +59,7 @@ describe('pathToDxfEntities', () => {
   });
 
   it('reorders a clockwise arc into the counter-clockwise sweep DXF requires', () => {
-    // DXF ARC always sweeps CCW from start to end, so a clockwise SVG arc is
-    // represented by swapping the bounds. Getting this wrong keeps both
-    // endpoints and draws the complementary arc — the shape inverted between
-    // the two points, not an obviously broken file.
+    // DXF ARC is always ccw, so a clockwise SVG arc swaps its bounds, or the complement gets drawn
     const ccw = pathToDxfEntities('M 10 0 A 10 10 0 0 1 0 10')[0] as any;
     const cw = pathToDxfEntities('M 0 10 A 10 10 0 0 0 10 0')[0] as any;
     expect(cw.startAngleDeg).toBeCloseTo(ccw.startAngleDeg, 6);
@@ -137,11 +124,7 @@ describe('pathToDxfEntities', () => {
   });
 
   it('reads scientific notation as a number, not as a new command', () => {
-    // Near-zero coordinates come out of JS as "6.12e-15", and the exponent
-    // letter sits in the middle of a coordinate. A command matcher that
-    // accepted every letter would split there and silently drop the rest of
-    // the outline — the reason the matcher is restricted to this app's own
-    // command set.
+    // JS writes near-zero as "6.12e-15", whose e must not be read as a path command
     const entities = pathToDxfEntities('M 6.12e-15 0 L 10 3.5e-8') as any[];
     expect(entities).toHaveLength(1);
     expect(entities[0].x0).toBeCloseTo(0, 12);

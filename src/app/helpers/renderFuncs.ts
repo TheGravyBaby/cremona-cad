@@ -467,17 +467,7 @@ export const renderRect = (rect: Rectangle, color: string, fill: string = "none"
         .attr("vector-effect", "non-scaling-stroke");
 }
 
-/**
- * Renders an angle indicator on a circle showing the angle (theta) at which
- * an inner circle is inscribed within the outer circle.
- *
- * Draws:
- *   • A short reference ray from the center toward 0° (right)
- *   • An arc sweep from 0° to theta, radius = ~40% of the outer circle radius
- *   • A radial line from the center to the contact/tangent point on the circle edge
- *   • A dot at the contact point
- *   • A label at the midpoint of the arc showing the angle in degrees
- */
+// angle theta on a circle: reference ray at 0°, arc, radius to the contact point, dot and label
 export const renderCircleAngleIndicator = (
     outerCircle: Circle,
     thetaDeg: number,
@@ -661,12 +651,7 @@ export const renderSegmentHalo = (P: Pt, Q: Pt, color: string, haloWidth = 12, o
     renderSegment(P, Q, color, haloWidth)(group, ui);
 }
 
-/**
- * Point counterpart of {@link renderArcHalo}: a soft disc marking a single
- * location rather than a traced curve. `haloR` is in user (mm) units, so the
- * halo scales with the drawing and stays proportionate to the crosshair it
- * sits behind.
- */
+// haloR is in mm, so the halo scales with the drawing
 export const renderPointHalo = (P: Pt, color: string, haloR = 3, opacity = .33) => (g: any, ui: any) => {
     g.append("circle")
         .attr("data-decoration", "")
@@ -699,10 +684,8 @@ export const renderSideSolveFailures = (failures: SolveFailure[], side: Side, co
 export const renderGuideKnot = (at: Pt, color: string) =>
   renderCrosshair(at, color, 0.8, STROKE_WEIGHT.guide, 0.9);
 
-// a sheet's marks on the canvas over a drawing at full size, arrows, extension lines and text drawn
-// as the PDF does. `scale` is the paper's, 1 : scale, blown back up to the drawing's own size: a view
-// of the whole instrument takes a larger one, so its figures still read. The extension lines rise
-// from the curve itself: the print's gap reads as a miss on screen
+// a sheet's marks over a full-size drawing. `scale` is the paper's 1 : scale; extension lines start
+// on the curve, since the print's gap reads as a miss on screen
 export const renderSheetMarks = (marks: SheetMark[], color: string, scale = 1) => (g: any, ui: any): void => {
   let drawing = expandMarks(marks, scale, 0);
   for (let path of drawing.paths) {
@@ -722,12 +705,8 @@ export const renderStroke = (stroke: StrokeShape & { weight: number }, color: st
         : 'polygon' in stroke ? renderPolygon(stroke.polygon, color, stroke.weight)
             : renderPath(stroke.d, color, stroke.weight);
 
-// an angle at a vertex, drawn the way the toolbox's angle tool draws one: arms out to the two
-// points, an arc swept counterclockwise from the first to the second with an arrowhead at each
-// end, and the degrees floated off the arc's middle, level. Every size is in drawing mm: the
-// canvas passes screen px over its scale so its marks hold through a zoom, a panel passes mm so
-// its guides zoom with the drawing. The arms' overrun to the arc is there to carry the eye to the
-// number, so it doesn't snap
+// swept ccw from the first arm to the second, sizes in drawing mm: the canvas passes px over scale,
+// a panel mm
 export interface AngleMarkSize {
     strokeWidth: number;
     arrowLen: number;

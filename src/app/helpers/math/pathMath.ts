@@ -4,11 +4,7 @@ import { normalizeRadians, TURN, pointOnCircle } from './simpleGeometry';
 
 // building and moving SVG path strings, one path at a time
 
-/**
- * Solves the center of a circular SVG arc segment (rx === ry, x-axis-rotation 0),
- * the only kind of arc this app's path generators emit. Endpoint-to-center
- * conversion per the SVG 1.1 spec (appendix F.6), simplified for rx === ry.
- */
+// SVG 1.1 appendix F.6 endpoint-to-center conversion, for rx === ry, the only arcs emitted here
 export function arcCenterFromEndpoints(p0: Pt, p1: Pt, r: number, largeArcFlag: number, sweepFlag: number): Pt {
   const x1p = (p0.x - p1.x) / 2;
   const y1p = (p0.y - p1.y) / 2;
@@ -104,14 +100,7 @@ export function pathFromArcLongWay(arc: Arc): string {
   return `M ${startPt.x} ${startPt.y} A ${arc.r} ${arc.r} 0 1 ${sweepFlag} ${endPt.x} ${endPt.y}`;
 }
 
-/**
- * Builds an SVG arc path `d` sweeping counterclockwise from startAngle to
- * endAngle — this app's existing convention for a "positive" sweep in its
- * Y-up drafting space (see renderArcFromArc in helpers/renderFuncs.ts).
- * Deliberately not pathFromArc's minor-sweep convention — see toolbox-shape.ts's
- * ArcShape header for why the two conventions can't be blindly converted between.
- * With `clockwise` it sweeps the other way, for walking an arc back from end to start.
- */
+// sweeps ccw from startAngle to endAngle in Y-up (clockwise reverses), not pathFromArc's minor sweep
 export function arcPathData(center: Pt, radius: number, startAngle: number, endAngle: number, clockwise = false): string {
   const span = normalizeRadians(clockwise ? startAngle - endAngle : endAngle - startAngle);
   const largeArcFlag = span > TURN.half ? 1 : 0;
@@ -144,10 +133,7 @@ export function splitPathStrings(path: string): string[] {
   return path.split(/(?=M)/).map(p => p.trim()).filter(Boolean);
 }
 
-/**
- * Translates all coordinates in an absolute SVG path string by (dx, dy).
- * Supports M, L, C, A, Q, and Z commands.
- */
+// absolute M, L, C, A, Q and Z only
 export function translatePath(path: string, dx: number, dy: number): string {
   if (dx === 0 && dy === 0) return path;
   // Exclude e/E from the command-letter match: they appear in scientific-notation
@@ -197,11 +183,7 @@ export function applyMatrix(m: Matrix2D, p: Pt): Pt {
   return { x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] };
 }
 
-/**
- * Parses an SVG `transform` attribute — translate, rotate (about an optional pivot), scale and
- * matrix, left to right as the attribute means them. Skews aren't parsed: nothing in this app
- * emits one, and a skewed arc isn't an arc.
- */
+// translate, rotate, scale and matrix; no skew, since a skewed arc isn't an arc
 export function parseSvgTransform(transform: string | null | undefined): Matrix2D {
   let result = IDENTITY_MATRIX;
   if (!transform) return result;
@@ -235,14 +217,8 @@ export function parseSvgTransform(transform: string | null | undefined): Matrix2
   return result;
 }
 
-/**
- * Applies an affine matrix to an absolute SVG path string (M, L, H, V, C, Q, A, Z). Arcs are taken as
- * circular and the matrix as a similarity — rotation, uniform scale, translation, mirror —
- * which is all this app's renders ever apply: the radius scales with the matrix and a mirror
- * flips the sweep flag. A non-uniform scale would turn the arc into an ellipse and isn't
- * represented; the endpoints still land where they should. H and V come out as L, since a turn
- * leaves neither level nor plumb.
- */
+// absolute M, L, H, V, C, Q, A, Z. the matrix must be a similarity (a non-uniform scale would make
+// arcs ellipses); H and V come out as L
 export function transformPath(path: string, m: Matrix2D): string {
   const det = m[0] * m[3] - m[1] * m[2];
   const radiusScale = Math.sqrt(Math.abs(det));
@@ -287,12 +263,7 @@ export function transformPath(path: string, m: Matrix2D): string {
   return out.join(' ');
 }
 
-/**
- * Rotates an absolute SVG path string 180° about the origin. Unlike a mirror, a
- * point rotation preserves concavity, so it re-orients a shape without flipping
- * a carefully-mirrored cutout curve back to the wrong hand. Supports M, L, C,
- * A, Q, and Z.
- */
+// a half turn about the origin; unlike a mirror it keeps a mirrored cutout's hand. M, L, C, A, Q, Z
 export function rotatePath180(path: string): string {
   return path.replace(/([A-DF-Za-df-z])([^A-DF-Za-df-z]*)/g, (_, cmd: string, args: string) => {
     const nums = args.trim().split(/[\s,]+/).filter((s: string) => s.length > 0).map(Number);
@@ -322,12 +293,7 @@ export function rotatePath180(path: string): string {
   });
 }
 
-/**
- * Sample an SVG path string into a polyline at roughly `stepMm` spacing.
- * The path is assumed closed (or close to it); the duplicate closing point
- * is not emitted, so consumers can treat the result as a closed loop —
- * unless `includeEnd` is set, for an open path whose far end matters.
- */
+// roughly stepMm apart, for a closed path: the duplicate end point is left off unless includeEnd
 export function samplePathToPolyline(path: string, stepMm = 1, includeEnd = false): Pt[] {
   const props = new svgPathProperties(path.trim());
   const len = props.getTotalLength();
@@ -344,9 +310,7 @@ export function samplePathToPolyline(path: string, stepMm = 1, includeEnd = fals
   return pts;
 }
 
-// the box round one or more path strings, for laying drawings out: every segment's ends exactly and
-// its run sampled, so only a curve's bulge between samples is short, by thousandths. A box round
-// arcs at hand is arcsBounds, exact
+// ends exact, curves sampled, so a bulge may be short by thousandths; arcsBounds is exact
 export function pathsBounds(paths: string[]): { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } {
   const pts = paths.flatMap(path => new svgPathProperties(path.trim()).getParts().flatMap(part => [
     part.start, part.end,

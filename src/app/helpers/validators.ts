@@ -6,9 +6,7 @@ export function isOutOfRange(value: number, min: number, max = Infinity): boolea
     return value < min || value > max;
 }
 
-/** Titles carry the field, because titles are identity: messages dedupe by them and a dismissed
- * one collapses to a chip under them. A shared title made every clamp look like the same problem,
- * so two bad fields showed as one and the later text overwrote the earlier. */
+// messages dedupe and collapse by title, so the title carries the field
 function fieldTitle(key: string): string {
     const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
     return `Invalid ${words.charAt(0).toUpperCase()}${words.slice(1)}`;
@@ -43,9 +41,8 @@ export function safeRun(fn: () => void): void {
     }
 }
 
-// a solver split into parts reports what it couldn't solve rather than throwing, so the rest still
-// draws. `unsolved` names the part left out, `circles`/`segments`/`points` the constraint the failed
-// step was trying to meet, drawn so the gap is visible
+// a failed part is reported, not thrown: `unsolved` names it, and circles/segments/points draw the
+// constraint it missed
 export interface SolveFailure<K extends string = string> {
   message: string;
   unsolved: K[];

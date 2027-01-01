@@ -3,9 +3,7 @@ const STEP_COALESCE_MS = 150;
 export class DebounceController {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private skipDebounce = false;
-  // Set only by a real arrow-key step, and — unlike skipDebounce — survives clearImmediate().
-  // A step should stay instant even in a panel that opted its other edits back into the delay
-  // (emitCoalesced), because a fixed keyboard nudge costs nothing like a held key or a fast typist.
+  // set only by an arrow-key step and survives clearImmediate(): a single nudge stays instant
   private stepBypass = false;
   // A spinner click whose bypass clearImmediate() withdrew. Still a step the user is watching, so it
   // waits only long enough to coalesce a burst of clicks, not the full typing delay.
@@ -39,16 +37,8 @@ export class DebounceController {
     this.skipDebounce = true;
   }
 
-  /**
-   * Withdraw a pending bypass, so the next run() debounces after all.
-   *
-   * The bypass is set speculatively by the host listeners above — an arrow key
-   * or a mousedown on a number input means "the user is nudging a value and
-   * wants to see it move". That is the right default for work measured in
-   * milliseconds, but a caller that knows its own run costs a second can say so,
-   * and a held arrow key then coalesces into one recompute instead of one per
-   * repeat.
-   */
+  // withdraws the bypass an arrow key or mousedown set, for a caller whose run is slow enough that a
+  // held key should coalesce into one recompute
   clearImmediate(): void {
     this.withdrawnStep = this.skipDebounce;
     this.skipDebounce = false;

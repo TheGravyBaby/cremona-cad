@@ -106,9 +106,8 @@ export function nearestFraction(
   return `~ ${fraction}`; // rough approximation
 }
 
-// like nearestFraction but for ratios well below 1 (e.g. 1/72), where the standard denominator
-// limit collapses everything to 0/1: larger denominator limit, reciprocal always a candidate,
-// and closeness judged relative to the value rather than absolutely.
+// for ratios well below 1: a larger denominator limit, the reciprocal always tried, and closeness
+// judged relative to the value
 export function nearestSmallFraction(
   value: number,
   maxNumerator: number = 12,

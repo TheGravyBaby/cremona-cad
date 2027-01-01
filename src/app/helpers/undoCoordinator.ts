@@ -1,12 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-/**
- * Something that keeps its own undo/redo history (RecipeComponentBase, ToolboxStore, or any
- * future undoable surface) and can be told to step through it. UndoCoordinator never holds or
- * restores state itself — each source already knows how to correctly restore its own data (params
- * need panel-flow/working-storage side effects, shapes need persist/notify), so duplicating that
- * centrally would just be a second copy that can drift from the first.
- */
+// each history restores its own state; the coordinator only says when
 export interface Undoable {
   readonly id: string;
   readonly canUndo: boolean;
@@ -15,13 +9,8 @@ export interface Undoable {
   redo(): void;
 }
 
-/**
- * Merges every registered source's local undo history into one chronological timeline, so Ctrl+Z
- * acts on whichever source pushed history most recently rather than a fixed priority order between
- * sources. Holds no snapshots — just the order sources pushed in, as a stack of source ids. A
- * source calls notify() right after it pushes its own local history entry; global undo()/redo()
- * pop an id and delegate to that source's own undo()/redo(), which moves its own local pointer.
- */
+// one timeline over all sources: a stack of source ids, pushed by notify(), so Ctrl+Z hits the most
+// recent. holds no snapshots
 @Injectable({ providedIn: 'root' })
 export class UndoCoordinator {
   private sources = new Map<string, Undoable>();

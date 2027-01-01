@@ -5,13 +5,8 @@ import { PAPER_FORMATS, PaperPage, SvgPathExport, SvgTextExport } from './fileEx
 import { arcPathData, Matrix2D, pathFromCircle, pathFromLine, pathFromPolygon, pathsBounds, transformPath, translatePath } from './math/pathMath';
 import { dist, pointOnCircle, TURN } from './math/simpleGeometry';
 
-// The printed sheet's drawing office, knowing nothing of what is drawn. A page is described, not
-// placed: a view is paths the app already has, with a short list of marks in world millimetres,
-// and a table is rows of label and value. This file turns the description into the paths and texts
-// a sheet is made of: it picks each view's scale, expands the marks into arrows, extension lines
-// and text, rules the tables, and heads the page with its title block. Annotation is sized
-// in millimetres on the paper and never scales with the view. Types, then the marks, the view, the
-// frame, and the two pages: the schematic's and the scaled drawings'.
+// knows nothing of what is drawn: turns views, marks and tables into paths and texts, picking scales.
+// annotation is sized in paper mm and never scales with the view
 
 export type SheetInk = 'subject' | 'note';
 
@@ -24,20 +19,8 @@ export interface SheetStroke {
   dashed?: boolean;
 }
 
-// what a view carries, in the view's own world mm. Offsets and reaches are mm on the paper.
-//   dimension  arrows from `from` to `to`, parked `offset` off the measurement along its left
-//              normal, measured from `through` when given. With `along`, a unit direction, it
-//              measures only that way: the arrows run square to each point's own extension line,
-//              so two points off one plumb still get one level measure. Its text is the measured
-//              length unless `text` says otherwise, and sits `textAt` of the way along
-//   station    a dashed level across the view, labelled at its `from` end
-//   callout    text beside a point, `dx`, `dy` off it, with a leader back unless `bare`
-//   ordinates  heights standing on a baseline at each station along it, the value (or the
-//              station's own `text`) written under the baseline or past the height's tip, the
-//              station's position on the baseline's other side when asked for
-//   angle      `turn` radians round `at` from the direction `base`, which is ruled out dashed, on an
-//              arc `radius` world mm off it. The degrees stand past the arc's middle, or `dx`, `dy`
-//              off it with a leader back
+// view geometry is world mm, offsets and reaches paper mm. `along` measures one direction only;
+// `through` moves the base; `textAt` places text; angle `turn` is radians from `base`
 export type SheetMark =
   | { kind: 'dimension'; from: Pt; to: Pt; along?: Pt; through?: Pt; offset?: number; text?: string; textAt?: number }
   | { kind: 'station'; y: number; from: number; to: number; label?: string; sub?: string }
@@ -53,10 +36,8 @@ export interface SheetView {
 // a view that spaces its parts by the paper is asked for again at each scale tried
 export type SheetViewSource = SheetView | ((scale: number) => SheetView);
 
-// a page is columns across its drawing area, `x` in from the area's left and `w` wide, each a
-// stack of blocks from the top: a view, drawn as large as fits the column's width and `h` (only
-// at `scales` when given, so views a page sets side by side can share one), or a table whose
-// columns of rows stand side by side in one ruling, each `w` wide. A column with no rows is left out
+// columns `x`, `w` across the drawing area, blocks stacked from the top. `scales` lets side-by-side
+// views share one; empty table columns are left out
 export interface SheetRow { label: string; value: string }
 export type SheetBlock = { view: SheetViewSource; h: number; scales?: readonly number[] } | { tables: SheetRow[][]; w: number };
 export interface SheetColumn { x: number; w: number; blocks: SheetBlock[] }
@@ -344,9 +325,7 @@ function readLogo(svg: string): Logo {
 }
 const LOGO = readLogo(LOGO_SVG);
 
-// the title block across the head of every page, two rows of fields, each a small label over its
-// value: the wordmark, the title and when it was drawn, then the description and how to read the
-// page. One size on every paper, so the narrowest still takes it
+// the title block on every page, one size on all papers, so the narrowest must take it
 const BLOCK = { row: 8.4, label: 1.7, value: 2.8, title: 3.6, pad: 1.4, logo: 5.6, logoPad: 1, gap: 8, slack: 0.6 };
 
 interface SheetField { label: string; value: string; size?: number; fit?: boolean }
@@ -386,9 +365,8 @@ function nameOfPaper(width: number, height: number): string {
   return format?.name ?? `${formatMm(width, 0)} × ${formatMm(height, 0)} mm`;
 }
 
-// the title block, in the sheet's frame (centred on x = 0, y up from the page's foot), and where the
-// drawing area under it starts and ends, down from the page's top. A page drawn at full size says
-// so, and what paper it prints on
+// sheet frame: x = 0 centre, y up from the page foot. returns the drawing area's top and bottom,
+// measured down from the page top
 function drawFrame(width: number, height: number, face: SheetFace, heading: SheetHeading, fullSize: boolean): { drawing: SheetDrawing; top: number; bottom: number } {
   let { margin } = face;
   let { row } = BLOCK;
@@ -472,11 +450,8 @@ export function buildSchematicPage(spec: SheetPageSpec, heading: SheetHeading): 
   return { width, height, paths: parts.flatMap(part => part.paths), texts: parts.flatMap(part => part.texts) };
 }
 
-// one page of the scaled drawings: a drawing at full size, in its own frame (centred on x = 0, y up from
-// 0), set in the middle of what the title block and the two scales leave of the page. The
-// scales run down the left edge and along the bottom only, a tick every 10 mm and a longer one
-// numbered every 50, counted from the drawing's own origin. The drawing takes the sheet's inks
-// here: red, light where it is etched rather than cut, and its labels the drawing's text
+// a full-size page, x = 0 centre and y up. scales on left and bottom count from the drawing's origin:
+// 10 mm ticks, numbered every 50
 export function buildDrawingPage(
   content: { width: number; height: number; paths: SvgPathExport[]; texts?: SvgTextExport[]; centreline?: boolean },
   page: { width: number; height: number },

@@ -1,9 +1,7 @@
 /* One definition of "too small to hold a docked bar", shared by the tool bar and the recipe panel
    so the two can't drift apart on what counts as small. */
 
-/** A 360px recipe panel is most of a phone in landscape; below 500px tall the tool bar breaks into
- * three columns and takes about half the canvas. Either being short is enough — a screen that
- * can't carry one bar shouldn't open with the other either. */
+// a phone in landscape: if either dimension is short, neither bar should open
 const WIDTH_PX = 900;
 const HEIGHT_PX = 500;
 
@@ -13,23 +11,14 @@ export function isSmallViewport(): boolean {
   return window.innerWidth < WIDTH_PX || window.innerHeight < HEIGHT_PX;
 }
 
-/** Sizes the app to the viewport that is genuinely on show, published as `--app-viewport-height`.
- *
- * `100dvh` is meant to be this and mostly is, but Chrome for iOS floats a back/forward toolbar over
- * the bottom of the page without taking it out of dvh, so the app runs a toolbar taller than the
- * screen shows and its own bottom bar hides underneath. The visual viewport is the one measurement
- * no browser fudges. app.css falls back to dvh, so nothing depends on this having run.
- *
- * Returns a teardown.
- */
+// sets --app-viewport-height from the visual viewport: Chrome for iOS's toolbar isn't taken out of
+// 100dvh. returns a teardown
 export function trackViewportHeight(): () => void {
   const vv = window.visualViewport;
   if (!vv) return () => {};
 
   const apply = () => {
-    // Pinch-zoom and the on-screen keyboard shrink the visual viewport without taking anything off
-    // the page. Following either would pull the layout out from under the finger or the caret — and
-    // every height change redraws the whole SVG — so both hold the last measurement instead.
+    // pinch-zoom and the keyboard shrink the visual viewport; following would redraw and shift layout
     if (vv.scale > 1.01) return;
     const focused = document.activeElement?.tagName;
     if (focused === 'INPUT' || focused === 'TEXTAREA' || focused === 'SELECT') return;

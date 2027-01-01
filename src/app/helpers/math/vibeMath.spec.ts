@@ -9,16 +9,7 @@ import { cubicBezierPoint, pointOnCircle, TURN } from './simpleGeometry';
 import { pathFromSpans } from './pathMath';
 
 describe('makeMonotoneSpline', () => {
-  /**
-   * Size of the second-derivative jump across the knot at `y`, where `gapL`/`gapR`
-   * are the widths of the segments meeting there.
-   *
-   * A straight second difference across `y` would mostly measure d²'s drift
-   * *within* each segment, so instead each side is extrapolated to the knot:
-   * within a segment the spline is a cubic, so d² is exactly linear and a
-   * two-point extrapolation is exact. Both stencils stay well inside their own
-   * segment, and a central second difference is likewise exact for a cubic.
-   */
+  // each side's d² is extrapolated to the knot: d² is linear within a cubic segment, so it's exact
   const curvatureJumpAt = (f: (y: number) => number, y: number, gapL: number, gapR: number): number => {
     const d2 = (at: number, e: number): number => (f(at - e) - 2 * f(at) + f(at + e)) / (e * e);
     const limitFrom = (gap: number, dir: -1 | 1): number => {
@@ -40,9 +31,7 @@ describe('makeMonotoneSpline', () => {
     return min;
   };
 
-  // The reason this interpolant is a filtered natural spline rather than plain
-  // PCHIP: a domed cross-arch profile has to come out curvature-continuous, or
-  // it reads as a string of little bumps no control-point nudging can remove.
+  // why filtered natural spline, not PCHIP: a domed cross arch must be curvature-continuous
   it('is curvature-continuous through a domed profile the limiter never touches', () => {
     const ys = [0, 0.12, 0.28, 0.40, 0.50, 0.60, 0.72, 0.88, 1];
     const zs = [0, 0.45, 0.86, 0.98, 1.00, 0.98, 0.86, 0.45, 0];
@@ -142,9 +131,7 @@ describe('makeC2SplineWithFlatKnot', () => {
   const zs = [0, 9, 15, 9, 0];
 
   it('is curvature-continuous at the pinned knot, where a monotone spline is not', () => {
-    // The whole reason this exists. Both curves have a flat maximum at the same
-    // place; only one joins its two flanks without a curvature step, and on a
-    // rendered surface that step is a crease along the knot.
+    // both have a flat maximum, but only one avoids the curvature step that renders as a crease
     const smooth = makeC2SplineWithFlatKnot(xs, zs, 2)!;
     const [sl, sr] = curvatures(smooth, -10);
     expect(Math.abs(sl - sr) / Math.abs(sr)).toBeLessThan(0.01);

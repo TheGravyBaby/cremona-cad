@@ -2,10 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildGcode, GcodeJob, PLUNGE_ANGLE } from './gcodeExporter';
 
-// what a maker would check before loading the file: the bit only travels fast up at the safe
-// height, every drop is at plunge feed, nothing goes below the floor, the tabs are left standing
-// on the deep passes, a surface run dives at plunge feed and cuts at cut feed, and the job ends
-// retracted with the router off
+// what to check before loading: rapids only at safe height, drops at plunge feed, floor and tabs
+// kept, ends retracted with the router off
 
 const square = (size: number) => [{ x: 0, y: 0 }, { x: size, y: 0 }, { x: size, y: size }, { x: 0, y: size }, { x: 0, y: 0 }];
 

@@ -1,19 +1,13 @@
-// Finite element export: a plan-view triangle mesh of a region with holes, and a CalculiX input deck
-// (.inp, Abaqus syntax) of shell and wedge elements for a frequency step. Neither knows what is being meshed:
-// the caller lifts the plan mesh onto its own surface and names the materials. Mesh, then what is seen
-// of one, then deck.
+// plan mesh of a region with holes, and a CalculiX (.inp) frequency deck. neither knows what is
+// meshed: the caller lifts the mesh and names the materials
 
 import { Delaunay } from 'd3';
 import { Pt, Pt3D, Vec3 } from '../models/types';
 import { cross, cross3, dist, dot3, pointInPolygon, signedPolygonArea, stepAlong3, subVec, subVec3 } from './math/simpleGeometry';
 import { buildPolylineIndex, distPointToPolylineIndexed, pointAtPolylineLength, polylineCumulativeLengths, projectOntoPolyline } from './math/vibeMath';
 
-// six-node triangles over a region in plan. The corner nodes come first, `corners` of them, then one
-// midside node per edge. A triangle lists its corners counterclockwise, then the midsides of the
-// edges 1-2, 2-3 and 3-1, which is the order an S6 element takes them in. `lineNodes` follows each
-// line end to end, corner and midside alternating, and `loopNodes` the outline and then each hole
-// the same way, round once with no repeat; `lost` holds every stretch of the outline, a
-// hole or a line that the triangulation did not keep as an element edge, and is empty on a sound mesh
+// corners (ccw) first, then midsides of edges 1-2, 2-3, 3-1, as S6 takes them. lineNodes and
+// loopNodes alternate them; lost lists stretches not kept as element edges, empty when sound
 export interface TriangleMesh {
   nodes: Pt[];
   corners: number;
@@ -35,14 +29,8 @@ const FLAT_AREA = 1e-4;
 // how many times the lost stretches of the holes are halved before the mesh is given up on
 const SPLIT_ROUNDS = 4;
 
-// `outer` and `holes` are closed loops, `lines` open polylines that
-// element edges must follow (a stiffener's foot). The loops and lines are stepped off evenly, the
-// outline and lines at `step` and the holes at `holeStep`; a triangular lattice fills between; a
-// Delaunay triangulation joins the lot, and the triangles off the region are dropped. `keep` names
-// points of the outline that stay nodes however close they stand to a corner or to one another.
-// `stepped` are lines too, their nodes taken as given, so lines close beside each other can be
-// stepped off alike, and `given` holes whose nodes are, for a mesh already standing in them. Where a
-// slot is too narrow for `holeStep` a stretch of a hole can be lost to a node across it, so those are halved
+// `lines` are polylines edges must follow; `keep` stays a node; `stepped` and `given` come already
+// stepped. holes are halved where a narrow slot would lose a stretch
 export function buildTriangleMesh(outer: Pt[], holes: Pt[][], lines: Pt[][], step: number, holeStep = step, keep: Pt[] = [], stepped: Pt[][] = [], given: Pt[][] = []): TriangleMesh {
   outer = openLoop(outer);
   holes = holes.map(openLoop);
@@ -166,9 +154,7 @@ function triangulateRegion(outer: Pt[], holes: Pt[][], holeNodes: Pt[][], lines:
   return { nodes, corners, triangles, lineNodes, loopNodes, lost, minAngle };
 }
 
-// three-node triangles made six-node: a midside node pushed onto `nodes` halfway along every edge,
-// one to an edge however many triangles share it. `midsides` finds an edge's by its two corners,
-// the lower times the number of corners plus the higher
+// adds one midside node per edge; `midsides` keys it by lower corner × corner count + higher
 export function addMidsides(nodes: Pt[], corners: number[][]): { triangles: number[][]; midsides: Map<number, number> } {
   let count = nodes.length;
   let midsides = new Map<number, number>();
@@ -214,10 +200,8 @@ export function isShellFolded(tri: number[], nodes: Vec3[], normals: Vec3[], thi
   });
 }
 
-// the band between a closed chain of nodes that already stand and the outline round them: the
-// outline is stepped off, and triangles zipped between the two, each step taking whichever side's
-// next node makes the shorter edge across. A triangle names the chain's nodes by their place in
-// it and the outline's by theirs after the chain's count, its corners counterclockwise
+// zips the stepped outline to the chain, shorter cross edge first. indices: the chain's, then the
+// outline's offset by its count; ccw
 export function buildEdgeBand(chain: Pt[], outline: Pt[], step: number): { outer: Pt[]; triangles: number[][] } {
   let outer = stepAlongLoop(openLoop(outline), step);
   let n = chain.length, m = outer.length;
@@ -252,9 +236,8 @@ function openLoop(loop: Pt[]): Pt[] {
   return Math.hypot(end.x - first.x, end.y - first.y) < 1e-6 ? loop.slice(0, -1) : loop;
 }
 
-// a loop stepped off evenly between its corners, so a corner stays a node and is not cut across. A
-// corner within half a step of the one before it is passed over, as the two sides of a nick are,
-// unless it is one of `keep`
+// evenly stepped between corners, which stay nodes; one within half a step of the last is passed
+// over unless in `keep`
 function stepAlongLoop(loop: Pt[], step: number, keep: Pt[] = []): Pt[] {
   let n = loop.length;
   let corners: number[] = [];
@@ -305,9 +288,8 @@ const ELEMENT_FACES: Record<number, number[][]> = {
   20: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]],
 };
 
-// the faces of a mesh seen from far off, one list to each list of elements given. `turn` turns a node
-// to face the eye: x across, y up, z toward it. A face two elements share is inside the wood, one
-// turned away is out of sight, and so is one whose middle lies behind another
+// visible faces only: shared, back-facing and hidden-middle faces are dropped. `turn` gives x across,
+// y up, z toward the eye
 export function calcFacesInView(nodes: Vec3[], parts: number[][][], turn: (q: Vec3) => Vec3): Pt[][][] {
   let turned = nodes.map(turn);
   let shared = new Map<string, number>();
@@ -367,14 +349,8 @@ export interface FemOrientation {
   xy: Vec3;
 }
 
-// one set of shell elements, S6 triangles or S8R quadrilaterals, each a list of indices into the
-// deck's nodes in the element's own order. A null thickness reads each node's from the deck's
-// `thickness`. `normals`, where a set has them, holds one for every node of the deck that the set
-// stands on, and is written for every node of every element, so neighbours share one normal and
-// the shell stays smooth across them, but for a node whose normal is all zeros, where each element
-// keeps its own and the two are jointed. Two sets may give one node different normals, and are
-// jointed there. Sets that share nodes under one normal must share a thickness there too:
-// CalculiX fails on the step
+// S6 or S8R. null thickness reads the deck's; a zero normal joints elements. sets sharing nodes under
+// one normal must share thickness there, or CalculiX fails on the step
 export interface FemShellSet {
   name: string;
   type: 'S6' | 'S8R';
@@ -385,11 +361,8 @@ export interface FemShellSet {
   normals: Vec3[] | null;
 }
 
-// one set of solid elements. A C3D15 is a wedge: a six-node triangle below, its corners
-// counterclockwise seen from above and then its midsides as a TriangleMesh lists them, the same
-// six above, and the three nodes halfway up the corners' edges. A C3D20 is a brick: a face's four
-// corners, counterclockwise seen from the face across, that face's four alike, each face's four
-// midsides in turn, and the four nodes halfway between the faces' corners
+// C3D15: lower triangle ccw from above and midsides, upper the same, then 3 mid-height. C3D20: the
+// two faces' corners, their midsides, then 4 mid-height
 export interface FemSolidSet {
   name: string;
   type: 'C3D15' | 'C3D20';
@@ -398,10 +371,8 @@ export interface FemSolidSet {
   orientation: string;
 }
 
-// a glued joint between meshes that don't match: every one of `nodes` within `tolerance` of one
-// of `faces` moves with the point of the face it stands over; one over no face is left loose. A
-// face is an element of a set, by its place in the set, and which of its faces as CalculiX numbers
-// them: a shell's 1 is the side its normals look away from, and its 2 the side they look to
+// ties non-matching meshes: each node within tolerance of a face moves with it, others stay loose.
+// CalculiX shell face 1 is the side its normals look away from, 2 the side they look to
 export interface FemTie {
   name: string;
   tolerance: number;

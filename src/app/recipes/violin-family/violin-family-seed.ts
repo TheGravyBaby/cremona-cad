@@ -1,11 +1,5 @@
 import { NeckParams, StringSetupParams, ViolinFamilyParams } from './violin-family-types';
 
-// What the Violin Family recipe is drawn from before the user types anything: the ratios one
-// instrument is drawn from, the trade's standards by size class, and the default file they seed.
-
-// what a drafted outline reads as, named <thing>to<datum>. The radius ratios are taken against the
-// bout's inner width (the width less the inset both sides), as the Ceruti recipe always measured
-// them, so the two compare; the two join radii, U0 and L0, against the body's height. Stamped on the file for study; nothing reads them back
 export interface ViolinFamilyRatios {
   HtoW: number;
   UBtoLB: number;
@@ -32,13 +26,6 @@ export interface ViolinFamilyRatios {
   BHtoBW: number;
 }
 
-// the f-holes' proportions, named the same way. The lower eye is drawn from the body's width and
-// everything after it from an eye: the placement guides (the lower eye in from the lower corner;
-// the upper eye where a circle about the lower eye, through the waist, meets one about the waist),
-// the rises, the stem's seat in the frame the eyes and rises carve out, and each cut's length
-// against its eye. The contours describe how smooth the curve is: the stem arc is the largest,
-// set against the eye span (the hole's own length), and every shoulder, arm and wing is a
-// fraction of it. The stem arcs read as one radius, or their mean once set free
 export interface FholeRatios {
   LEyetoW: number;
   UEyetoLEye: number;
@@ -79,8 +66,8 @@ export const SEED_RATIOS: ViolinFamilyRatios & { height: number } = {
   L2toLBW: 1 / 2,
   L3toLBW: 1 / 8,
   L31toLBW: 1 / 16,
-  UCYtoH: 23 / 36,
-  LCYtoH: 5 / 12,
+  UCYtoH: 47 / 72, // bruh
+  LCYtoH: 4 / 10, 
   CBWtoLBW: 8 / 15,
   C0toLBW: 1 / 2,
   C2toLBW: 1 / 12,
@@ -91,12 +78,7 @@ export const SEED_RATIOS: ViolinFamilyRatios & { height: number } = {
   BHtoBW: 7 / 10,
 };
 
-// the f-holes drafted from nothing but the outline: keyed off the lower eye, itself a fraction of
-// the width. One drawing rather than a corpus mean: a Stradivari-pattern hole drawn by hand on the
-// seed outline (2026-10), with the Betts and the Ward as the check. The angles ride with the
-// fractions because a radius says nothing without where its arc takes off and hands over: the
-// bearing each shoulder ends on, the angle each wing meets its cut at, where each cut leaves its eye and the
-// slope it leaves on, and the stem's lean, all in degrees
+
 export const FHOLE_SEED_RATIOS: FholeRatios & {
   U1End: number; U3Angle: number; UCutAt: number; UCutSlope: number;
   L1End: number; L3Angle: number; LCutAt: number; LCutSlope: number;
@@ -141,20 +123,6 @@ export const FHOLE_SEED_RATIOS: FholeRatios & {
   stemAngle: 92,
 };
 
-// The trade's figures: what a shop holds fixed for an instrument's size because the hand and the
-// string set it, not the drawing. They step by size class rather than scaling with the body, so
-// each class is a row, by body height, and a seed takes its row's figures as they are. Millimetres
-// and degrees. The neck stop is the trade's, plate edge to nut, which the neck seed turns into its
-// length from the mortise floor; the string setup is the modern setup, the ribs are the caliper
-// readings at the lower bout and the upper block, the edge is the plate's thickness at the edge
-// and the blocks are the mould's. The rows are the 4/4 violin, the 16½" viola, the 4/4 cello and
-// the 3/4 bass of the Woodsound setup chart, with the violin's bench figures from
-// makingtheviolin.com; the thicknesses and widths the chart gives are kept where the seed outline
-// had rounded them. The bridge is the stock blank: how thick it is at the feet and the top, its
-// width across the feet seeded on the strings. The violin's is a stock blank's drawing, the cello's
-// and the bass's the MENC size chart; the viola's feet are the trade's 50 mm, its thicknesses the
-// violin's scaled to them. The soundpost is a bench rule of thumb, not a chart's: the usual post
-// for the size, its centre a little inside the treble foot's and a few mm behind its back face
 export interface BridgeBlank { footThickness: number; topThickness: number }
 
 export interface FamilyStandards {
@@ -220,9 +188,6 @@ export function familyStandards(bodyHeight: number): FamilyStandards {
   return FAMILY_STANDARDS.find(s => bodyHeight < s.below)!;
 }
 
-// the scroll drafted from nothing, one head in millimetres as read on a body `height` tall and
-// scaled from there by the body's height, the eye to the quarter mm and the rest to the mm. Not
-// ratios yet: there is no head to take them from
 export const SCROLL_SEED = {
   height: 350,
   eyeRadius: 3.5,

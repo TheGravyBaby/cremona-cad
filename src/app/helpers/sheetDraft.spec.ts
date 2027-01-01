@@ -7,9 +7,7 @@ import {
   buildDrawingPage, buildSchematicPage, calcDrawingBounds, drawView, expandMarks, fitView, formatMm, SCHEMATIC_AREA, SCALE_LADDER, SheetMark, SheetView,
 } from './sheetDraft';
 
-// A sheet is read at the bench and cut from, so what matters is that a figure says what its
-// arrows measure, that annotation stays one size on the paper whatever the view is drawn at, and
-// that nothing a page describes lands off the page.
+// figures must match their arrows, annotation stay one size on paper, and nothing fall off the page
 
 const box = (w: number, h: number): string => `M 0 0 L ${w} 0 L ${w} ${h} L 0 ${h} Z`;
 const heading = { title: 'An instrument', description: 'A description', source: 'A source', date: '2026-01-01', version: '0.0.0' };

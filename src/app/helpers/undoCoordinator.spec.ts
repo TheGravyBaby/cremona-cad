@@ -1,16 +1,9 @@
 // @vitest-environment node
 import { UndoCoordinator, Undoable } from './undoCoordinator';
 
-/**
- * Merges two independent undo histories into one chronological timeline. The bug this guards
- * against: a fixed priority between sources (recipe-base used to always defer to the toolbox)
- * that undoes the wrong thing whenever the other source acted more recently — even though the
- * other source also has local history it could technically undo into.
- */
+// guards against a fixed priority between histories, which undoes the wrong source
 
-/** A minimal Undoable tracking its own position/length like a real history stack, plus call
- * counters so a test can tell whether the coordinator actually invoked undo()/redo() on it —
- * `canUndo` alone can't show that, since an untouched source can still legitimately report true. */
+// counts calls, since canUndo alone can't show whether a source was invoked
 function fakeSource(id: string) {
   let position = 0;
   let length = 1;

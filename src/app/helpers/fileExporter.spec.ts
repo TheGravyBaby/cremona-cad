@@ -2,23 +2,14 @@ import { buildMirroredSvg, buildPackedSvg, packPieces, pageContentSize, paginate
 import { pathsBounds } from './math/pathMath';
 import { LASER } from '../theme/palettes';
 
-/**
- * SVG output — the sheet that gets printed and traced against.
- *
- * The whole file turns on one transform. Drafting coordinates are Y-up and SVG
- * is Y-down, so the root group flips Y; that flip would also mirror every
- * glyph, so each label carries a counter-transform. Both halves have to be
- * right, and a sheet with either wrong still opens and still looks like a
- * violin — upside down, or with the labels written backwards.
- */
+// drafting is Y-up and SVG Y-down: the root group flips, and each label flips back. either one wrong
+// still looks like a violin
 
 const path = (d: string, over: Partial<SvgPathExport> = {}): SvgPathExport => ({ d, ...over });
 
 describe('buildMirroredSvg', () => {
   it('starts the sheet at 0 0, with the content centred on it and empty sheet round it', () => {
-    // The laser zeroes on the viewBox origin. The instrument is drawn about
-    // x = 0, so the root group moves it half a sheet right; without that the
-    // treble side would sit off the sheet.
+    // the laser zeroes on the viewBox origin, so the root group shifts the x = 0 drawing right
     const svg = buildMirroredSvg(200, 350, [path('M 0 0')]);
     expect(svg).toContain('viewBox="0 0 221 371"');
   });

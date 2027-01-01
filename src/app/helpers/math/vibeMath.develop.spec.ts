@@ -5,9 +5,7 @@ import { warpPath } from './pathVibes';
 import { samplePathToPolyline } from './pathMath';
 import { Pt, Pt3D } from '../../models/types';
 
-// A card bent over a curved surface traces a different shape from the one drawn flat above it:
-// what matters is that the development is exact where a card can lie exactly, a cylinder, and
-// changes nothing where there is nothing to bend over.
+// development is exact where a card can lie exactly (a cylinder) and a no-op on flat
 
 const R = 50;
 const acrossCylinder = (x: number) => Math.sqrt(R * R - x * x) - R;

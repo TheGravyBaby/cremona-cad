@@ -1,15 +1,7 @@
 // @vitest-environment node
 import { PanelFlow } from './panelFlow';
 
-/**
- * The sidebar's state machine.
- *
- * It decides which steps are reachable, so its failure mode is a panel that
- * never unlocks — nothing throws, nothing looks broken, the step simply is not
- * offered. That is the failure the CLAUDE.md panel checklist warns about
- * ("missing one fails quietly"), and it is why this is worth pinning: the bug
- * looks identical to the feature not existing yet.
- */
+// a panel that never unlocks fails quietly, so reachability is pinned here
 
 const PANELS = [
   { id: 'base', label: 'Base' },
@@ -41,10 +33,7 @@ describe('PanelFlow', () => {
   });
 
   it('does not re-read the predicate until asked to', () => {
-    // Enablement is cached, so a panel whose edits unlock a later step has to say
-    // so (`refreshEnabledPanels: true` on its render request). Pinned because the
-    // symptom of forgetting is exactly the quiet one: the next step stays hidden
-    // until something unrelated refreshes.
+    // enablement is cached: an edit that unlocks a step must send `refreshEnabledPanels: true`
     const enabled = new Set(['base']);
     const flow = flowWith(enabled);
     enabled.add('bouts');
@@ -57,9 +46,7 @@ describe('PanelFlow', () => {
 
 describe('PanelFlow.getCurrent', () => {
   it('falls back to the first enabled panel when the current one is gone', () => {
-    // Reachable in practice: an edit that disables the open panel — clearing a
-    // measurement the later steps depend on — must land the user somewhere real
-    // rather than on a panel the flow no longer admits to having.
+    // an edit that disables the open panel must still land the user on a real one
     expect(flowWith(new Set(['base', 'mould'])).getCurrent('corners')).toBe('base');
   });
 });
@@ -87,9 +74,7 @@ describe('PanelFlow stepping', () => {
 
 describe('PanelFlow.getProgress', () => {
   it('counts position among enabled panels but totals every panel', () => {
-    // The bar measures progress through the whole recipe, so locked steps still
-    // count toward the total — otherwise unlocking a step would make the bar go
-    // backwards, having just added something to the denominator.
+    // locked steps count toward the total, or unlocking one would move the bar backwards
     const flow = flowWith(new Set(['base', 'bouts']));
     const p = flow.getProgress('bouts');
     expect(p.panel).toBe('bouts');

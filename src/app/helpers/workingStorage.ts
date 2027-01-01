@@ -12,14 +12,8 @@ export const SELECTED_RECIPE_KEY = 'selectedRecipe';
 
 let quotaWarned = false;
 
-/**
- * Writes, and reports a full store once per session rather than on every keystroke.
- *
- * Quota is the realistic failure here, not a blocked store: reference images are inlined as
- * `data:` URLs, and two photos can pass the ~5MB most browsers allow. The write then throws and
- * every later one keeps throwing, so silence would mean a design quietly stopping being kept
- * while the user carries on editing it.
- */
+// reports a full store once per session. quota is the likely failure (inlined reference images pass
+// ~5MB), and silence would mean the design stops being kept
 export function writeWorkingState(key: string, value: string): void {
   try {
     sessionStorage.setItem(key, value);

@@ -5,8 +5,8 @@ placements, cutoff angles) rather than traced coordinates. Parameters carry thro
 fluting, arching and the mould; designs export as SVG/PDF/DXF for templates, and on localhost as
 CalculiX meshes for FEM and G-code for CNC.
 
-This is the only CLAUDE.md. Most source files open with a header comment stating their own
-boundary: read it before adding to a file.
+This is the only CLAUDE.md. A source file may open with a short comment stating its own boundary:
+read it before adding to a file.
 
 ## Commands
 
@@ -14,6 +14,7 @@ boundary: read it before adding to a file.
 ng serve        # dev server, localhost:4200
 ng test         # vitest, everything but the slow specs (~90s). Run once before considering work done.
 ng build
+npm run check:comments   # fails on a new over-long comment. Run before considering work done.
 ```
 
 The `cremona` command line (`cli/`) has its own suite, which `ng test` doesn't run: `npm run test:cli`
@@ -220,7 +221,9 @@ solve: `calcScrollLines()` reads them off.
   pipeline stage). Prefer a local edit to a new layer of indirection; raise sweeping structural
   changes before making them.
 - **Comments default to zero.** Only a WHY the code can't carry: a hidden constraint, a workaround.
-  Lowercase, brief, inline. Banned: banner/divider comments, JSDoc by default, restating the next
+  Lowercase, brief, inline. **2 lines at most**, 4 where one cites a source; file headers too. A
+  longer block already in a file is not a style to copy. Banned: history (how it used to work),
+  design arguments, banner/divider comments, JSDoc by default, restating the next
   line, duplicated explanations, commented-out code, stale comments.
 
 ## Conventions

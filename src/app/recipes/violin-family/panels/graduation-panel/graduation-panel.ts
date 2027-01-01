@@ -89,8 +89,11 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   marquee: { left: number; top: number; width: number; height: number } | null = null;
   maps!: Record<GraduationPlate, PlateMap>;
   // the legend's two ends and its stops, placed by millimetres
-  readonly scale = { lo: THICKNESS_SCALE[0].mm, hi: THICKNESS_SCALE[THICKNESS_SCALE.length - 1].mm };
-  readonly rampGradient = `linear-gradient(90deg, ${THICKNESS_SCALE.map(s => `${s.color} ${(100 * (s.mm - this.scale.lo) / (this.scale.hi - this.scale.lo)).toFixed(1)}%`).join(', ')})`;
+  get scale(): { lo: number; hi: number } {
+    let size = calcSizeScale(this.params.body.height);
+    return { lo: THICKNESS_SCALE[0].mm * size, hi: THICKNESS_SCALE[THICKNESS_SCALE.length - 1].mm * size };
+  }
+  readonly rampGradient = `linear-gradient(90deg, ${THICKNESS_SCALE.map(s => `${s.color} ${(100 * (s.mm - THICKNESS_SCALE[0].mm) / (THICKNESS_SCALE[THICKNESS_SCALE.length - 1].mm - THICKNESS_SCALE[0].mm)).toFixed(1)}%`).join(', ')})`;
   // a map is dealt out again only when its points move, not on every thickness typed
   private mapCache: Partial<Record<GraduationPlate, { key: string; map: PlateMap }>> = {};
   // the canvas tool that takes the next click as a point, held while it is the active tool
@@ -367,12 +370,13 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   }
 
   fill(thickness: number): string {
-    return rampFill(thickness);
+    return rampFill(thickness, this.params.body.height);
   }
 
-  // a chip's number in its own fill run dark, every stop being light enough to carry it
+  // a chip's number is its own fill run dark, or pale where the fill is too dark to carry that
   fillText(thickness: number): string {
-    return shade(rampFill(thickness), 0.7);
+    let fill = this.fill(thickness), c = parseHex(fill);
+    return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 115 ? shade(fill, 0.7) : tint(fill, 0.85);
   }
 
   reportSolveFailures(): void {
@@ -625,7 +629,9 @@ class PickPointTool implements DraftTool {
 }
 
 // a thickness's colour on the fixed scale, blended between the stops either side of it
-export function rampFill(thickness: number): string {
+export function rampFill(thickness: number, bodyHeight: number): string {
+  // read as the violin's thickness it stands for
+  thickness /= calcSizeScale(bodyHeight);
   let k = THICKNESS_SCALE.findIndex(s => s.mm > thickness);
   if (k === 0 || !Number.isFinite(thickness)) return THICKNESS_SCALE[0].color;
   if (k < 0) return THICKNESS_SCALE[THICKNESS_SCALE.length - 1].color;
@@ -643,7 +649,7 @@ export const renderThicknessMap = (p: ViolinFamilyParams, bands: Record<Graduati
     let dx = PLATE_DX[plate](p);
     bands[plate].forEach(({ level, polygons }, i) => {
       let d = polygons.map(poly => poly.map(ring => pathFromPolyline(ring.map(q => new Pt(q.x + dx, q.y)), true)).join(' ')).join(' ');
-      let fill = rampFill(level + CONTOUR_INTERVAL / 2);
+      let fill = rampFill(level + CONTOUR_INTERVAL / 2, p.body.height);
       renderFilledPath(d, fill, opacity, 'evenodd')(g, ui);
       // the lowest band's edge is the boundary itself, already drawn
       if (i > 0) renderPath(d, shade(fill, 0.35), STROKE_WEIGHT.guide, 0.7 * opacity)(g, ui);
@@ -657,6 +663,12 @@ const STALE_MAP_OPACITY = 0.35;
 function shade(hex: string, f: number): string {
   let c = parseHex(hex);
   return toHex({ r: c.r * (1 - f), g: c.g * (1 - f), b: c.b * (1 - f) });
+}
+
+// a colour pulled toward white by `f`
+function tint(hex: string, f: number): string {
+  let c = parseHex(hex);
+  return toHex({ r: c.r + (255 - c.r) * f, g: c.g + (255 - c.g) * f, b: c.b + (255 - c.b) * f });
 }
 
 // a point as a dot ringed in the canvas's neutral, so it stands off any band it sits on
@@ -752,7 +764,7 @@ export function calcZones(p: ViolinFamilyParams, plate: GraduationPlate): { zone
   if (!ground || rows.some(y => y === undefined)) return [];
   let [LB, LC, UC, UB] = rows as number[];
   let mm = ZONE_THICKNESS[plate];
-  let scale = familyStandards(p.body.height).edgeThickness / VIOLIN_EDGE;
+  let scale = calcSizeScale(p.body.height);
   let half = (y: number): number => loopHalfChordAtY(ground.loop, y) ?? 0;
   let at = (x: number, y: number, zone: string, t: number) => ({ zone, point: { x: round(x), y: round(y), thickness: round(t * scale) } });
   let pair = (x: number, y: number, zone: string, t: number) => [at(-x, y, `${zone} bass`, t), at(x, y, `${zone} treble`, t)];
@@ -790,6 +802,11 @@ const ZONE_THICKNESS: Record<GraduationPlate, { edge: number; channel: number; l
   back: { edge: 2.8, channel: 2.5, lowerDome: 3.2, upperDome: 3, flank: 3.5, islandEnd: 3.9, island: 4.5 },
 };
 const VIOLIN_EDGE = 3.5;
+
+// how much thicker than a violin's this size class is worked, as its edge is
+export function calcSizeScale(bodyHeight: number): number {
+  return familyStandards(bodyHeight).edgeThickness / VIOLIN_EDGE;
+}
 
 // a lattice `spacing` apart, one column on the joint and the rows centred on the boundary, kept to
 // the points inside it and off the top's holes, where there is no wood to read, read top to bottom

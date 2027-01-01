@@ -1,9 +1,7 @@
 import { Arc, Pt, Pt3D, Circle } from "../../models/types";
 import { TURN, angleOnDrawnArc, angleWithinSweep, clamp, closestPointOnSegment, cubicBezierPoint, normalizeRadians, pointOnCircle } from "./simpleGeometry";
 
-// ===== Polyline nearest-point index =====
-// Built for dense batch queries (contour grids, wireframe strips) where a single
-// O(N) distance-to-polyline scan per query would make the whole sweep quadratic.
+// nearest-point index, for batch queries (contour grids, wireframes) where O(N) each is too slow
 
 /** Distance from a point to a closed polyline (last point connects back to the first). */
 export function distPointToPolyline(p: Pt, poly: Pt[]): number {
@@ -15,12 +13,7 @@ export function distPointToPolyline(p: Pt, poly: Pt[]): number {
   return best;
 }
 
-/**
- * Uniform-grid spatial index over a closed polyline's segments. A single
- * distance query is O(N); dense batch queries (contour grids, wireframe
- * strips) make that quadratic, so they should build this once
- * and query cells instead of scanning every segment.
- */
+// uniform-grid index over a closed polyline's segments; build once for batch queries
 export interface PolylineIndex {
   poly: Pt[];
   cellSize: number;
@@ -65,27 +58,15 @@ function cellGapSq(idx: PolylineIndex, p: Pt, x: number, y: number): number {
   return dx * dx + dy * dy;
 }
 
-/**
- * The first Chebyshev ring around cell (ci, cj) that can contain any in-bounds cell — the
- * Chebyshev distance from that cell to the grid box, and 0 for a query already inside it.
- *
- * Rings below this one lie entirely outside the grid, so scanning them finds nothing while
- * still costing O(r) bounds checks each. The early-out in the scans below can't fire while
- * `best` is Infinity, so without this a distant query walks every empty ring in between.
- */
+// the first Chebyshev ring around (ci, cj) that reaches the grid, so a distant query doesn't walk
+// the empty rings
 export function ringReachingGrid(ci: number, cj: number, cols: number, rows: number): number {
   const outX = Math.max(0 - ci, ci - (cols - 1), 0);
   const outY = Math.max(0 - cj, cj - (rows - 1), 0);
   return Math.max(outX, outY);
 }
 
-/**
- * Same result as `distPointToPolyline`, but resolved via the index: cells are
- * scanned ring by ring outward from the query point, stopping once every
- * unscanned cell is provably farther than the best segment found. A cell at
- * Chebyshev ring r is at least (r−1)·cellSize away, so after scanning ring r
- * the search ends when best ≤ r·cellSize.
- */
+// rings outward until best <= r·cellSize: ring r is at least (r−1)·cellSize away
 export function distPointToPolylineIndexed(p: Pt, idx: PolylineIndex): number {
   const { poly, cellSize, minX, minY, cols, rows, cells } = idx;
   const ci = Math.floor((p.x - minX) / cellSize);
@@ -124,12 +105,7 @@ export function distPointToPolylineIndexed(p: Pt, idx: PolylineIndex): number {
   return best;
 }
 
-/**
- * Like {@link distPointToPolylineIndexed}, but also returns the closest point
- * itself — needed when the direction to the loop (not just the distance) matters,
- * e.g. sampling the arch surface's slope in the fluting channel's transverse
- * direction. Same outward ring scan and early-out bound.
- */
+// as distPointToPolylineIndexed, also returning the closest point
 export function closestPointToPolylineIndexed(p: Pt, idx: PolylineIndex): { dist: number; point: Pt; index: number } {
   const { poly, cellSize, minX, minY, cols, rows, cells } = idx;
   const ci = Math.floor((p.x - minX) / cellSize);
@@ -223,24 +199,15 @@ function samplesAgainstPoint(p: Pt, poly: Pt[], measure: (vx: number, vy: number
   return out;
 }
 
-/**
- * Where a line from `p` just touches a sampled curve: the places the curve's own direction lines
- * up with the way back to `p`, found as sign changes of their cross product and placed between
- * the two samples by interpolating it. A point on the curve itself isn't reported — the cross
- * product only touches zero there, it doesn't change sign.
- */
+// where the curve's direction lines up with the way back to p, by sign change of the cross product;
+// a point on the curve isn't reported
 export function tangentPointsFromPointToPolyline(p: Pt, poly: Pt[]): Pt[] {
   if (poly.length < 3) return [];
   return signChanges(poly, samplesAgainstPoint(p, poly, (vx, vy, dx, dy) => vx * dy - vy * dx));
 }
 
-/**
- * Where a line from `p` meets a sampled curve square: the same search as the tangent one, on the
- * dot product instead. Not a per-segment projection test — seen from near its centre of
- * curvature, a whole run of a curve's segments would each pass that, the true foot among them.
- * Needs samples close together along straight stretches too, so a corner's chord doesn't stand in
- * for the edges either side of it.
- */
+// by sign change of the dot product, since a per-segment projection passes whole runs near the
+// centre of curvature. straights need close samples too
 export function perpendicularFeetOnPolyline(p: Pt, poly: Pt[]): Pt[] {
   if (poly.length < 3) return [];
   return signChanges(poly, samplesAgainstPoint(p, poly, (vx, vy, dx, dy) => vx * dx + vy * dy));
@@ -275,17 +242,11 @@ export function slicePolyline(poly: Pt[], cum: number[], a: number, b: number): 
   return b < a ? out.reverse() : out;
 }
 
-// ===== Cubic spans =====
-// A curve drawn as cubic Béziers end to end, each [from, c1, c2, to]. Built as the Hermite span of
-// a function between two of its points, so a curve that is a cubic in its own parameter comes back
-// exactly, and one that isn't is fair and passes through its ends on their tangents. A run of spans
-// is walked by t, rising by one a span.
+// cubic Béziers end to end, each [from, c1, c2, to], Hermite spans of a function; t rises by 1 a span
 
 export type CubicSpan = [Pt3D, Pt3D, Pt3D, Pt3D];
 
-// f from a to b as one cubic, leaving and arriving along f's own tangents, each read from points a
-// hair inside the span and carried out to the end: a corner at either end is taken from the side
-// the span lies on, and a step there costs only the end point
+// tangents are read just inside the span, so a corner at an end is taken from the span's own side
 export function calcHermiteSpan(f: (s: number) => Pt3D, a: number, b: number): CubicSpan {
   const h = (b - a) * 1e-5;
   const from = f(a), to = f(b);
@@ -403,9 +364,7 @@ export function clipSpansAtY(spans: CubicSpan[], y: number, keep: 'above' | 'bel
   return (keep === 'below') === rising ? sliceSpans(spans, 0, t) : sliceSpans(spans, t, spans.length);
 }
 
-// where a closed polyline crosses the line y = const, the x of each crossing sorted ascending.
-// Half-open on each edge, so a vertex exactly on the line counts once. With `closed` off the
-// polyline is a run, its last point not joined back to its first
+// sorted x of crossings; half-open edges count a vertex once. closed = false leaves the ends apart
 export function polylineCrossingsAtY(poly: Pt[], y: number, closed = true): number[] {
   const xs: number[] = [];
   for (let i = 0; i < poly.length - (closed ? 0 : 1); i++) {
@@ -415,10 +374,8 @@ export function polylineCrossingsAtY(poly: Pt[], y: number, closed = true): numb
   return xs.sort((m, n) => m - n);
 }
 
-// half width of the run of a loop that x = 0 sits in, bounded by the crossings either side of it.
-// Where the outline turns a corner it runs nearly flat and a line clips it more than once, leaving
-// a sliver out at the tip that isn't part of the run across the middle. With every crossing on one
-// side, the furthest
+// half width of the run x = 0 sits in: a corner can clip the line again, leaving a sliver that isn't
+// part of it. all crossings on one side: the furthest
 export function calcHalfChord(xs: number[]): number | null {
   if (!xs.length) return null;
   const right = xs.find(x => x >= 0);
@@ -439,19 +396,14 @@ export function isOnOrInsideCrossings(x: number, xs: number[]): boolean {
   return isInsideCrossings(x, xs);
 }
 
-// an outline as the pieces it was drawn from, in no order: arcs the short way round, as pathFromArc
-// draws them, straights, and cubics. What's read off it is exact, where a sampled polyline cuts
-// every curve across its chords
+// an outline's pieces in no order (arcs the short way), read exactly rather than from samples
 export interface OutlinePieces {
   arcs: Arc[];
   lines: [Pt, Pt][];
   cubics: [Pt, Pt, Pt, Pt][];
 }
 
-// where the line y = const crosses an outline, the x of each crossing sorted ascending. Each piece
-// is cut where it turns back in y, and each run between counted as polylineCrossingsAtY counts an
-// edge, half-open on its ends: a joint on the line counts once, and a piece only touching the line
-// counts twice or not at all, so the crossings still pair off inside from outside
+// pieces are cut where they turn back in y and each run is half-open, so crossings still pair up
 export function outlineCrossingsAtY(o: OutlinePieces, y: number): number[] {
   let xs: number[] = [];
   for (let [a, b] of o.lines) {
@@ -501,9 +453,7 @@ export function outlineCrossingsAtY(o: OutlinePieces, y: number): number[] {
   return xs.sort((m, n) => m - n);
 }
 
-// how far a point lies from the nearest piece of an outline: exact on arcs and straights, and on a
-// cubic sampled, then narrowed onto its nearest point. An arc is passed over where its whole
-// circle lies no nearer than the best so far
+// exact on arcs and straights, sampled then refined on cubics
 export function outlineDistanceAt(o: OutlinePieces, pt: Pt): number {
   let best = Infinity;
   for (let [a, b] of o.lines) best = Math.min(best, closestPointOnSegment(pt, a, b).dist);
@@ -535,9 +485,7 @@ export function outlineDistanceAt(o: OutlinePieces, pt: Pt): number {
   return best;
 }
 
-// the box holding an outline, exact: each arc reaches furthest at its ends or where its drawn span
-// passes due right, up, left or down of its centre, and each straight at its ends. Arcs read the
-// short way round, as the outline draws them, where arcsBounds reads them counterclockwise
+// exact; arcs read the short way round, unlike arcsBounds (counterclockwise)
 export function outlineBounds(o: OutlinePieces): { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } {
   let reach = o.lines.flat();
   for (let arc of o.arcs) {
@@ -566,10 +514,7 @@ export function outlineBounds(o: OutlinePieces): { minX: number; minY: number; m
   return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
 }
 
-// the graph of f from x0 to x1 as a polyline, halved where a chord's middle strays more than tolMm
-// off the curve, so the points crowd where it bends and thin where it runs straight. It starts in
-// pieces no longer than maxStepMm, so a bump narrower than that can't hide under a chord that
-// happens to meet it at the middle
+// within tolMm, starting from pieces no longer than maxStepMm so a narrow bump can't hide
 export function calcGraphSamples(f: (x: number) => number, x0: number, x1: number, tolMm: number, maxStepMm: number, maxDepth = 12): Pt[] {
   let pts = [new Pt(x0, f(x0))];
   let halve = (a: Pt, b: Pt, depth: number): void => {
@@ -587,13 +532,8 @@ export function calcGraphSamples(f: (x: number) => number, x0: number, x1: numbe
   return pts;
 }
 
-// ===== Surface development =====
-// A flat template laid over a curved surface, as a card is: its spine runs along y and the card
-// bends across it, so a point's template coordinates are its surface length along the spine and
-// then across the section at its own height. Exact on a cylinder; on a dome the two routes to a
-// point disagree by second order in the patch's size over the surface's radii, a few tenths of a
-// millimetre across an f-hole. zAt returning null is off the surface, read as level with the last
-// height found.
+// a card bent over a surface, spine along y: exact on a cylinder, a few tenths of a millimetre off
+// across an f-hole on a dome. zAt null reads as the last height
 
 // surface length of the plan segment a→b, the heights read off zAt every stepMm, or at `steps`
 // even steps whatever its length: a count that holds still as b moves keeps the length smooth in b
@@ -609,12 +549,8 @@ export function liftedLength(zAt: (x: number, y: number) => number | null, a: Pt
   return len;
 }
 
-// the development as a map from plan to card over a patch: the card bent over the surface along
-// the spine x = spine.x, `spine` mapping to itself and every other point sitting its surface
-// distances along and across from it, signed as in plan. The spine is walked once over the patch's
-// height and each point reads its distance along off it; across, every point takes the same count
-// of steps out from the spine, so the map is smooth and a curve carried through it keeps tangents
-// that can be read off it
+// plan to card, about the spine x = spine.x. every point takes the same step count, so the map is
+// smooth and tangents survive it
 export function buildSurfaceDevelopment(
   zAt: (x: number, y: number) => number | null, reach: { minX: number; maxX: number; minY: number; maxY: number }, spine: Pt, stepMm = 0.25,
 ): (pt: Pt) => Pt {
@@ -641,10 +577,8 @@ export function buildSurfaceDevelopment(
   };
 }
 
-// The fair curve a thin even strip takes bent through pins, as cubic Bézier spans [from, c1, c2, to].
-// A spline parametrised by length along the strip with free ends (no bend past the end pins),
-// or wrapped round for a loop. Each pass re-fits against the length the last pass actually ran
-// between pins, which moves it off the chord-length first guess towards the strip's own shape.
+// the curve of a thin strip bent through pins, as cubic spans; free ends, or looped when closed.
+// each pass refits against the last pass's lengths
 export function battenBeziers(pins: Pt[], closed: boolean): [Pt, Pt, Pt, Pt][] {
   const pts = pins.filter((p, i) => i === 0 || Math.hypot(p.x - pins[i - 1].x, p.y - pins[i - 1].y) > 1e-9);
   if (closed && pts.length > 1 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-9) pts.pop();
@@ -715,16 +649,7 @@ export function hermiteEvaluator(
   };
 }
 
-/**
- * Knot slopes of the natural cubic spline through the data — the C² choice, the
- * unfiltered half of {@link makeMonotoneSpline}. Takes the interval widths `h`
- * and secants `delta` the caller already computed.
- *
- * Enforcing C² across every knot gives one linear equation per knot, closed at
- * the two ends by the natural condition z''= 0. In slope form that system is
- * tridiagonal and strictly diagonally dominant, so the Thomas algorithm solves
- * it in one forward sweep and one back-substitution with no pivoting.
- */
+// natural (z'' = 0) C² spline slopes; tridiagonal and diagonally dominant, so Thomas needs no pivot
 export function naturalSplineSlopes(h: number[], delta: number[]): number[] {
   const n = h.length;
   const sub  = new Array<number>(n + 1).fill(0); // below the diagonal
@@ -753,17 +678,8 @@ export function naturalSplineSlopes(h: number[], delta: number[]): number[] {
   return m;
 }
 
-/**
- * Hyman's monotonicity filter: clips each slope to the largest magnitude that
- * still keeps its two adjoining segments monotone, and to zero at a local
- * extremum (where the secants change sign, or either one is flat).
- *
- * The bound is Fritsch–Carlson's sufficient condition — with every slope held to
- * 3·min(|δₗ|, |δᵣ|), both ends of any segment sit within 3·|δ| of it, which is
- * what rules out an interior overshoot. Slopes already inside the bound pass
- * through untouched, so a curve whose natural fit never overshot keeps its full
- * C² continuity; only the knots that would have rung are dropped to C¹.
- */
+// Hyman's filter: each slope held within 3·min(|δₗ|, |δᵣ|), zero at an extremum, which rules out
+// overshoot; only clipped knots drop to C¹
 export function hymanFilterSlopes(m: number[], h: number[], delta: number[]): number[] {
   const n = h.length;
   const out = m.slice();
@@ -780,12 +696,7 @@ export function hymanFilterSlopes(m: number[], h: number[], delta: number[]): nu
   return out;
 }
 
-/**
- * Gauss–Jordan with partial pivoting. Dense on purpose: the pinned-slope row
- * destroys the tridiagonal structure the natural spline enjoys, and a cross
- * arch carries a handful of knots, so the cubic cost is nothing next to the
- * clarity of not maintaining a special-cased banded solver.
- */
+// dense on purpose: the pinned-slope row breaks the tridiagonal form, and knots are few
 export function solveDense(rows: number[][], rhs: number[]): number[] | null {
   const n = rhs.length;
   const m = rows.map((r, i) => [...r, rhs[i]]);
@@ -806,22 +717,8 @@ export function solveDense(rows: number[][], rhs: number[]): number[] | null {
   return m.map((r, i) => r[n] / r[i]);
 }
 
-/**
- * The same curve *before* the monotonicity filter: a natural cubic spline, C²
- * at every knot rather than only where the filter left it alone.
- *
- * The filter is not free, and what it costs is exactly curvature continuity —
- * it buys the no-overshoot guarantee by clamping knot slopes, and a clamped
- * slope is a knot where the second derivative steps. On a flat graph that is
- * invisible. On a rendered surface it is a crease running along the locus of
- * that knot, because specular shading reads curvature, and it is why an
- * asymmetric cross arch shows a line down its ridge while a symmetric one does
- * not: with symmetric data the filter has nothing to clamp.
- *
- * The trade is real and the caller must be able to live with it. A natural
- * spline through steep or unevenly spaced data can rise above the knots it
- * passes through. Check the result against the knots before trusting it.
- */
+// unfiltered: C² everywhere but may overshoot, so check against the knots. use where the filter's
+// curvature steps would shade as a crease
 export function makeNaturalSpline(ys: number[], zs: number[]): (y: number) => number {
   const n = ys.length - 1;
   if (n < 1) return () => zs[0] ?? 0;
@@ -831,26 +728,8 @@ export function makeNaturalSpline(ys: number[], zs: number[]): (y: number) => nu
   return hermiteEvaluator(ys, zs, h, naturalSplineSlopes(h, delta));
 }
 
-/**
- * 1-D shape-preserving cubic spline: given strictly-increasing `ys[]` and values
- * `zs[]`, returns z(y). Never overshoots the data, and is curvature-continuous
- * everywhere it can be.
- *
- * A plain natural cubic spline buys its C² continuity by rising above the knots
- * it passes through, turning three equal-height knots after a steep rise into a
- * hump-dip-hump ripple. Fritsch–Carlson (PCHIP) fixes that by deriving every
- * slope from the neighbouring secants, but only ever achieves C¹ — curvature
- * *steps* at each knot, which on a domed profile (a cross arch) reads as a
- * string of little bumps and dips no amount of control-point nudging removes.
- *
- * So: take the natural spline's C² slopes, then pass them through Hyman's
- * monotonicity filter (see {@link hymanFilterSlopes}). The filter only engages
- * where a natural spline would actually have overshot, so a flat run stays
- * genuinely flat and a dome comes out fully curvature-continuous.
- *
- * Reference: Hyman (1983), "Accurate Monotonicity Preserving Cubic Interpolation",
- * SIAM J. Sci. Stat. Comput. 4(4).
- */
+// never overshoots, and C² wherever the filter doesn't engage (PCHIP is only C¹, which ripples)
+// Hyman (1983), "Accurate Monotonicity Preserving Cubic Interpolation", SIAM J. Sci. Stat. Comput.
 export function makeMonotoneSpline(ys: number[], zs: number[]): (y: number) => number {
   const n = ys.length - 1;
   if (n < 1) return () => zs[0] ?? 0;
@@ -860,38 +739,8 @@ export function makeMonotoneSpline(ys: number[], zs: number[]): (y: number) => n
   return hermiteEvaluator(ys, zs, h, hymanFilterSlopes(naturalSplineSlopes(h, delta), h, delta));
 }
 
-/**
- * Cubic spline through the data, C² at *every* knot, with the slope at knot
- * `flat` pinned to zero — a curvature-continuous curve with a genuine smooth
- * extremum exactly where the caller asked for one.
- *
- * The two conditions fight over the same freedom, and understanding why is the
- * whole design. A cubic Hermite has one slope unknown per knot; C² at each
- * interior knot plus one condition per end uses every one of them. Adding
- * `m[flat] = 0` is one equation too many, which is exactly why
- * {@link makeMonotoneSpline} cannot have both: its filter pins the slope and
- * *drops* C² there, leaving a curvature step that a rendered surface shows as a
- * crease along that knot.
- *
- * The room is made by giving up one end condition instead. That keeps C²
- * everywhere and the pinned slope, and costs only the natural (z''= 0)
- * behaviour at one end — no discontinuity, since an end condition sets how the
- * curve leaves the data rather than joining two pieces of it.
- *
- * Which end, though, is a choice the data does not make, and choosing one would
- * make a symmetric problem come out asymmetric. So it is solved both ways and
- * averaged. Both solutions satisfy every C² equation and the pinned slope, and
- * those are linear, so the average satisfies them too — it differs only in
- * meeting the average of the two end conditions. Symmetric data therefore gives
- * a symmetric curve, and the centred case comes out bit-identical to the
- * monotone spline.
- *
- * No overshoot guarantee whatsoever: that is what the filter was buying. The
- * caller must check the result and fall back.
- *
- * Returns null when the data is too short to constrain (fewer than two
- * intervals) or the system is singular.
- */
+// C² everywhere with zero slope at knot `flat`, by giving up one end condition; both ends are solved
+// and averaged for symmetry. may overshoot: check and fall back. null if short or singular
 export function makeC2SplineWithFlatKnot(
   ys: number[], zs: number[], flat: number,
 ): ((y: number) => number) | null {
@@ -958,9 +807,7 @@ export function rayPolylineIntersection(from: Pt, angle: number, polyline: Pt[])
 
 // ===== Oblique projection =====
 
-// an orthographic view of x, y, z points rotated about `yPivot` on the y axis, Z then X then Y, the
-// three matrices pre-multiplied into two rows so a point costs six multiplies. At zero rotation it is
-// the plan view. zAmp is folded into the matrix so the three rotations stay geometrically coherent
+// rotates Z, X, Y about yPivot, folded into two matrix rows; zero rotation is the plan view
 export function buildProjection(
   yOffset: number, yPivot: number,
   rotXDeg: number, rotYDeg: number, rotZDeg: number,
@@ -990,11 +837,7 @@ export function buildProjection(
   };
 }
 
-// the box holding every arc and point given. An arc reaches furthest out at one of its ends, or
-// where its sweep passes due right, up, left or down of its centre, so each arc offers at most six
-// candidates and the box is exact however many arcs there are. Arcs read counterclockwise from
-// start to end, as arcReach reads them. A straight between two arcs' ends is held by them; one with
-// a free end passes that end in `points`
+// exact; arcs read counterclockwise, as arcReach does. free ends of straights go in `points`
 export function arcsBounds(arcs: Arc[], points: Pt[] = []): { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number } {
   let reach = [...points];
   for (let arc of arcs) {
@@ -1096,13 +939,8 @@ export function minCostAssignment(cost: number[][]): number[] {
 // a reading of some value at a spot on the plane
 export interface Reading { x: number; y: number; v: number }
 
-// the thin-plate spline through scattered readings: the surface of least bending that passes
-// through every one, a plane plus an r² log r bump at each reading, as a contour map is drawn
-// between survey points. Exact on each reading and smooth between them, with no bullseyes; it can
-// rise past the readings between them, which a caller can hold. The system depends on the sites
-// alone, so it is factored once and each set of values is then fitted in O(n²), as a survey is
-// refitted while its stations stand and their readings change. Null for fewer than three sites or
-// two at one spot
+// thin-plate spline through readings: exact at each, may rise past them between. factored once per
+// set of sites; null for under three or coincident sites
 export function thinPlateSplineFitter(sites: Pt[]): ((values: number[]) => (x: number, y: number) => number) | null {
   const n = sites.length;
   if (n < 3) return null;

@@ -1,15 +1,8 @@
 import { Pt, Pt3D } from '../models/types';
 import { polylineCumulativeLengths } from './math/vibeMath';
 
-// G-code for a GRBL machine (Carbide Motion runs it as is) from 2.5D profile cuts, a closed loop
-// the cutter's centre follows, taken down in depth passes, with tabs the bit lifts over once a
-// pass is below them, and from surface cuts, one continuous run of the cutter's tip with Z
-// following the work. The writer holds the rules a bad file breaks: rapids only at the safe
-// height, every Z-only move at plunge feed, a run that dives steeper than PLUNGE_ANGLE at plunge
-// feed too, nothing below the floor, and the file ends retracted with the spindle off. The file
-// pauses (M0) after the tool change for the bit and the router's dial, both set by hand, and only
-// then starts the spindle. Z is absolute in the file's own zero; the caller says where the floor
-// is, and the file refuses to be written rather than cross it
+// GRBL G-code. rapids only at safe height, Z moves and steep dives at plunge feed, nothing below the
+// floor; pauses (M0) for bit and router dial before the spindle starts
 
 export interface GcodeTab {
   // along the loop, from its first point
@@ -164,9 +157,7 @@ class Writer {
     return ` F${fmt(feed)}`;
   }
 
-  // the path once per pass, up over the tabs on the passes below them, and back to the safe height
-  // at the end. A loop keeps the bit down between passes; an open run lifts it and rapids it back
-  // to the start, since feeding from the run's end to its start would cut across the work
+  // a loop keeps the bit down between passes; an open run lifts, or it would cut back across the work
   cut(cut: ProfileCut): void {
     let stations = tabStations(cut);
     let first = stations[0].pt, last = stations[stations.length - 1].pt;

@@ -1,13 +1,5 @@
-// A stand-in for the two d3 selections a render layer draws into.
-//
-// A render layer is an opaque `(g, ui) => void`, so the only way to find out
-// what one drew is to run it and watch. Running it against the real canvas needs
-// a DOM and tells you nothing you can assert on; running it against this tells
-// you exactly which primitives came out and with what geometry.
-//
-// The render functions use a narrow slice of d3 — `append`, `attr`, `text`,
-// `style` and one `on`, all chainable — so faking that is enough, and cheap
-// enough not to need jsdom.
+// fake d3 selections (append, attr, text, style, on), so a render layer can be run and its output
+// asserted without a DOM
 
 /** What panels and the recipe pipeline both emit. Structurally identical to `RenderLayer`. */
 export type RecordableLayer = (g: any, ui: any) => void;
@@ -66,14 +58,7 @@ export interface Recording {
   paths: string[];
 }
 
-/**
- * Runs a layer stack against fake selections and reports what it drew.
- *
- * ```ts
- * const drawn = recordLayers(panel.buildRun());
- * expect(drawn.countByTag['path']).toBeGreaterThan(0);
- * ```
- */
+// runs layers against fake selections and reports what was drawn
 export function recordLayers(layers: RecordableLayer[]): Recording {
   const elements: RecordedElement[] = [];
   const g = new FakeSelection(elements, 'g');

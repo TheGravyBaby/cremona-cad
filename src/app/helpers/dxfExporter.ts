@@ -1,10 +1,8 @@
 import { arcCenterFromEndpoints } from './math/pathMath';
 import { normalizeRadians, TURN } from './math/simpleGeometry';
 
-/**
- * Absent `layer` is DXF layer 0. An LWPOLYLINE is a run of straight segments, a closed one not
- * repeating its first point. A SPLINE is cubic Bézier spans end to end, [from, c1, c2, to, c1, c2, to…].
- */
+// no `layer` is layer 0. a closed LWPOLYLINE doesn't repeat its first point; a SPLINE is cubic spans
+// [from, c1, c2, to, c1, c2, to…]
 export type DxfEntity = (
   | { type: 'LINE'; x0: number; y0: number; x1: number; y1: number }
   | { type: 'ARC'; cx: number; cy: number; r: number; startAngleDeg: number; endAngleDeg: number }
@@ -17,16 +15,8 @@ export type DxfEntity = (
 /** Centred on (x, y) unless `align` is 'left', which hangs the text off it at mid-height. */
 export type DxfText = { text: string; x: number; y: number; height: number; rotationDeg?: number; layer?: string; align?: 'left' };
 
-/**
- * Converts an absolute SVG path string (the M/L/A/Q/C/Z subset this app emits) into DXF-ready
- * entities, every curve kept as the curve it is: arcs as ARCs, and each run of Béziers as one
- * SPLINE, a quadratic raised to the cubic it equals. Each run of straight segments is one
- * LWPOLYLINE, closed where the path closes it; a segment on its own is a LINE.
- *
- * This app's draft coordinates are already Y-up (the canvas applies its own
- * scale(1,-1) only to render them in Y-down SVG/screen space) — DXF is
- * natively Y-up too, so coordinates pass through unchanged, no flip needed.
- */
+// the app's M/L/A/Q/C/Z paths to entities, curves kept as curves. both are Y-up, so coordinates pass
+// through unchanged
 export function pathToDxfEntities(d: string): DxfEntity[] {
   const entities: DxfEntity[] = [];
 
@@ -44,9 +34,7 @@ export function pathToDxfEntities(d: string): DxfEntity[] {
     run = null;
   };
 
-  // Restricted to this app's command set so exponent letters in scientific
-  // notation (e.g. "6.12e-15", which JS produces for near-zero coordinates)
-  // aren't mistaken for new path commands.
+  // only these commands, so the e in "6.12e-15" isn't read as one
   const commands = d.match(/[MLAQCZ][^MLAQCZ]*/gi) ?? [];
 
   for (const command of commands) {
@@ -83,9 +71,7 @@ export function pathToDxfEntities(d: string): DxfEntity[] {
           let endAngle = Math.atan2(next.y - cy, next.x - cx);
 
           if (!sweepFlag) {
-            // DXF ARC always sweeps counter-clockwise from start to end —
-            // swap the bounds to represent a clockwise SVG arc as an
-            // equivalent CCW one spanning the same points.
+            // DXF ARC is always ccw, so a clockwise arc swaps its bounds
             [startAngle, endAngle] = [endAngle, startAngle];
           }
 
@@ -157,9 +143,8 @@ export function bezierSplineKnots(spans: number): number[] {
   return [0, 0, 0, 0, ...Array.from({ length: spans - 1 }, (_, i) => [i + 1, i + 1, i + 1]).flat(), spans, spans, spans, spans];
 }
 
-// An R2000 drawing, the oldest that has SPLINE. Unlike R12 every object carries a handle, its
-// owner's handle and its subclass markers, and the file needs the tables, the model and paper
-// space blocks and the root dictionary that strict readers check for even when they're empty
+// R2000, the oldest with SPLINE: it needs handles, subclass markers, tables and dictionary even when
+// empty
 export function buildDxfFile(entities: DxfEntity[], texts: DxfText[] = []): string {
   const lines: string[] = [];
   const push = (code: number, value: string | number) => {
