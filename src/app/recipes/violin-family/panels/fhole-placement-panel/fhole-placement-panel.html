@@ -7,16 +7,10 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Radius</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.UEye.r" [disabled]="followStem" (input)="recordEditAndRedraw()"
-                [attr.aria-invalid]="isFailed('fHoles.UEye.r')" [style.borderColor]="pal.ink(1)" />
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.UEye.r" [disabled]="followStem"
+                (input)="recordEditAndRedraw()" [attr.aria-invalid]="isFailed('fHoles.UEye.r')"
+                [style.borderColor]="pal.ink(1)" />
         </label>
-        <label class="field-cell"></label>
-        <label class="field-cell">
-            <span class="field-title">Ur to Lr</span>
-            <div class="basic-display" aria-label="Upper eye radius to lower eye radius ratio value">{{ formatRatio('UEyetoLEye') }}</div>
-        </label>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
                 <span class="field-title">X</span>
@@ -24,26 +18,37 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Upper eye position"
                 [style.borderColor]="pal.ink(1).faint(5)" title="Arrow keys move the eye from either box">
-                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Upper eye X"
-                    [attr.aria-invalid]="isFailed('fHoles.UEye.x')" [(ngModel)]="f.UEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
+                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null"
+                    data-xy="x" aria-label="Upper eye X" [attr.aria-invalid]="isFailed('fHoles.UEye.x')"
+                    [(ngModel)]="f.UEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Upper eye Y"
-                    [attr.aria-invalid]="isFailed('fHoles.UEye.y')" [(ngModel)]="f.UEye.y" [disabled]="followStem" (input)="recordEditAndRedraw()" />
+                    [attr.aria-invalid]="isFailed('fHoles.UEye.y')" [(ngModel)]="f.UEye.y" [disabled]="followStem"
+                    (input)="recordEditAndRedraw()" />
             </div>
         </div>
-        <label class="field-cell">
-            <span class="field-title">Eye Span</span>
-            <div class="basic-display" aria-label="Distance between the eyes">{{ eyeDistance }}</div>
-        </label>
+
     </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Rise</span>
             <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.URise" [disabled]="followStem"
                 [attr.aria-invalid]="isFailed('fHoles.URise')" (input)="recordEditAndRedraw()" />
+        </label> <label class="field-cell">
+            <span class="field-title">Ur to Lr</span>
+            <div class="basic-display" aria-label="Upper eye radius to lower eye radius ratio value">{{
+                formatRatio('UEyetoLEye') }}</div>
         </label>
         <label class="field-cell">
+            <span class="field-title">Eye Span</span>
+            <div class="basic-display" aria-label="Distance between the eyes">{{ eyeDistance }}</div>
+        </label>
+    </div>
+    <div class="input-group basic-row field-row" role="group">
+
+        <label class="field-cell">
             <span class="field-title">H to W</span>
-            <div class="basic-display" aria-label="F-hole bounding box height to width ratio value">{{ boundsHtoW }}</div>
+            <div class="basic-display" aria-label="F-hole bounding box height to width ratio value">{{ boundsHtoW }}
+            </div>
         </label>
         <label class="field-cell">
             <span class="field-title">Eye Angle <span class="unit-label">°</span></span>
@@ -60,14 +65,7 @@
             <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.stem.width" (input)="editStem()"
                 [attr.aria-invalid]="isFailed('fHoles.stem.width')" [style.borderColor]="pal.ink(2)" />
         </label>
-        <label class="field-cell">
-            <span class="field-title">Angle <span class="unit-label">°</span></span>
-            <input type="number" class="basic-input" step="0.1" min="78" max="102"
-                [attr.aria-invalid]="isFailed('fHoles.stem.angle')" [(ngModel)]="f.stem.angle" (input)="editStem()" />
-        </label>
-        
-    </div>
-    <div class="input-group basic-row field-row" role="group">
+
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
                 <span class="field-title">X</span>
@@ -75,14 +73,25 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Stem centre position"
                 [style.borderColor]="pal.ink(2).faint(5)" title="Arrow keys move the stem from either box">
-                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Stem centre X"
-                    [attr.aria-invalid]="isFailed('fHoles.stem.center.x')" [(ngModel)]="f.stem.center.x" (input)="editStem()" />
+                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null"
+                    data-xy="x" aria-label="Stem centre X" [attr.aria-invalid]="isFailed('fHoles.stem.center.x')"
+                    [(ngModel)]="f.stem.center.x" (input)="editStem()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Stem centre Y"
-                    [attr.aria-invalid]="isFailed('fHoles.stem.center.y')" [(ngModel)]="f.stem.center.y" (input)="editStem()" />
+                    [attr.aria-invalid]="isFailed('fHoles.stem.center.y')" [(ngModel)]="f.stem.center.y"
+                    (input)="editStem()" />
             </div>
         </div>
 
-         @if(f.notches) {
+
+    </div>
+    <div class="input-group basic-row field-row" role="group">
+        <label class="field-cell">
+            <span class="field-title">Angle <span class="unit-label">°</span></span>
+            <input type="number" class="basic-input" step="0.1" min="78" max="102"
+                [attr.aria-invalid]="isFailed('fHoles.stem.angle')" [(ngModel)]="f.stem.angle" (input)="editStem()" />
+        </label>
+
+        @if(f.notches) {
         <label class="field-cell">
             <span class="field-title">Notch Stop</span>
             <div class="basic-display" aria-label="Top edge down to the inner notch"
@@ -92,10 +101,10 @@
         <button type="button" class="ghost-button" (click)="showFieldHelp('notches')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
         }
-        
+
     </div>
     <div class="input-group basic-row field-row" role="group">
-         <label class="field-cell">
+        <label class="field-cell">
             <div class="toggle">
                 <input type="checkbox" [(ngModel)]="f.notches" (change)="recordEditAndRedraw()" /><span>Notches</span>
             </div>
@@ -107,7 +116,7 @@
         </label>
         <button type="button" class="ghost-button" (click)="showFieldHelp('followStem')" title="More information"
             aria-label="Information"><svg icon="info" width="18" height="18"></svg></button>
-       
+
     </div>
 </section>
 
@@ -116,11 +125,10 @@
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Radius</span>
-            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.LEye.r" [disabled]="followStem" (input)="recordEditAndRedraw()"
-                [attr.aria-invalid]="isFailed('fHoles.LEye.r')" [style.borderColor]="pal.ink(0)" />
+            <input type="number" class="basic-input" step="0.1" min="0" [(ngModel)]="f.LEye.r" [disabled]="followStem"
+                (input)="recordEditAndRedraw()" [attr.aria-invalid]="isFailed('fHoles.LEye.r')"
+                [style.borderColor]="pal.ink(0)" />
         </label>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
         <div class="field-cell field-cell--xy">
             <div class="xy-titles">
                 <span class="field-title">X</span>
@@ -128,10 +136,12 @@
             </div>
             <div class="xy-field" data-xy-point role="group" aria-label="Lower eye position"
                 [style.borderColor]="pal.ink(0).faint(5)" title="Arrow keys move the eye from either box">
-                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null" data-xy="x" aria-label="Lower eye X"
-                    [attr.aria-invalid]="isFailed('fHoles.LEye.x')" [(ngModel)]="f.LEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
+                <input type="number" class="basic-input" step="1" [attr.max]="sideMode === 'left' ? 0 : null"
+                    data-xy="x" aria-label="Lower eye X" [attr.aria-invalid]="isFailed('fHoles.LEye.x')"
+                    [(ngModel)]="f.LEye.x" [disabled]="followStem" (input)="recordEditAndRedraw()" />
                 <input type="number" class="basic-input" step="1" min="0" data-xy="y" aria-label="Lower eye Y"
-                    [attr.aria-invalid]="isFailed('fHoles.LEye.y')" [(ngModel)]="f.LEye.y" [disabled]="followStem" (input)="recordEditAndRedraw()" />
+                    [attr.aria-invalid]="isFailed('fHoles.LEye.y')" [(ngModel)]="f.LEye.y" [disabled]="followStem"
+                    (input)="recordEditAndRedraw()" />
             </div>
         </div>
     </div>

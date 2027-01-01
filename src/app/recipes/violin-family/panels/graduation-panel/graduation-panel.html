@@ -38,21 +38,15 @@
 @let g = gr[plate];
 @let open = plate === active;
 @let map = maps[plate];
-<section class="ui-group graduation-plate">
-    <div class="ui-group-title graduation-plate__title" role="button" tabindex="0" [attr.aria-expanded]="open"
-        (click)="activate(plate)" (keydown.enter)="activate(plate)">
+<section class="ui-group graduation-plate" [class.graduation-plate--active]="open">
+    <div class="ui-group-title">
         {{ plate === 'top' ? 'Top Graduation' : 'Back Graduation' }}
-        @if (open) {
         <span class="graduation-scale" title="Thickness, thin to thick, shared by both plates">
             {{ scale.lo.toFixed(1) }}
             <span class="graduation-scale__bar" [style.background]="rampGradient"></span>
             {{ scale.hi.toFixed(1) }}
         </span>
-        } @else {
-        <svg icon="chevron-down" width="12" height="12" stroke-width="2.4"></svg>
-        }
     </div>
-    @if (open) {
     <div class="input-group basic-row field-row" role="group" aria-label="Lay the points out afresh">
         <button type="button" class="panel-nav-btn" (click)="layout(plate, 'zones')" title="Lay the zones a luthier graduates by, replacing the points">Lay Zones</button>
         <span class="graduation-lay-grid" role="group" aria-label="Lay a grid">
@@ -66,20 +60,20 @@
 
     @if (g.points.length) {
     <div class="graduation-picks" role="group" aria-label="Pick points">
-        <button type="button" class="panel-nav-btn" (click)="pickAll()">Select All</button>
-        @if (picked.length && shared() !== null) {
+        <button type="button" class="panel-nav-btn" (click)="pickAll(plate)">Select All</button>
+        @if (open && picked.length && shared() !== null) {
         <button type="button" class="panel-nav-btn" (click)="pickLike()"
             title="Pick every point of the same thickness">Select Like</button>
         }
     </div>
     }
-    <div class="graduation-map" (keydown)="mapKey($event)" (pointerdown)="dragStart($event)"
+    <div class="graduation-map" (keydown)="mapKey(plate, $event)" (pointerdown)="dragStart(plate, $event)"
         (pointermove)="dragMove($event)" (pointerup)="dragEnd()" (pointerleave)="dragEnd()">
         @for (row of map.rows; track $index) {
         <div class="graduation-map__row"
             [style.grid-template-columns]="(map.labelled ? '28px ' : '') + 'repeat(' + map.columns + ', minmax(26px, 1fr))'">
             @if (map.labelled) {
-            <button type="button" class="graduation-map__label" (click)="selectRow(row, $event)"
+            <button type="button" class="graduation-map__label" (click)="selectRow(plate, row, $event)"
                 [attr.aria-label]="'Pick row ' + row.label">{{ row.label }}</button>
             }
             @for (i of row.cells; track $index) {
@@ -87,9 +81,9 @@
             <span></span>
             } @else {
             @let pt = g.points[i];
-            <button type="button" class="graduation-chip" [attr.data-i]="i" [class.graduation-chip--picked]="selected.includes(i)"
+            <button type="button" class="graduation-chip" [attr.data-i]="i" [class.graduation-chip--picked]="open && selected.includes(i)"
                 [style.background]="fill(pt.thickness)" [style.color]="fillText(pt.thickness)"
-                (click)="select(i, $event)">{{ pt.thickness.toFixed(1) }}</button>
+                (click)="select(plate, i, $event)">{{ pt.thickness.toFixed(1) }}</button>
             }
             }
         </div>
@@ -104,7 +98,7 @@
         }
     </div>
 
-    @if (picked.length) {
+    @if (open && picked.length) {
     <div class="input-group basic-row field-row" role="group" data-keeps-pick>
         @if (picked.length === 1) {
         <div class="field-cell field-cell--xy">
@@ -132,7 +126,7 @@
     }
     <div class="input-group basic-row field-row" role="group" aria-label="Punch points" data-keeps-pick>
         <span class="graduation-lay-grid">
-            <button type="button" class="panel-nav-btn" [class.active]="punching" [attr.aria-pressed]="punching" (click)="togglePunch()"
+            <button type="button" class="panel-nav-btn" [class.active]="open && punching" [attr.aria-pressed]="open && punching" (click)="togglePunch(plate)"
                 title="Click on the plate to punch points at this depth; - and = change it. Escape, right click or a click off the plate ends it">Punch</button>
             <input type="number" class="basic-input" step="0.1" min="0.1" aria-label="Punch depth"
                 title="Punch depth. Enter punches a point near the middle" [value]="depthOf(plate)"
@@ -143,6 +137,5 @@
             <input type="checkbox" [(ngModel)]="punchMirror" (change)="drawCanvas()" /><span>Mirror</span>
         </div>
     </div>
-    }
 </section>
 }

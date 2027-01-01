@@ -36,6 +36,7 @@ import { DevExportPanel } from './panels/dev-export-panel/dev-export-panel';
 import { CORPUS_TEMPLATES, isLocSourced, thumbnailHref } from './templates/corpus';
 import { IconDirective } from '../../icons/icon.directive';
 import { IconName } from '../../icons/icons';
+import { CollapsibleGroupsDirective } from '../../shared/collapsible-groups';
 
 // The Violin Family recipe: the Ceruti model rebuilt on a split between what the user sets
 // (`d.params`, the file) and what each panel's solver derives from it (never written out). The
@@ -47,7 +48,7 @@ import { IconName } from '../../icons/icons';
 
 @Component({
   selector: 'app-violin-family',
-  imports: [FormsModule, RecipeToolbarComponent, BaseMeasurementsPanel, MainBoutsPanel, CornersPanel, PlateContourPanel, FlutingPanel, FHolePlacementPanel, FHoleContoursPanel, LongArchingPanel, CrossArchingPanel, NeckPanel, VolutePanel, PegboxPanel, ScrollWidthsPanel, StringSetupPanel, MouldPanel, ExportPanel, DevFingerboardPanel, GraduationPanel, BassBarPanel, MaterialPropertiesPanel, DevExportPanel, IconDirective],
+  imports: [FormsModule, RecipeToolbarComponent, BaseMeasurementsPanel, MainBoutsPanel, CornersPanel, PlateContourPanel, FlutingPanel, FHolePlacementPanel, FHoleContoursPanel, LongArchingPanel, CrossArchingPanel, NeckPanel, VolutePanel, PegboxPanel, ScrollWidthsPanel, StringSetupPanel, MouldPanel, ExportPanel, DevFingerboardPanel, GraduationPanel, BassBarPanel, MaterialPropertiesPanel, DevExportPanel, IconDirective, CollapsibleGroupsDirective],
   templateUrl: './violin-family.html',
   styleUrls: ['../../sidebar.css', './violin-family.css'],
 })

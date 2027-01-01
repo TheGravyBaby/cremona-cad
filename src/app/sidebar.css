@@ -444,6 +444,8 @@ select {
 
 .ui-group > .ratio { width: 100%; }
 
+.ui-group.collapsed > :not(.ui-group-title) { display: none; }
+
 .section-title {
   font-size: 15px;
   font-weight: 600;
@@ -467,7 +469,25 @@ select {
   border-bottom: 1px solid var(--ui-border-soft);
   padding-bottom: 3px;
   margin-bottom: 4px;
+  cursor: pointer;
+  user-select: none;
 }
+
+.ui-group-title:focus-visible { outline: 1px solid var(--ui-focus-border); outline-offset: 2px; }
+
+/* the fold chevron: down while open, right once collapsed */
+.ui-group-title::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 5px 0 1px;
+  border: solid var(--ui-text-secondary);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.ui-group.collapsed > .ui-group-title::before { transform: rotate(-45deg); }
 
 .section-label {
   display: block;

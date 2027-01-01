@@ -83,10 +83,10 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   solve!: GraduationSolve;
   // the grid a Lay Grid lays on each plate; a layout is an action, not a saved setting
   spacing: Record<GraduationPlate, number> = { top: DEFAULT_SPACING, back: DEFAULT_SPACING };
-  // the plate being worked, the other folded to its title, and the points picked on it
+  // the plate last worked, and the points picked on it
   active: GraduationPlate = 'top';
   selected: number[] = [];
-  private drag: { x: number; y: number; base: number[]; active: boolean } | null = null;
+  private drag: { plate: GraduationPlate; x: number; y: number; base: number[]; active: boolean } | null = null;
   private justDragged = false;
   marquee: { left: number; top: number; width: number; height: number } | null = null;
   maps!: Record<GraduationPlate, PlateMap>;
@@ -138,12 +138,12 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
 
   // each click inside the plate's boundary becomes a point at the punch depth,
   // until Escape, right click, the same button, a click off the plate or a refused point ends it
-  togglePunch(): void {
+  togglePunch(plate: GraduationPlate): void {
     if (this.punch) {
       this.tools.selectTool(null);
-      return;
+      if (plate === this.active) return;
     }
-    let plate = this.active;
+    this.activate(plate);
     let refusal = (pt: Pt): 'off' | 'close' | null => {
       let ground = this.solve.ground;
       let at = this.toPlate(pt, plate);
@@ -206,13 +206,14 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
       e.preventDefault();
       this.nudgeDepth(plate, step);
     } else if (e.key === 'Enter') {
+      this.activate(plate);
       let ground = this.solve.ground;
       let at = ground ? calcClearSpot(ground, this.gr[plate].points) : new Pt(0, 0);
       if (at) this.place(plate, [at.x], at.y);
     } else if (e.key === 'Escape' && this.punch) this.tools.selectTool(null);
   }
 
-  // one point at each x, picked if its plate is still the open one
+  // one point at each x, picked if its plate is still the one being worked
   private place(plate: GraduationPlate, xs: number[], y: number): void {
     let pts = this.gr[plate].points;
     let thickness = this.depthOf(plate);
@@ -235,13 +236,15 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   // lays that plate's points out afresh, the zones, a grid at its spacing, or none, and leaves the other's alone
   layout(plate: GraduationPlate, style: 'zones' | 'grid' | 'blank'): void {
     let p = this.params;
+    this.activate(plate);
     this.gr[plate].points = style === 'zones' ? zonePoints(p, plate) : style === 'grid' ? gridPoints(p, this.spacing[plate], plate) : [];
-    if (plate === this.active) this.selected = [];
+    this.selected = [];
     this.recordEditAndRedraw();
   }
 
   activate(plate: GraduationPlate): void {
     if (plate === this.active) return;
+    if (this.punch) this.tools.selectTool(null);
     this.active = plate;
     this.selected = [];
     this.drawCanvas();
@@ -261,6 +264,8 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     // the path as dispatched: a placed point redraws the canvas, detaching the target before this runs
     let within = (selector: string) => e.composedPath().some(node => node instanceof Element && node.matches(selector));
     if (within('.graduation-map, .graduation-picks, [data-keeps-pick]')) return;
+    // the other plate takes over on the click: letting go now would shift it from under the pointer
+    if (within('.graduation-plate:not(.graduation-plate--active)')) return;
     if (this.punch) {
       if (within('app-draft-canvas')) return;
       this.tools.selectTool(null);
@@ -271,9 +276,10 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   }
 
   // a drag from a chip picks every chip the rectangle touches; shift keeps the pick it started from
-  dragStart(e: PointerEvent): void {
+  dragStart(plate: GraduationPlate, e: PointerEvent): void {
     if (e.button !== 0 || (e.target as HTMLElement).closest('.graduation-map__label')) return;
-    this.drag = { x: e.clientX, y: e.clientY, base: e.shiftKey ? [...this.selected] : [], active: false };
+    let base = e.shiftKey && plate === this.active ? [...this.selected] : [];
+    this.drag = { plate, x: e.clientX, y: e.clientY, base, active: false };
   }
 
   dragMove(e: PointerEvent): void {
@@ -284,6 +290,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     }
     if (!d.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
     d.active = true;
+    this.activate(d.plate);
     let [left, right] = [Math.min(d.x, e.clientX), Math.max(d.x, e.clientX)];
     let [top, bottom] = [Math.min(d.y, e.clientY), Math.max(d.y, e.clientY)];
     let box = e.currentTarget as HTMLElement;
@@ -314,23 +321,26 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   }
 
   // a click picks one point, a shift-click adds it to the pick or takes it back out
-  select(i: number, e: MouseEvent): void {
+  select(plate: GraduationPlate, i: number, e: MouseEvent): void {
     // so the arrows step the pick straight away, in browsers that don't focus a clicked button
     (e.currentTarget as HTMLElement | null)?.focus?.();
     if (this.justDragged) return;
+    this.activate(plate);
     if (!e.shiftKey) this.selected = [i];
     else this.selected = this.selected.includes(i) ? this.selected.filter(j => j !== i) : [...this.selected, i];
     this.drawCanvas();
   }
 
   // a row's label picks the whole station or ring
-  selectRow(row: PlateMapRow, e: MouseEvent): void {
+  selectRow(plate: GraduationPlate, row: PlateMapRow, e: MouseEvent): void {
+    this.activate(plate);
     let picked = row.cells.filter((i): i is number => i !== null);
     this.selected = e.shiftKey ? [...new Set([...this.selected, ...picked])] : picked;
     this.drawCanvas();
   }
 
-  pickAll(): void {
+  pickAll(plate: GraduationPlate): void {
+    this.activate(plate);
     this.selected = this.points.map((_, i) => i);
     this.drawCanvas();
   }
@@ -401,7 +411,8 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   }
 
   // the arrows move the pick on the plate, = and - step its thickness
-  mapKey(e: KeyboardEvent): void {
+  mapKey(plate: GraduationPlate, e: KeyboardEvent): void {
+    this.activate(plate);
     if (e.key.startsWith('Arrow')) this.holdFocus(e);
     let step = stepAmountForKey(e);
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') this.move(0, e.key === 'ArrowUp' ? step : -step, e);

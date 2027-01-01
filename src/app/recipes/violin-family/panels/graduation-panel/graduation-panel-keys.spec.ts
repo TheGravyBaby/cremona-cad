@@ -62,7 +62,7 @@ describe('punching points', () => {
       target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     };
 
-    panel.togglePunch();
+    panel.togglePunch('top');
     press(0, mid);
     press(20, mid);
     expect(panel.punching).toBe(true);
