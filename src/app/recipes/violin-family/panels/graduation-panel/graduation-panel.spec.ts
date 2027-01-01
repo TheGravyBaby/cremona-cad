@@ -347,7 +347,7 @@ describe('an added point', () => {
     const { solve } = solved(p);
     const ground = solve.ground!;
     const placed: GraduationPoint[] = [];
-    for (let at = calcClearSpot(ground, placed); at && placed.length < 500; at = calcClearSpot(ground, placed)) {
+    for (let at = calcClearSpot(ground, placed); at && placed.length < 5000; at = calcClearSpot(ground, placed)) {
       expect(pointInPolygon(at, ground.loop)).toBe(true);
       expect(isPointClear(placed, at)).toBe(true);
       placed.push({ x: at.x, y: at.y, thickness: 3 });

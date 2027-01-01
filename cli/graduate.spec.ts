@@ -132,3 +132,23 @@ function applyZone(p: ReturnType<typeof fresh>, assignment: string) {
   applySteps(q, 'top', parseSteps(['layout', 'zones', 'zone', assignment]));
   return q.graduation!.top.points;
 }
+
+describe('adding one reading', () => {
+  it('reads the place and the thickness', () => {
+    expect(parseSteps(['point', '-20,35.5=2.6'])).toEqual([{ step: 'point', x: -20, y: 35.5, thickness: 2.6 }]);
+    expect(code(() => parseSteps(['point', '20=2.6']))).toBe('badStepValue');
+    expect(code(() => parseSteps(['point', '20,30=0']))).toBe('badStepValue');
+  });
+
+  it('adds it, and refuses one off the plate or on top of another', () => {
+    const p = fresh();
+    seedGraduation(p);
+    p.graduation!.top.points = [];
+    const at = zonePoints(p, 'top')[0];
+    const add = (x: number, y: number) => applySteps(p, 'top', [{ step: 'point', x, y, thickness: 2.6 }]);
+    add(at.x, at.y);
+    expect(p.graduation!.top.points).toEqual([{ x: at.x, y: at.y, thickness: 2.6 }]);
+    expect(code(() => add(at.x + 1, at.y))).toBe('pointTooClose');
+    expect(code(() => add(10000, 0))).toBe('pointOffPlate');
+  });
+});

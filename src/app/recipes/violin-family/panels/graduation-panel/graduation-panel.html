@@ -61,6 +61,7 @@
                 [(ngModel)]="spacing[plate]" (keydown.enter)="layout(plate, 'grid')" />
             <span class="unit-label">mm</span>
         </span>
+        <button type="button" class="panel-nav-btn" (click)="layout(plate, 'blank')" title="Remove every point on this plate">Clear</button>
     </div>
 
     @if (g.points.length) {
@@ -94,7 +95,7 @@
         </div>
         } @empty {
         <div class="station-note">
-            No points: lay some out, add them, or check the boundary solves.
+            No points currently layed.
         </div>
         }
         @if (marquee; as m) {
@@ -129,15 +130,18 @@
         <button type="button" class="panel-nav-btn" (click)="removeSelected()">Remove</button>
     </div>
     }
-    <div class="input-group basic-row field-row" role="group">
-        <button type="button" class="panel-nav-btn" (click)="addPoint()">+ Add Point</button>
-        <button type="button" class="panel-nav-btn" [class.active]="picking && !pickMirror" [attr.aria-pressed]="picking && !pickMirror" (click)="pickByClick()" data-pick-button
-            title="Click on the plate to place points; Escape, right click or a click off the plate ends it">{{ picking && !pickMirror ? 'Click the plate…' : '+ Add by Click' }}</button>
-        <button type="button" class="panel-nav-btn" [class.active]="picking && pickMirror" [attr.aria-pressed]="picking && pickMirror" (click)="pickByClick(true)" data-pick-button
-            title="Click on the plate to place points and their twins across the joint; Escape, right click or a click off the plate ends it">{{ picking && pickMirror ? 'Click the plate…' : '+ Add by Click Mirror' }}</button>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
-        <button type="button" class="panel-nav-btn" (click)="layout(plate, 'blank')" title="Remove every point on this plate">Clear</button>
+    <div class="input-group basic-row field-row" role="group" aria-label="Punch points" data-keeps-pick>
+        <span class="graduation-lay-grid">
+            <button type="button" class="panel-nav-btn" [class.active]="punching" [attr.aria-pressed]="punching" (click)="togglePunch()"
+                title="Click on the plate to punch points at this depth; - and = change it. Escape, right click or a click off the plate ends it">Punch</button>
+            <input type="number" class="basic-input" step="0.1" min="0.1" aria-label="Punch depth"
+                title="Punch depth. Enter punches a point near the middle" [value]="depthOf(plate)"
+                (input)="setDepth(plate, $event)" (keydown)="depthKey(plate, $event)" />
+            <span class="unit-label">mm</span>
+        </span>
+        <div class="toggle">
+            <input type="checkbox" [(ngModel)]="punchMirror" (change)="drawCanvas()" /><span>Mirror</span>
+        </div>
     </div>
     }
 </section>

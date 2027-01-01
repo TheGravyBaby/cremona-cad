@@ -3,9 +3,11 @@
 // steps are read whole before any applies, and apply in order to the design given.
 
 import { CliError } from './design';
+import { pointInPolygon } from '../src/app/helpers/math/simpleGeometry';
+import { Pt } from '../src/app/models/types';
 import { ViolinFamilyParams } from '../src/app/recipes/violin-family/violin-family-types';
 import {
-  calcZones, GRADUATION_PLATES, GraduationPanel, GraduationPlate, gridPoints, zonePoints,
+  calcZones, GRADUATION_PLATES, GraduationPanel, GraduationPlate, gridPoints, isPointClear, POINT_CLEARANCE, solveGraduation, zonePoints,
 } from '../src/app/recipes/violin-family/panels/graduation-panel/graduation-panel';
 
 export type Step =
@@ -13,7 +15,8 @@ export type Step =
   | { step: 'layout'; style: 'grid'; spacing: number }
   | { step: 'scale'; by: number }
   | { step: 'offset'; by: number }
-  | { step: 'zone'; zone: string; thickness: number };
+  | { step: 'zone'; zone: string; thickness: number }
+  | { step: 'point'; x: number; y: number; thickness: number };
 
 // a reading lands to the micron, so 3.5 × 0.9 is 3.15 and not 3.1500000000000004
 const round = (v: number) => Math.round(v * 1000) / 1000;
@@ -49,6 +52,11 @@ export function parseSteps(words: string[]): Step[] {
       let at = assignment.lastIndexOf('=');
       if (at < 1) throw new CliError('badStepValue', { step: 'zone', value: assignment || null });
       steps.push({ step: 'zone', zone: assignment.slice(0, at), thickness: number('zone', assignment.slice(at + 1), true) });
+    } else if (word === 'point') {
+      let assignment = words[++i] ?? '';
+      let [, x, y, thickness] = assignment.match(/^([^,=]+),([^,=]+)=([^,=]+)$/) ?? [];
+      if (thickness === undefined) throw new CliError('badStepValue', { step: 'point', value: assignment || null });
+      steps.push({ step: 'point', x: number('point', x, false), y: number('point', y, false), thickness: number('point', thickness, true) });
     } else throw new CliError('unknownStep', { step: word });
   }
   return steps;
@@ -73,6 +81,13 @@ export function applySteps(p: ViolinFamilyParams, plate: GraduationPlate, steps:
     } else if (s.step === 'scale' || s.step === 'offset') {
       let by = s.by;
       gr.points = gr.points.map(pt => ({ ...pt, thickness: round(s.step === 'scale' ? pt.thickness * by : pt.thickness + by) }));
+    } else if (s.step === 'point') {
+      let loop = solveGraduation(p)?.ground?.loop;
+      if (!loop) throw new CliError('plateNotDrawn', { plate });
+      let at = new Pt(s.x, s.y);
+      if (!pointInPolygon(at, loop)) throw new CliError('pointOffPlate', { plate, x: s.x, y: s.y });
+      if (!isPointClear(gr.points, at)) throw new CliError('pointTooClose', { plate, x: s.x, y: s.y, clearance: POINT_CLEARANCE });
+      gr.points = [...gr.points, { x: s.x, y: s.y, thickness: s.thickness }];
     } else {
       let all = calcZones(p, plate);
       if (!all.length) throw new CliError('plateNotDrawn', { plate });

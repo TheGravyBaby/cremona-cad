@@ -36,7 +36,7 @@ describe('the graduation map under the keys', () => {
   });
 });
 
-describe('adding points by click', () => {
+describe('punching points', () => {
   it('stays armed from point to point until a click off the plate', async () => {
     const p: ViolinFamilyParams = JSON.parse(JSON.stringify(DEFAULT_VIOLIN_FAMILY_PARAMS));
     MainBoutsPanel.seed(p);
@@ -62,13 +62,13 @@ describe('adding points by click', () => {
       target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     };
 
-    panel.pickByClick();
+    panel.togglePunch();
     press(0, mid);
     press(20, mid);
-    expect(panel.picking).toBe(true);
+    expect(panel.punching).toBe(true);
     expect(p.graduation!.top.points.length).toBe(2);
     click(10000, mid);
-    expect(panel.picking).toBe(false);
+    expect(panel.punching).toBe(false);
     expect(p.graduation!.top.points.length).toBe(2);
     canvas.remove();
     fixture.destroy();

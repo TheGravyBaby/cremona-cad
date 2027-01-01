@@ -159,7 +159,7 @@ export function liningMissesBlock(): string {
 }
 
 export function pickTooClose(clearance: number): void {
-  error(`Graduation: that spot is too close to another point. Keep at least ${mm(clearance)} away.`, 'Add by Click');
+  error(`Graduation: that spot is too close to another point. Keep at least ${mm(clearance)} away.`, 'Punch');
 }
 
 export function graduateFirst(plate: string): string {

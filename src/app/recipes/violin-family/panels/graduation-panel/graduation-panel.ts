@@ -1,4 +1,4 @@
-import { afterNextRender, Component, HostListener, inject, Injector, OnDestroy } from '@angular/core';
+import { afterNextRender, ChangeDetectorRef, Component, HostListener, inject, Injector, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { clipPolygonToHalfPlane, flipPointAboutY, pointInPolygon, segmentArcIntersections } from '../../../../helpers/math/simpleGeometry';
 import { filletRightAngleCorner } from '../../../../helpers/math/draftMath';
@@ -47,7 +47,7 @@ export type GraduationPlate = typeof GRADUATION_PLATES[number];
 
 const DEFAULT_SPACING = 40;
 // how near an added point may come to one already placed
-const POINT_CLEARANCE = 10;
+export const POINT_CLEARANCE = 5;
 // how much of a block's height its inner corners are rounded by
 const BLOCK_FILLET = 0.3;
 // how long the map's solve waits after the last draw that left it unsolved
@@ -77,6 +77,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   protected readonly pal = ThemeService.getPalette('lamplight');
   private readonly tools = inject(ToolRegistryService);
   private readonly injector = inject(Injector);
+  private readonly changes = inject(ChangeDetectorRef);
 
   readonly plates = GRADUATION_PLATES;
   solve!: GraduationSolve;
@@ -97,21 +98,22 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   readonly rampGradient = `linear-gradient(90deg, ${THICKNESS_SCALE.map(s => `${s.color} ${(100 * (s.mm - THICKNESS_SCALE[0].mm) / (THICKNESS_SCALE[THICKNESS_SCALE.length - 1].mm - THICKNESS_SCALE[0].mm)).toFixed(1)}%`).join(', ')})`;
   // a map is dealt out again only when its points move, not on every thickness typed
   private mapCache: Partial<Record<GraduationPlate, { key: string; map: PlateMap }>> = {};
-  // the canvas tool that takes the next click as a point, held while it is the active tool
-  private pickTool: PickPointTool | null = null;
-  // whether the held pick places a twin across the joint as well
-  pickMirror = false;
+  // the canvas tool that takes each click as a point, held while it is the active tool
+  private punch: PunchTool | null = null;
+  // the depth each plate's new points are punched at, once set, and whether each gets a twin
+  private depths: Partial<Record<GraduationPlate, number>> = {};
+  punchMirror = false;
   // the map as last solved. An edit that clears it is drawn at once over this map faded, and the
   // map's own solve (the lands, fields and bands, about a second) runs once the drawing settles
   private shownBands: Record<GraduationPlate, ThicknessBand[]> | null = null;
   private mapTimer: ReturnType<typeof setTimeout> | undefined;
   private mapDue = false;
-  private unwatchTools =this.tools.onChange(() => {
-    if (this.pickTool && this.tools.activeTool !== this.pickTool) this.pickTool = null;
+  private unwatchTools = this.tools.onChange(() => {
+    if (this.punch && this.tools.activeTool !== this.punch) this.punch = null;
   });
 
-  get picking(): boolean {
-    return this.pickTool !== null;
+  get punching(): boolean {
+    return this.punch !== null;
   }
 
   get gr(): GraduationParams {
@@ -131,44 +133,92 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   ngOnDestroy(): void {
     clearTimeout(this.mapTimer);
     this.unwatchTools();
-    if (this.pickTool) this.tools.selectTool(null);
+    if (this.punch) this.tools.selectTool(null);
   }
 
-  // each click inside the plate's boundary becomes a point, mirrored with its twin across the joint,
+  // each click inside the plate's boundary becomes a point at the punch depth,
   // until Escape, right click, the same button, a click off the plate or a refused point ends it
-  pickByClick(mirror = false): void {
-    if (this.pickTool) {
+  togglePunch(): void {
+    if (this.punch) {
       this.tools.selectTool(null);
-      if (this.pickMirror === mirror) return;
+      return;
     }
-    this.pickMirror = mirror;
     let plate = this.active;
     let refusal = (pt: Pt): 'off' | 'close' | null => {
       let ground = this.solve.ground;
       let at = this.toPlate(pt, plate);
+      let mirror = this.punchMirror;
       if (mirror && Math.abs(at.x) < POINT_CLEARANCE / 2) at = new Pt(0, at.y);
       if (!ground || !pointInPolygon(at, ground.loop)) return 'off';
       let pts = this.gr[plate].points;
       let clear = isPointClear(pts, at) && (at.x === 0 || !mirror || isPointClear(pts, new Pt(-at.x, at.y)));
       return clear ? null : 'close';
     };
-    let joint = mirror ? PLATE_DX[plate](this.params) : null;
-    this.pickTool = new PickPointTool(this.pal.ink(4), joint, pt => refusal(pt) === null, pt => {
-      let at = this.toPlate(pt, plate);
-      let x = round(at.x), y = round(at.y), thickness = edgeThicknessOf(this.params, plate);
-      // a mirrored click too near the joint for two points is taken onto it, its own twin
-      if (mirror && Math.abs(x) < POINT_CLEARANCE / 2) x = 0;
-      let xs = mirror && x !== 0 ? [x, -x] : [x];
-      // the plate the pick began on, even if the other has been opened since
-      let pts = this.gr[plate].points;
-      for (let px of xs) pts.push({ x: px, y, thickness });
-      if (plate === this.active) this.selected = xs.map((_, i) => pts.length - xs.length + i);
-      this.recordEditAndRedraw();
-    }, pt => {
-      if (refusal(pt) === 'close') pickTooClose(POINT_CLEARANCE);
-      this.tools.selectTool(null);
-    }, () => this.tools.selectTool(null));
-    this.tools.selectTool(this.pickTool);
+    this.punch = new PunchTool(
+      this.pal.ink(4),
+      () => this.punchMirror ? PLATE_DX[plate](this.params) : null,
+      () => {
+        let depth = this.depthOf(plate);
+        let fill = rampFill(depth, this.params.body.height);
+        return { label: depth.toFixed(1), fill, ink: contrastInk(fill) };
+      },
+      pt => refusal(pt) === null,
+      pt => {
+        let at = this.toPlate(pt, plate);
+        let x = round(at.x), y = round(at.y);
+        // a mirrored click too near the joint for two points is taken onto it, its own twin
+        if (this.punchMirror && Math.abs(x) < POINT_CLEARANCE / 2) x = 0;
+        this.place(plate, this.punchMirror && x !== 0 ? [x, -x] : [x], y);
+      },
+      pt => {
+        if (refusal(pt) === 'close') pickTooClose(POINT_CLEARANCE);
+        this.tools.selectTool(null);
+      },
+      delta => this.nudgeDepth(plate, delta),
+      () => this.tools.selectTool(null),
+    );
+    this.tools.selectTool(this.punch);
+  }
+
+  // the edge thickness until a depth is set
+  depthOf(plate: GraduationPlate): number {
+    return this.depths[plate] ?? edgeThicknessOf(this.params, plate);
+  }
+
+  setDepth(plate: GraduationPlate, e: Event): void {
+    let value = (e.target as HTMLInputElement).valueAsNumber;
+    if (!(value > 0)) return;
+    this.depths[plate] = value;
+    this.drawCanvas();
+  }
+
+  private nudgeDepth(plate: GraduationPlate, delta: number): void {
+    this.depths[plate] = Math.max(0.1, Math.round((this.depthOf(plate) + delta) * 100) / 100);
+    // the key may have come through the canvas, which the sidebar's field would not hear of
+    this.changes.markForCheck();
+    this.drawCanvas();
+  }
+
+  // Enter punches the nearest clear spot to the middle, for a hand on the keys; - and = as on the canvas
+  depthKey(plate: GraduationPlate, e: KeyboardEvent): void {
+    let step = punchStepForKey(e);
+    if (step) {
+      e.preventDefault();
+      this.nudgeDepth(plate, step);
+    } else if (e.key === 'Enter') {
+      let ground = this.solve.ground;
+      let at = ground ? calcClearSpot(ground, this.gr[plate].points) : new Pt(0, 0);
+      if (at) this.place(plate, [at.x], at.y);
+    } else if (e.key === 'Escape' && this.punch) this.tools.selectTool(null);
+  }
+
+  // one point at each x, picked if its plate is still the open one
+  private place(plate: GraduationPlate, xs: number[], y: number): void {
+    let pts = this.gr[plate].points;
+    let thickness = this.depthOf(plate);
+    for (let x of xs) pts.push({ x, y, thickness });
+    if (plate === this.active) this.selected = xs.map((_, i) => pts.length - xs.length + i);
+    this.recordEditAndRedraw();
   }
 
   // a canvas point in the plate's own frame, the back drawn beside the top
@@ -197,17 +247,6 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     this.drawCanvas();
   }
 
-  // an added point starts on the joint at the boundary's middle, at the edge thickness, or the
-  // nearest spot to it clear of the points already placed
-  addPoint(): void {
-    let ground = this.solve.ground;
-    let at = ground ? calcClearSpot(ground, this.points) : new Pt(0, 0);
-    if (!at) return;
-    this.points.push({ x: at.x, y: at.y, thickness: edgeThicknessOf(this.params, this.active) });
-    this.selected = [this.points.length - 1];
-    this.recordEditAndRedraw();
-  }
-
   removeSelected(): void {
     let plate = this.gr[this.active];
     plate.points = plate.points.filter((_, i) => !this.selected.includes(i));
@@ -216,14 +255,14 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   }
 
   // a press anywhere but the map, its picks and the pick's own fields lets go of the pick, and ends
-  // a pick by click, which the canvas otherwise handles itself
+  // the punch, which the canvas otherwise handles itself
   @HostListener('document:pointerdown', ['$event'])
   releasePick(e: PointerEvent): void {
     // the path as dispatched: a placed point redraws the canvas, detaching the target before this runs
     let within = (selector: string) => e.composedPath().some(node => node instanceof Element && node.matches(selector));
     if (within('.graduation-map, .graduation-picks, [data-keeps-pick]')) return;
-    if (this.pickTool) {
-      if (within('app-draft-canvas, [data-pick-button]')) return;
+    if (this.punch) {
+      if (within('app-draft-canvas')) return;
       this.tools.selectTool(null);
     }
     if (!this.selected.length) return;
@@ -584,21 +623,30 @@ function solveBoundary(p: ViolinFamilyParams, rib: RibArcs, cut: BlockCut | null
   return boundary;
 }
 
-// each click, unsnapped, handed back as a point or refused; the point marked under the pointer, and across
-// the joint at `mirrorX` when mirrored, solid where the click would land and dashed where it would not
-class PickPointTool implements DraftTool {
-  readonly id = 'graduation-pick';
-  readonly label = 'Add point';
+// = and - step the punch by a tenth; with Ctrl or Cmd they are the browser's zoom
+function punchStepForKey(e: KeyboardEvent): number {
+  if (e.ctrlKey || e.metaKey) return 0;
+  if (e.key === '=' || e.key === '+') return 0.1;
+  return e.key === '-' || e.key === '_' ? -0.1 : 0;
+}
+
+// each click, unsnapped, handed back as a point or refused; the point to be punched drawn under the
+// pointer, and across the joint when mirrored, its ring dashed where a click would not land
+class PunchTool implements DraftTool {
+  readonly id = 'graduation-punch';
+  readonly label = 'Punch';
   readonly disableSnapping = true;
   readonly claimsDoubleClick = true;
   private hover: Pt | null = null;
 
   constructor(
     private ink: string,
-    private mirrorX: number | null,
+    private mirrorX: () => number | null,
+    private mark: () => { label: string; fill: string; ink: string },
     private valid: (pt: Pt) => boolean,
     private placed: (pt: Pt) => void,
     private refused: (pt: Pt) => void,
+    private nudged: (delta: number) => void,
     private cancelled: () => void,
   ) {}
 
@@ -615,23 +663,25 @@ class PickPointTool implements DraftTool {
   onPointerUp(): void {}
 
   onKeyDown(event: KeyboardEvent): boolean {
-    if (event.key !== 'Escape') return false;
-    this.cancelled();
+    let step = punchStepForKey(event);
+    if (step) this.nudged(step);
+    else if (event.key === 'Escape') this.cancelled();
+    else return false;
     return true;
   }
 
-  renderPreview(gRoot: any): void {
+  renderPreview(gRoot: any, gUI: any): void {
     let hover = this.hover;
     if (!hover) return;
     let ok = this.valid(hover);
-    let marks = this.mirrorX === null ? [hover] : [hover, new Pt(2 * this.mirrorX - hover.x, hover.y)];
+    let { label, fill, ink } = this.mark();
+    let joint = this.mirrorX();
+    let marks = joint === null ? [hover] : [hover, new Pt(2 * joint - hover.x, hover.y)];
     for (let at of marks) {
       gRoot.append('circle').attr('cx', at.x).attr('cy', at.y).attr('r', 4).attr('fill', 'none').attr('stroke', this.ink)
         .attr('stroke-width', 1).attr('stroke-dasharray', ok ? null : '3 3').attr('opacity', ok ? 0.8 : 0.4).attr('vector-effect', 'non-scaling-stroke');
-      for (let [dx, dy] of [[1, 0], [0, 1]]) {
-        gRoot.append('line').attr('x1', at.x - 2 * dx).attr('y1', at.y - 2 * dy).attr('x2', at.x + 2 * dx).attr('y2', at.y + 2 * dy)
-          .attr('stroke', this.ink).attr('stroke-width', 1).attr('vector-effect', 'non-scaling-stroke');
-      }
+      renderDot(at, ink, fill, 1.3)(gRoot);
+      renderText(new Pt(at.x + 5, at.y + 3), label, ink, 3.6, 0, { halo: fill })(gRoot, gUI);
     }
   }
 
