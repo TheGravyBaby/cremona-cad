@@ -131,10 +131,10 @@
     }
     <div class="input-group basic-row field-row" role="group">
         <button type="button" class="panel-nav-btn" (click)="addPoint()">+ Add Point</button>
-        <button type="button" class="panel-nav-btn" [class.active]="picking && !pickMirror" [attr.aria-pressed]="picking && !pickMirror" (click)="pickByClick()"
-            title="Click on the plate to place a point; Escape calls it off">{{ picking && !pickMirror ? 'Click the plate…' : '+ Add by Click' }}</button>
-        <button type="button" class="panel-nav-btn" [class.active]="picking && pickMirror" [attr.aria-pressed]="picking && pickMirror" (click)="pickByClick(true)"
-            title="Click on the plate to place a point and its twin across the joint; Escape calls it off">{{ picking && pickMirror ? 'Click the plate…' : '+ Add by Click Mirror' }}</button>
+        <button type="button" class="panel-nav-btn" [class.active]="picking && !pickMirror" [attr.aria-pressed]="picking && !pickMirror" (click)="pickByClick()" data-pick-button
+            title="Click on the plate to place points; Escape, right click or a click off the plate ends it">{{ picking && !pickMirror ? 'Click the plate…' : '+ Add by Click' }}</button>
+        <button type="button" class="panel-nav-btn" [class.active]="picking && pickMirror" [attr.aria-pressed]="picking && pickMirror" (click)="pickByClick(true)" data-pick-button
+            title="Click on the plate to place points and their twins across the joint; Escape, right click or a click off the plate ends it">{{ picking && pickMirror ? 'Click the plate…' : '+ Add by Click Mirror' }}</button>
     </div>
     <div class="input-group basic-row field-row" role="group">
         <button type="button" class="panel-nav-btn" (click)="layout(plate, 'blank')" title="Remove every point on this plate">Clear</button>

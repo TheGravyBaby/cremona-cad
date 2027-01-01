@@ -1,4 +1,4 @@
-import { Component, HostListener, inject, OnDestroy } from '@angular/core';
+import { afterNextRender, Component, HostListener, inject, Injector, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { clipPolygonToHalfPlane, flipPointAboutY, pointInPolygon, segmentArcIntersections } from '../../../../helpers/math/simpleGeometry';
 import { filletRightAngleCorner } from '../../../../helpers/math/draftMath';
@@ -30,7 +30,7 @@ import { solveFholeContours } from '../fhole-contours-panel/fhole-contours-panel
 import { defineChannelLoop } from '../fluting-panel/fluting-panel';
 import { calcBodyLandmarks, DEFAULT_EDGE_INSET, loopHalfChordAtY, rowAt, solvedCrossArching, surfaceZAt } from '../cross-arching-panel/cross-arching-panel';
 import { MouldPanel, solveMould } from '../mould-panel/mould-panel';
-import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, pickOffBoundary, pickTooClose, tooFarBelowZero, tooLarge } from '../../../../docs/messages';
+import { drawFirst, liningMissesBlock, needsAboveZero, needsValue, pickTooClose, tooFarBelowZero, tooLarge } from '../../../../docs/messages';
 
 // Graduation, tried out on localhost only and carried without promise of support. The readings on
 // `p.graduation` are treated as a surveyor treats spot heights: a thin-plate spline is fitted through
@@ -76,6 +76,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showGraduationPoints'];
   protected readonly pal = ThemeService.getPalette('lamplight');
   private readonly tools = inject(ToolRegistryService);
+  private readonly injector = inject(Injector);
 
   readonly plates = GRADUATION_PLATES;
   solve!: GraduationSolve;
@@ -133,9 +134,8 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     if (this.pickTool) this.tools.selectTool(null);
   }
 
-  // the next click on the canvas becomes a point, if it lands inside the plate's boundary, and
-  // mirrored, its twin across the joint too; a click that can't take one says why and ends the
-  // pick. The point is previewed under the pointer, and Escape or the same button again calls it off
+  // each click inside the plate's boundary becomes a point, mirrored with its twin across the joint,
+  // until Escape, right click, the same button, a click off the plate or a refused point ends it
   pickByClick(mirror = false): void {
     if (this.pickTool) {
       this.tools.selectTool(null);
@@ -163,11 +163,9 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
       let pts = this.gr[plate].points;
       for (let px of xs) pts.push({ x: px, y, thickness });
       if (plate === this.active) this.selected = xs.map((_, i) => pts.length - xs.length + i);
-      this.tools.selectTool(null);
       this.recordEditAndRedraw();
     }, pt => {
-      if (refusal(pt) === 'off') pickOffBoundary();
-      else pickTooClose(POINT_CLEARANCE);
+      if (refusal(pt) === 'close') pickTooClose(POINT_CLEARANCE);
       this.tools.selectTool(null);
     }, () => this.tools.selectTool(null));
     this.tools.selectTool(this.pickTool);
@@ -217,10 +215,18 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     this.recordEditAndRedraw();
   }
 
-  // a press anywhere but the map, its picks and the pick's own fields lets go of the pick
+  // a press anywhere but the map, its picks and the pick's own fields lets go of the pick, and ends
+  // a pick by click, which the canvas otherwise handles itself
   @HostListener('document:pointerdown', ['$event'])
   releasePick(e: PointerEvent): void {
-    if (!this.selected.length || (e.target as HTMLElement).closest('.graduation-map, .graduation-picks, [data-keeps-pick]')) return;
+    // the path as dispatched: a placed point redraws the canvas, detaching the target before this runs
+    let within = (selector: string) => e.composedPath().some(node => node instanceof Element && node.matches(selector));
+    if (within('.graduation-map, .graduation-picks, [data-keeps-pick]')) return;
+    if (this.pickTool) {
+      if (within('app-draft-canvas, [data-pick-button]')) return;
+      this.tools.selectTool(null);
+    }
+    if (!this.selected.length) return;
     this.selected = [];
     this.drawCanvas();
   }
@@ -357,6 +363,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
 
   // the arrows move the pick on the plate, = and - step its thickness
   mapKey(e: KeyboardEvent): void {
+    if (e.key.startsWith('Arrow')) this.holdFocus(e);
     let step = stepAmountForKey(e);
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') this.move(0, e.key === 'ArrowUp' ? step : -step, e);
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') this.move(e.key === 'ArrowRight' ? step : -step, 0, e);
@@ -369,14 +376,19 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
     }
   }
 
+  // a move can deal the map out anew and destroy the focused chip, leaving the arrows to pan the canvas
+  private holdFocus(e: KeyboardEvent): void {
+    let map = e.currentTarget as HTMLElement;
+    let i = (e.target as HTMLElement).dataset['i'] ?? this.selected[0];
+    afterNextRender(() => map.querySelector<HTMLElement>(`[data-i="${i}"]`)?.focus(), { injector: this.injector });
+  }
+
   fill(thickness: number): string {
     return rampFill(thickness, this.params.body.height);
   }
 
-  // a chip's number is its own fill run dark, or pale where the fill is too dark to carry that
   fillText(thickness: number): string {
-    let fill = this.fill(thickness), c = parseHex(fill);
-    return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 115 ? shade(fill, 0.7) : tint(fill, 0.85);
+    return contrastInk(this.fill(thickness));
   }
 
   reportSolveFailures(): void {
@@ -407,7 +419,7 @@ export class GraduationPanel extends PanelComponentBase implements OnDestroy {
       renderFholePlate(p, pc, this.pal, rib, false),
       renderBackPlate(p, pc, this.pal, rib),
       renderGraduation(p, solve, this.pal),
-      ...(this.flags.showGraduationPoints ? [renderGraduationPoints(p, this.active, this.selected, this.pal)] : []),
+      ...(this.flags.showGraduationPoints ? [renderGraduationPoints(p, this.active, this.selected)] : []),
       renderSolveFailures(solve.failures, this.pal.alert, true),
     ];
   }
@@ -572,13 +584,13 @@ function solveBoundary(p: ViolinFamilyParams, rib: RibArcs, cut: BlockCut | null
   return boundary;
 }
 
-// one click, unsnapped, handed back as a point or refused; the point marked under the pointer, and across
+// each click, unsnapped, handed back as a point or refused; the point marked under the pointer, and across
 // the joint at `mirrorX` when mirrored, solid where the click would land and dashed where it would not
 class PickPointTool implements DraftTool {
   readonly id = 'graduation-pick';
   readonly label = 'Add point';
-  readonly oneShot = true;
   readonly disableSnapping = true;
+  readonly claimsDoubleClick = true;
   private hover: Pt | null = null;
 
   constructor(
@@ -671,7 +683,13 @@ function tint(hex: string, f: number): string {
   return toHex({ r: c.r + (255 - c.r) * f, g: c.g + (255 - c.g) * f, b: c.b + (255 - c.b) * f });
 }
 
-// a point as a dot ringed in the canvas's neutral, so it stands off any band it sits on
+// a colour run dark, or pale where it is too dark to carry that: legible on a band of that colour
+function contrastInk(fill: string): string {
+  let c = parseHex(fill);
+  return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 150 ? shade(fill, 0.7) : tint(fill, 0.85);
+}
+
+// a point as a dot ringed in its band's colour, so it stands off the contour lines
 const renderDot = (at: Pt, fill: string, ring: string, r = 1.3) => (g: any): void => {
   g.append('circle').attr('data-decoration', '').attr('cx', at.x).attr('cy', at.y).attr('r', r)
     .attr('fill', fill).attr('stroke', ring).attr('stroke-width', 1).attr('vector-effect', 'non-scaling-stroke');
@@ -707,20 +725,19 @@ export const renderGraduation = (p: ViolinFamilyParams, s: GraduationSolve, pal:
   }
 };
 
-// each plate's points with their thicknesses, the plate being worked in full ink, the other faint,
-// and the picked points haloed
-export const renderGraduationPoints = (p: ViolinFamilyParams, active: GraduationPlate, selected: number[], pal: PanelPalette) => (g: any, ui: any): void => {
+// each plate's points, inked against their own band, with thicknesses on the plate being worked
+// and the picked points haloed. The label's edge in the band colour carries it past the map
+export const renderGraduationPoints = (p: ViolinFamilyParams, active: GraduationPlate, selected: number[]) => (g: any, ui: any): void => {
   for (let plate of GRADUATION_PLATES) {
     let dx = PLATE_DX[plate](p);
     let shown = plate === active;
-    let ink = pal.ink(4);
-    let full = shown ? ink : ink.faint(3);
     p.graduation![plate].points.forEach((pt, i) => {
       let at = new Pt(pt.x + dx, pt.y);
-      let picked = shown && selected.includes(i);
-      if (picked) renderPointHalo(at, full, 5)(g, ui);
-      renderDot(at, full, shown ? pal.neutral : ink.faint(4), shown ? 1.3 : 0.9)(g);
-      if (shown) renderText(new Pt(at.x + 5, at.y + 3), pt.thickness.toFixed(1), full, 3.6)(g, ui);
+      let fill = rampFill(pt.thickness, p.body.height);
+      let ink = contrastInk(fill);
+      if (shown && selected.includes(i)) renderPointHalo(at, ink, 5)(g, ui);
+      renderDot(at, ink, fill, shown ? 1.3 : 0.9)(g);
+      if (shown) renderText(new Pt(at.x + 5, at.y + 3), pt.thickness.toFixed(1), ink, 3.6, 0, { halo: fill })(g, ui);
     });
   }
 };

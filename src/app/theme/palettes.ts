@@ -64,18 +64,18 @@ export const CANVAS_COLORS = {
   highlighter: '#fde047',
 } as const;
 
-// a plate's thickness map, as varnish builds: pale straw for the thinnest wood, then amber through
-// vermilion to oxblood, so darker reads as thicker. The millimetres are a violin's; a larger size
-// class stretches them as its edge thickens, so two maps of one class compare. Fixed in both modes,
-// since a remapped stop would read as another thickness
+// a plate's thickness map, after Loen's but inverted: wood under 2 mm is a pale glow, and the thick
+// runs teal through blue to a deepening violet, so darker reads as thicker. The millimetres are a
+// violin's; a larger size class stretches them as its edge thickens, so two maps of one class
+// compare. Fixed in both modes, since a remapped stop would read as another thickness
 export const THICKNESS_SCALE = [
-  { mm: 1.6, color: '#fbf0c4' },
-  { mm: 2.0, color: '#f6d57a' },
-  { mm: 2.5, color: '#eeac45' },
-  { mm: 3.0, color: '#e07d30' },
-  { mm: 3.5, color: '#cc5229' },
-  { mm: 4.5, color: '#a32a2c' },
-  { mm: 5.5, color: '#6e1638' },
+  { mm: 1.6, color: '#d9f2e2' },
+  { mm: 2.0, color: '#8fdab6' },
+  { mm: 2.5, color: '#3db8a6' },
+  { mm: 3.0, color: '#3fa2c6' },
+  { mm: 3.5, color: '#5f87d6' },
+  { mm: 4.5, color: '#7d6cc6' },
+  { mm: 5.5, color: '#6e4fa6' },
 ] as const;
 
 // how far each part of a plate moves in a mode, even steps from the furthest one way, through the

@@ -158,10 +158,6 @@ export function liningMissesBlock(): string {
   return 'Lining: the lining is too thick for a corner block, so the block is left square. Make it thinner.';
 }
 
-export function pickOffBoundary(): void {
-  error('Graduation: that spot is outside the graduation boundary. Click inside it.', 'Add by Click');
-}
-
 export function pickTooClose(clearance: number): void {
   error(`Graduation: that spot is too close to another point. Keep at least ${mm(clearance)} away.`, 'Add by Click');
 }

@@ -255,7 +255,7 @@ export const renderPolygon = (points: Pt[], color: string, strokeWidth: number =
  * point unless `face` anchors it by an end; `face` also sets it italic or in a family of its own. */
 export const renderText = (
     P: Pt, label: string, color: string = 'black', fontSize: number = 5, rotationDeg: number = 0,
-    face: { anchor?: 'start' | 'middle' | 'end'; italic?: boolean; family?: string } = {},
+    face: { anchor?: 'start' | 'middle' | 'end'; italic?: boolean; family?: string; halo?: string } = {},
 ) => (g: any, ui: any) => {
     const el = ui.append("text")
         .text(label)
@@ -267,6 +267,7 @@ export const renderText = (
         .attr("vector-effect", "non-scaling-stroke");
     if (face.italic) el.attr("font-style", "italic");
     if (face.family) el.attr("font-family", face.family);
+    if (face.halo) el.attr("stroke", face.halo).attr("stroke-width", 3).attr("stroke-linejoin", "round").attr("paint-order", "stroke");
 };
 
 export const renderFilledPath = (path: string, fill: string, opacity: number = 0.15, fillRule: 'evenodd' | 'nonzero' = 'evenodd') => (g: any, ui: any) => {
