@@ -8,12 +8,12 @@ import {
 import { pathFromArc, pathFromArcLongWay, pathFromLine, pathFromPolyline, pathsBounds, transformPath } from '../../../../helpers/math/pathMath';
 import { unifyConnectedSvgPaths } from '../../../../helpers/math/pathVibes';
 import {
-  renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderPath, renderPointHalo, renderSegment, renderSheetMarks,
+  renderArcFromArc, renderArcFromArcFancy, renderArcHalo, renderCircle, renderPath, renderPointHalo, renderSegment, renderSegmentHalo, renderSheetMarks,
   renderSideSolveFailures,
 } from '../../../../helpers/renderFuncs';
 import { SheetMark } from '../../../../helpers/sheetDraft';
 import { DraftError, needFields, readFailure, reportFailures } from '../../../../helpers/validators';
-import { needsAboveZero, tipPastStem, tooLarge, tooSmall } from '../../../../docs/messages';
+import { needsAboveZero, needsZeroOrMore, tipPastStem, tooLarge, tooSmall } from '../../../../docs/messages';
 import { Arc, arcFromCircle, Circle, Line, Pt, Side } from '../../../../models/types';
 import { NumberStepperDirective } from '../../../../shared/number-stepper';
 import { SidePicker } from '../../../../shared/side-picker';
@@ -31,9 +31,9 @@ import { FholeNotch, calcFholeNotches, renderFholeBounds, renderFholeNotches, re
 //   U1, L1  the shoulders, from each eye round to the end of the hole
 //   U2, L2  the arms, from the shoulders toward the stem (U21 and L21 when an arm is split in two)
 //   U3, L3  the wings, back from each tip toward the stem
-//   S1–S4   the four arcs that round the arms and wings onto the stem
+//   S1–S4   the join arcs: the four that round the arms and wings onto the stem
 
-export type FholeHighlightKey = FholeArcKey | 'UCut' | 'LCut';
+export type FholeHighlightKey = FholeArcKey | 'UCut' | 'LCut' | 'UTip' | 'LTip' | 'UEyeCut' | 'LEyeCut' | 'join';
 
 @Component({
   selector: 'app-vf-f-hole-contours-panel',
@@ -41,7 +41,7 @@ export type FholeHighlightKey = FholeArcKey | 'UCut' | 'LCut';
   templateUrl: './fhole-contours-panel.html',
   styleUrls: ['../../../../sidebar.css', '../../violin-family.css'],
 })
-export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHighlightKey, FholeRatios> {
+export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHighlightKey> {
   static readonly renderToggles: readonly ViolinFamilyToggleKey[] = ['showMeasurements', 'showModuleArcs', 'showBounds', 'showFlutingEdge'];
   protected readonly pal = ThemeService.getPalette('orchid');
   protected readonly stage = 'fHoleContours';
@@ -94,7 +94,6 @@ export class FHoleContoursPanel extends SidedPanelBase<'fHoleContours', FholeHig
     let shown: Side = this.sideMode === 'left' ? 'left' : 'right';
     this.s = { right, left: left === p ? right : solveFholeContours(left)! };
     this.shownFailures = this.s[shown].failures;
-    this.ratios = calcFholeContoursRatios(this.sideParams);
     let layers: RenderLayer[] = [renderFholePlate(p, solvedPlateContour(p), this.pal, null, true)];
     if (this.flags.showFlutingEdge) layers.push(renderFlutingEdgeGuide(p));
     for (let [side, q] of [['right', p], ['left', left]] as const) {
@@ -184,7 +183,7 @@ function solveUpperWing(p: ViolinFamilyParams, s: FholeContoursSolve): void {
   needFields('F-hole Placement', 'fHoles.UEye', UEye);
   needFields('Upper wing', 'fHoleContours', { U3R, U3Angle, stemArcR });
   needFields('Upper wing', 'fHoleContours.UCut', UCut);
-  if (!(UCut.length > 0)) throw new DraftError(needsAboveZero('Upper wing', 'wing'), 'fHoleContours.UCut.length');
+  if (!(UCut.length >= 0)) throw new DraftError(needsZeroOrMore('Upper wing', 'wing length'), 'fHoleContours.UCut.length');
   let { inner, inward } = solveStemEdges(stem);
 
   // the cut is a straight line from the eye
@@ -251,7 +250,7 @@ function solveLowerWing(p: ViolinFamilyParams, s: FholeContoursSolve): void {
   needFields('F-hole Placement', 'fHoles.LEye', LEye);
   needFields('Lower wing', 'fHoleContours', { L3R, L3Angle, stemArcR });
   needFields('Lower wing', 'fHoleContours.LCut', LCut);
-  if (!(LCut.length > 0)) throw new DraftError(needsAboveZero('Lower wing', 'wing'), 'fHoleContours.LCut.length');
+  if (!(LCut.length >= 0)) throw new DraftError(needsZeroOrMore('Lower wing', 'wing length'), 'fHoleContours.LCut.length');
   let { outer, outward } = solveStemEdges(stem);
 
   let cutStart = pointOnCircle(LEye, LCut.angleOnEye * TURN.degree);
@@ -358,7 +357,7 @@ export function defineFholePath(p: ViolinFamilyParams, s: FholeContoursSolve, fl
     pathFromPolyline([outerStemTop, ...(notches?.outer ? calcNotchOnRun(notches.outer, outerStemTop, outerStemBottom) : []), outerStemBottom]),
     pathFromArc(s.S4!),
     pathFromArc(s.L3!),
-    pathFromLine(s.LTip, lowerCutPt),
+    ...(k.LCut.length > 0 ? [pathFromLine(s.LTip, lowerCutPt)] : []),
     renderEyes ? pathFromArcLongWay(lowerEyeArc) : pathFromArc(lowerEyeArc),
     pathFromArc(s.L1!),
     pathFromArc(s.L2!),
@@ -367,7 +366,7 @@ export function defineFholePath(p: ViolinFamilyParams, s: FholeContoursSolve, fl
     pathFromPolyline([innerStemBottom, ...(notches ? calcNotchOnRun(notches.inner, innerStemBottom, innerStemTop) : []), innerStemTop]),
     pathFromArc(s.S1!),
     pathFromArc(s.U3!),
-    pathFromLine(s.UTip, upperCutPt),
+    ...(k.UCut.length > 0 ? [pathFromLine(s.UTip, upperCutPt)] : []),
   ];
 
   const path = unifyConnectedSvgPaths(paths);
@@ -403,13 +402,29 @@ export const renderFholeContours = (
   let upperWing = pal.ink(1).faint(-3);
   let lower = pal.ink(0);
   let lowerFaint = pal.ink(0).faint(3);
+  let lowerSecond = pal.ink(0).faint(-2);
   let lowerWing = pal.ink(0).faint(-3);
   let stem = pal.ink(2);
 
   if (highlighted) {
     if (highlighted.key === 'UCut' || highlighted.key === 'LCut') {
       let tip = highlighted.key === 'UCut' ? s.UTip : s.LTip;
-      if (tip) renderPointHalo(ptOnSide(tip, side), highlighted.color)(g, ui);
+      let cutStart = highlighted.key === 'UCut' ? pointOnCircle(f.UEye, k.UCut.angleOnEye * TURN.degree) : pointOnCircle(f.LEye, k.LCut.angleOnEye * TURN.degree);
+      if (tip) renderSegmentHalo(ptOnSide(cutStart, side), ptOnSide(tip, side), highlighted.color)(g, ui);
+    }
+    else if (highlighted.key === 'UTip') {
+      if (s.UTip) renderPointHalo(ptOnSide(s.UTip, side), highlighted.color)(g, ui);
+    }
+    else if (highlighted.key === 'LTip') {
+      if (s.LTip) renderPointHalo(ptOnSide(s.LTip, side), highlighted.color)(g, ui);
+    }
+    else if (highlighted.key === 'UEyeCut') renderPointHalo(ptOnSide(pointOnCircle(f.UEye, k.UCut.angleOnEye * TURN.degree), side), highlighted.color)(g, ui);
+    else if (highlighted.key === 'LEyeCut') renderPointHalo(ptOnSide(pointOnCircle(f.LEye, k.LCut.angleOnEye * TURN.degree), side), highlighted.color)(g, ui);
+    else if (highlighted.key === 'join') {
+      if (s.S1) renderArcHalo(arcOnSide(s.S1, side), highlighted.color)(g, ui);
+      if (s.S2) renderArcHalo(arcOnSide(s.S2, side), highlighted.color)(g, ui);
+      if (s.S3) renderArcHalo(arcOnSide(s.S3, side), highlighted.color)(g, ui);
+      if (s.S4) renderArcHalo(arcOnSide(s.S4, side), highlighted.color)(g, ui);
     }
     else {
       let arc = s[highlighted.key];
@@ -426,7 +441,7 @@ export const renderFholeContours = (
     if (s.S1) renderArcFromArcFancy(arcOnSide(s.S1, side), stem)(g, ui);
     if (s.L1) renderArcFromArcFancy(arcOnSide(s.L1, side), lowerFaint)(g, ui);
     if (s.L2) renderArcFromArcFancy(arcOnSide(s.L2, side), lower)(g, ui);
-    if (k.L21DoubleArc && s.L21) renderArcFromArcFancy(arcOnSide(s.L21, side), lowerFaint)(g, ui);
+    if (k.L21DoubleArc && s.L21) renderArcFromArcFancy(arcOnSide(s.L21, side), lowerSecond)(g, ui);
     if (s.L3) renderArcFromArcFancy(arcOnSide(s.L3, side), lowerWing)(g, ui);
     if (s.S4) renderArcFromArcFancy(arcOnSide(s.S4, side), stem)(g, ui);
     if (s.S3) renderArcFromArcFancy(arcOnSide(s.S3, side), stem)(g, ui);
@@ -437,6 +452,7 @@ export const renderFholeContours = (
   let upperWingTrace = currentModule ? upperWing : pal.neutral;
   let lowerTrace = currentModule ? lower : pal.neutral;
   let lowerFaintTrace = currentModule ? lowerFaint : pal.neutral;
+  let lowerSecondTrace = currentModule ? lowerSecond : pal.neutral;
   let lowerWingTrace = currentModule ? lowerWing : pal.neutral;
   let stemTrace = currentModule ? stem : pal.neutral;
   let cutTrace = currentModule ? pal.ink(3) : pal.neutral;
@@ -450,7 +466,7 @@ export const renderFholeContours = (
   if (s.S1) renderArcFromArc(arcOnSide(s.S1, side), stemTrace, STROKE_WEIGHT.trace)(g, ui);
   if (s.L1) renderArcFromArc(arcOnSide(s.L1, side), lowerFaintTrace, STROKE_WEIGHT.trace)(g, ui);
   if (s.L2) renderArcFromArc(arcOnSide(s.L2, side), lowerTrace, STROKE_WEIGHT.trace)(g, ui);
-  if (k.L21DoubleArc && s.L21) renderArcFromArc(arcOnSide(s.L21, side), lowerFaintTrace, STROKE_WEIGHT.trace)(g, ui);
+  if (k.L21DoubleArc && s.L21) renderArcFromArc(arcOnSide(s.L21, side), lowerSecondTrace, STROKE_WEIGHT.trace)(g, ui);
   if (s.L3) renderArcFromArc(arcOnSide(s.L3, side), lowerWingTrace, STROKE_WEIGHT.trace)(g, ui);
   if (s.S4) renderArcFromArc(arcOnSide(s.S4, side), stemTrace, STROKE_WEIGHT.trace)(g, ui);
   if (s.S3) renderArcFromArc(arcOnSide(s.S3, side), stemTrace, STROKE_WEIGHT.trace)(g, ui);
@@ -568,7 +584,7 @@ function buildStemMiss(p: ViolinFamilyParams, section: string, key: FholeArcKey,
   let edgeSegment: [Pt, Pt] = [stepAlong(middle, lineDirection(edge), -half), stepAlong(middle, lineDirection(edge), half)];
 
   let gap = side * signedDistanceFromPtToLine(arc, edge) - arc.r;
-  if (gap >= 0) return new DraftError(tooSmall(section, 'stem arc radius', arc.r + gap / 2), 'fHoleContours.stemArcR', [arc], [edgeSegment]);
+  if (gap >= 0) return new DraftError(tooSmall(section, 'join arc radius', arc.r + gap / 2), 'fHoleContours.stemArcR', [arc], [edgeSegment]);
 
   // the gap closes evenly as the radius grows, starting from the gap at `from`, so where it reaches
   // zero is the largest radius that fits

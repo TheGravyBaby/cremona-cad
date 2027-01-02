@@ -10,6 +10,19 @@
                 [attr.aria-invalid]="isFailed('neck.length')" />
         </label>
     </div>
+     <div class="input-group basic-row field-row" role="group">
+        <label class="field-cell">
+            <span class="field-title">Width Upper - Lower</span>
+            <input type="number" class="basic-input" step="0.5" min="1" [style.border-color]="pal.ink(2).faint(3)"
+                [(ngModel)]="neck.topWidth" (input)="recordEditAndRedraw()" (focus)="highlightPart('topWidth', pal.ink(2).faint(3))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('neck.topWidth')" />
+        </label>
+        <label class="field-cell">
+            <input type="number" class="basic-input" step="0.5" min="1" [style.border-color]="pal.ink(2).faint(-3)"
+                [(ngModel)]="neck.rootWidth" (input)="recordEditAndRedraw()" (focus)="highlightPart('rootWidth', pal.ink(2).faint(-3))" (blur)="clearHighlight()"
+                [attr.aria-invalid]="isFailed('neck.rootWidth')" />
+        </label>
+    </div>
     <div class="input-group basic-row field-row" role="group">
         <label class="field-cell">
             <span class="field-title">Thickness Upper - Lower</span>
@@ -21,19 +34,6 @@
             <input type="number" class="basic-input" step="0.5" min="1" [style.border-color]="pal.ink(2).faint(-3)"
                 [(ngModel)]="neck.lowerThickness" (input)="recordEditAndRedraw()" (focus)="highlightPart('lowerThickness', pal.ink(2).faint(-3))" (blur)="clearHighlight()"
                 [attr.aria-invalid]="isFailed('neck.lowerThickness')" />
-        </label>
-    </div>
-    <div class="input-group basic-row field-row" role="group">
-        <label class="field-cell">
-            <span class="field-title">Width Upper - Lower</span>
-            <input type="number" class="basic-input" step="0.5" min="1" [style.border-color]="pal.ink(2).faint(3)"
-                [(ngModel)]="neck.topWidth" (input)="recordEditAndRedraw()" (focus)="highlightPart('topWidth', pal.ink(2).faint(3))" (blur)="clearHighlight()"
-                [attr.aria-invalid]="isFailed('neck.topWidth')" />
-        </label>
-        <label class="field-cell">
-            <input type="number" class="basic-input" step="0.5" min="1" [style.border-color]="pal.ink(2).faint(-3)"
-                [(ngModel)]="neck.rootWidth" (input)="recordEditAndRedraw()" (focus)="highlightPart('rootWidth', pal.ink(2).faint(-3))" (blur)="clearHighlight()"
-                [attr.aria-invalid]="isFailed('neck.rootWidth')" />
         </label>
     </div>
 </section>

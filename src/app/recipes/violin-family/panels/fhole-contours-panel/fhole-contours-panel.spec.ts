@@ -11,7 +11,7 @@ import { MainBoutsPanel } from '../main-bouts-panel/main-bouts-panel';
 import { ViolinFamilyParams } from '../../violin-family-types';
 import { FholeContoursSolve } from '../../violin-family-solves';
 import { DEFAULT_VIOLIN_FAMILY_PARAMS, FHOLE_SEED_RATIOS } from '../../violin-family-seed';
-import { fillEveryField, needsAboveZero, tooLarge } from '../../../../docs/messages';
+import { fillEveryField, needsZeroOrMore, tooLarge } from '../../../../docs/messages';
 
 // The property tests say what the drawing is: every joint is tangent-continuous, the shoulder
 // touches its own eye and its bound, and the tip is where the cut says it is. Those hold for any
@@ -448,9 +448,18 @@ describe('f-hole contour failures', () => {
     }
   });
 
-  it('refuses a wing of no length, which the outline can\'t be closed around', () => {
+  it('closes the outline round a wing of no length', () => {
     const p = seeded();
     p.fHoleContours!.UCut.length = 0;
-    expect(solveFholeContours(p)!.failures.map(f => f.message)).toEqual([needsAboveZero('Upper wing', 'wing')]);
+    p.fHoleContours!.LCut.length = 0;
+    const s = solveFholeContours(p)!;
+    expect(s.failures).toEqual([]);
+    expect(closed(s.path!)).toBe(true);
+  });
+
+  it('refuses a wing shorter than nothing', () => {
+    const p = seeded();
+    p.fHoleContours!.UCut.length = -1;
+    expect(solveFholeContours(p)!.failures.map(f => f.message)).toEqual([needsZeroOrMore('Upper wing', 'wing length')]);
   });
 });
