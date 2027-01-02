@@ -79,11 +79,7 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     p.fHoles = f;
   }
 
-  // the panel's readouts
   boundsHtoW = '–';
-  eyeDistance = 0;
-  eyeAngle = 0;
-  notchStop = 0;
 
   // while on, the whole hole moves, turns and grows with its stem. It always starts from the hole as it
   // stood when this was turned on, so a half-typed number leaves nothing behind
@@ -155,10 +151,6 @@ export class FHolePlacementPanel extends SidedPanelBase<'fHoles', never, FholeRa
     let f = shown.fHoles!;
     let bounds = calcFholeBounds(f);
     this.boundsHtoW = bounds.width ? nearestFraction(bounds.height! / bounds.width) : '–';
-    this.eyeDistance = Math.round(dist(f.UEye, f.LEye) * 100) / 100;
-    this.eyeAngle = Math.round(angleFromCenter(this.sideFields.LEye, this.sideFields.UEye) / TURN.degree * 10) / 10;
-    // the stop, read as the trade does from the top edge down to the inner notch
-    this.notchStop = Math.round((p.body.height - calcStemEdgePoints(f.stem).inner.y) * 100) / 100;
     this.ratios = calcFholePlacementRatios(shown);
     let rib = solvedRibArcs(p);
     let pc = solvedPlateContour(p);
@@ -339,7 +331,7 @@ export const renderFholeBounds = (f: FholePlacementParams, side: Side, pal: Pane
 const BOUNDS_TICK_HALF_LENGTH = 1.5;
 
 // where one side's hole stands: each eye out from the joint at its own height and across, clear of the
-// hole's end, and the stop down the joint to the inner notch
+// hole's end, the span from eye to eye and its angle off level, and the stop down the joint to the inner notch
 export function buildFholePlacementMeasures(f: FholePlacementParams, bodyHeight: number, side: Side): SheetMark[] {
   let UEye = circleOnSide(f.UEye, side), LEye = circleOnSide(f.LEye, side);
   let notch = ptOnSide(calcStemEdgePoints(f.stem).inner, side);
@@ -349,6 +341,9 @@ export function buildFholePlacementMeasures(f: FholePlacementParams, bodyHeight:
     { kind: 'dimension', from: new Pt(0, bodyHeight), to: notch, along: new Pt(0, 1), text: formatMm(bodyHeight - notch.y, 2) },
     { kind: 'dimension', from: new Pt(UEye.x - UEye.r, UEye.y), to: new Pt(UEye.x + UEye.r, UEye.y), through: new Pt(0, UEye.y + UEye.r + f.URise), offset: 3 },
     { kind: 'dimension', from: new Pt(LEye.x - LEye.r, LEye.y), to: new Pt(LEye.x + LEye.r, LEye.y), through: new Pt(0, LEye.y - LEye.r - f.LRise), offset: -3 },
+    { kind: 'dimension', from: LEye, to: UEye, text: formatMm(dist(LEye, UEye), 2), textAt: 0.85 },
+    // the figure leads off over the stem toward the joint, where the plate is clear
+    { kind: 'angle', at: LEye, base: 0, turn: angleFromCenter(LEye, UEye), radius: LEye.r * 1.8, dx: side === 'left' ? 9 : -15, dy: 3 },
   ];
 }
 

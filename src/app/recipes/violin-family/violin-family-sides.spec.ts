@@ -192,11 +192,11 @@ describe('a panel that takes sides', () => {
   it('reads the side on show', () => {
     const { panel } = open();
     panel.pickSide('left');
-    const span = panel.eyeDistance;
+    const span = panel.ratios.EyeSpantoWaist!;
     panel.params.left!.fHoles!.UEye.y += 5;
     panel.drawCanvas();
-    expect(panel.eyeDistance).toBeGreaterThan(span);
+    expect(panel.ratios.EyeSpantoWaist).toBeGreaterThan(span);
     panel.pickSide('right');
-    expect(panel.eyeDistance).toBe(span);
+    expect(panel.ratios.EyeSpantoWaist).toBe(span);
   });
 });

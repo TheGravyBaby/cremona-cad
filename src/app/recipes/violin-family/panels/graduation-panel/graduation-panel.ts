@@ -786,19 +786,18 @@ export const renderGraduation = (p: ViolinFamilyParams, s: GraduationSolve, pal:
   }
 };
 
-// each plate's points, inked against their own band, with thicknesses on the plate being worked
-// and the picked points haloed. The label's edge in the band colour carries it past the map
+// each plate's points, inked against their own band, with their thicknesses and the picked points
+// haloed. The label's edge in the band colour carries it past the map
 export const renderGraduationPoints = (p: ViolinFamilyParams, active: GraduationPlate, selected: number[]) => (g: any, ui: any): void => {
   for (let plate of GRADUATION_PLATES) {
     let dx = PLATE_DX[plate](p);
-    let shown = plate === active;
     p.graduation![plate].points.forEach((pt, i) => {
       let at = new Pt(pt.x + dx, pt.y);
       let fill = rampFill(pt.thickness, p.body.height);
       let ink = contrastInk(fill);
-      if (shown && selected.includes(i)) renderPointHalo(at, ink, 5)(g, ui);
-      renderDot(at, ink, fill, shown ? 1.3 : 0.9)(g);
-      if (shown) renderText(new Pt(at.x + 5, at.y + 3), pt.thickness.toFixed(1), ink, 3.6, 0, { halo: fill })(g, ui);
+      if (plate === active && selected.includes(i)) renderPointHalo(at, ink, 5)(g, ui);
+      renderDot(at, ink, fill)(g);
+      renderText(new Pt(at.x + 5, at.y + 3), pt.thickness.toFixed(1), ink, 3.6, 0, { halo: fill })(g, ui);
     });
   }
 };
